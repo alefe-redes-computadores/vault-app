@@ -7,17 +7,17 @@ function load(src){
 }
 function fixture(api){
  let now=new Date(2026,11,16,23,59,58).getTime(),visible=true,seq=0;
- const events=new Map(),micro=[],native=[],timers=new Map();
+ const events=new Map(),micro=[],native=[],timers=new Map(),failures=[];
  const day=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
  const hub=api.createVaultForegroundHub({
   visible:()=>visible,listen:(name,callback)=>{const list=events.get(name)||new Set();events.set(name,list);list.add(callback);return()=>list.delete(callback);},
-  enqueue:callback=>micro.push(callback),nativeActive:callback=>new Promise((resolve,reject)=>native.push({callback,resolve,reject,removals:0}))
+  onSubscriberFailure:()=>failures.push("foreground"),enqueue:callback=>micro.push(callback),nativeActive:callback=>new Promise((resolve,reject)=>native.push({callback,resolve,reject,removals:0}))
  });
- const clock=api.createVaultDayClock({now:()=>new Date(now),day,visible:()=>visible,subscribeForeground:hub.subscribe,setTimer:(cb,delay)=>{const id=++seq;timers.set(id,{cb,due:now+delay,delay});return id;},clearTimer:id=>timers.delete(id)});
+ const clock=api.createVaultDayClock({now:()=>new Date(now),day,visible:()=>visible,subscribeForeground:hub.subscribe,onSubscriberFailure:()=>failures.push("day"),setTimer:(cb,delay)=>{const id=++seq;timers.set(id,{cb,due:now+delay,delay});return id;},clearTimer:id=>timers.delete(id)});
  const emit=name=>{for(const callback of [...events.get(name)||[]])callback();};
  const flush=()=>{let guard=0;while(micro.length){assert(++guard<100);micro.shift()();}};
  const advance=ms=>{now+=ms;let guard=0;while(true){const next=[...timers].find(([,t])=>t.due<=now);if(!next)break;assert(++guard<100);timers.delete(next[0]);next[1].cb();}};
- return {hub,clock,native,timers,emit,flush,advance,setVisible:value=>{visible=value;emit('visibilitychange');},listeners:()=>[...events.values()].reduce((sum,list)=>sum+list.size,0),resolve:request=>request.resolve({remove:()=>{request.removals++;return Promise.resolve();}})};
+ return {hub,clock,native,timers,failures,emit,flush,advance,setVisible:value=>{visible=value;emit('visibilitychange');},listeners:()=>[...events.values()].reduce((sum,list)=>sum+list.size,0),resolve:request=>request.resolve({remove:()=>{request.removals++;return Promise.resolve();}})};
 }
 function verifyShared(api){
  const f=fixture(api),seen=[0,0,0],days=[[],[],[]];
@@ -43,12 +43,27 @@ function verifyShared(api){
  assert.equal(f.listeners(),0);assert.equal(f.timers.size,0);
  return f;
 }
+function verifyIsolation(api){
+ const f=fixture(api);let healthy=0,failDay=true;
+ const goodDays=[],recovered=[];
+ const bad=f.hub.subscribe(()=>{throw Error('synthetic foreground consumer');});
+ const good=f.hub.subscribe(()=>healthy++);
+ const badDay=f.clock.subscribe(day=>{if(failDay)throw Error('synthetic day consumer');recovered.push(day);});
+ const goodDay=f.clock.subscribe(day=>goodDays.push(day));
+ assert.deepEqual(goodDays,['2026-12-16']);assert.equal(f.timers.size,1);
+ f.emit('focus');f.flush();assert.equal(healthy,1);assert.equal(f.timers.size,1);
+ assert(f.failures.includes('foreground'));assert(f.failures.includes('day'));
+ failDay=false;f.emit('pageshow');f.flush();assert.equal(healthy,2);assert.deepEqual(recovered,['2026-12-16']);
+ f.advance(3000);assert.deepEqual(goodDays,['2026-12-16','2026-12-17']);assert.deepEqual(recovered,['2026-12-16','2026-12-17']);
+ for(const stop of [bad,good,badDay,goodDay])stop();assert.equal(f.listeners(),0);assert.equal(f.timers.size,0);
+}
 (async()=>{
  const api=load(source),f=verifyShared(api);
+ verifyIsolation(api);
  // Late native registration completes after the old generation stopped.
- const stopNew=f.hub.subscribe(()=>{throw Error('unexpected old generation delivery');});
+ let staleDeliveries=0;const stopNew=f.hub.subscribe(()=>{staleDeliveries++;});
  const old=f.native[0],newest=f.native[1];f.resolve(old);await Promise.resolve();await Promise.resolve();
- assert.equal(old.removals,1);old.callback();f.flush();assert.equal(newest.removals,0);
+ assert.equal(old.removals,1);old.callback();f.flush();assert.equal(staleDeliveries,0,'late native callback must never deliver to a new generation');assert.equal(newest.removals,0);
  f.resolve(newest);await Promise.resolve();await Promise.resolve();stopNew();stopNew();
  assert.equal(newest.removals,1);assert.equal(f.listeners(),0);
  // Repeated navigation/teardown never accumulates a listener or timer, even when
@@ -67,5 +82,13 @@ function verifyShared(api){
  const needle='if(listeners.size===1)stop=start();';assert.equal(source.split(needle).length,2);
  const mutant=load(source.replace(needle,'stop=start();'));
  assert.throws(()=>verifyShared(mutant),/exactly one web registration per event/,'duplicate-registration mutation must fail');
+ const foregroundGuard='try{listener(event);}catch{reportSubscriberFailure(ports.onSubscriberFailure);}';
+ assert.equal(source.split(foregroundGuard).length,2);
+ assert.throws(()=>verifyIsolation(load(source.replace(foregroundGuard,'listener(event);'))),/synthetic foreground consumer/,'failed foreground consumer mutation must interrupt the negative control');
+ const dayGuard='try{client.listener(day);}catch{';
+ assert.equal(source.split(dayGuard).length,2);
+ const dayMutant=source.replace(dayGuard,'try{client.listener(day);}catch(error){throw error;');
+ assert.throws(()=>verifyIsolation(load(dayMutant)),/synthetic day consumer/,'failed day consumer mutation must interrupt the negative control');
+ console.log('XXIII-R6 LF06 isolation PASS: failed subscriber cannot starve healthy consumer, stop civil timer or leak lifecycle; real-event retry and two fault-injection mutants rejected');
  console.log('LF06_SHARED_LIFECYCLE_PASS: 3 web listeners + 1 native bridge + 1 civil-day timer with 6 consumers; 20 mount cycles, hidden/midnight, late bridge cleanup and deliberate duplication rejected; synthetic device ports only.');
 })().catch(e=>{console.error(e);process.exitCode=1});

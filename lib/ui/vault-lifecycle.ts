@@ -4,11 +4,15 @@
 export type VaultForegroundEvent=Readonly<{visible:boolean;resume:boolean}>;
 type Remove=()=>void;
 type NativeHandle={remove:()=>Promise<void>|void};
+// A broken consumer must not prevent an unrelated subscriber from refreshing.
+// Reports carry no payload, account, stack or other sensitive data.
+function reportSubscriberFailure(report?:()=>void){try{report?.();}catch{/* Reporting never interrupts lifecycle. */}}
 type ForegroundPorts={
   visible:()=>boolean;
   listen:(event:"focus"|"pageshow"|"visibilitychange",callback:()=>void)=>Remove;
   enqueue:(callback:()=>void)=>void;
   nativeActive?:(callback:()=>void)=>Promise<NativeHandle>|undefined;
+  onSubscriberFailure?:()=>void;
 };
 export function createVaultForegroundHub(ports:ForegroundPorts){
   type Listener=(event:VaultForegroundEvent)=>void;
@@ -29,7 +33,9 @@ export function createVaultForegroundHub(ports:ForegroundPorts){
         if(closed)return;
         const event={visible:ports.visible(),resume:resumeRequested};
         resumeRequested=false;
-        for(const listener of [...listeners])if(listeners.has(listener))listener(event);
+        for(const listener of [...listeners])if(listeners.has(listener)){
+          try{listener(event);}catch{reportSubscriberFailure(ports.onSubscriberFailure);}
+        }
       });
     };
     const cleanup=[
@@ -71,6 +77,7 @@ type DayPorts={
   setTimer:(callback:()=>void,delay:number)=>number;
   clearTimer:(timer:number)=>void;
   subscribeForeground:(listener:(event:VaultForegroundEvent)=>void)=>Remove;
+  onSubscriberFailure?:()=>void;
 };
 /** One civil-day timer, with the shortest explicitly requested check interval.
  * A hidden page has no active timer. Consumers keep their own last day. */
@@ -84,7 +91,14 @@ export function createVaultDayClock(ports:DayPorts){
     clear();
     if(!clients.size||!ports.visible())return;
     const now=ports.now(),day=ports.day(now);
-    for(const client of [...clients])if(clients.has(client)&&client.last!==day){client.last=day;client.listener(day);}
+    for(const client of [...clients])if(clients.has(client)&&client.last!==day){
+      const previous=client.last;client.last=day;
+      try{client.listener(day);}catch{
+        // Retry only on the next real refresh, never start a separate loop.
+        if(client.last===day)client.last=previous;
+        reportSubscriberFailure(ports.onSubscriberFailure);
+      }
+    }
     if(own!==generation||!clients.size||!ports.visible())return;
     const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
     const untilMidnight=Math.max(1,midnight.getTime()-now.getTime()+100);

@@ -5,8 +5,10 @@ import { getLocalTodayISO } from "@/lib/health-utils";
 import { createVaultForegroundHub,createVaultDayClock } from "./vault-lifecycle";
 
 const visible=()=>document.visibilityState==="visible";
+// Sanitized, bounded diagnostic; never forward subscriber error contents.
+const onSubscriberFailure=()=>console.warn("Falha isolada na atualização de contexto.");
 const foreground=createVaultForegroundHub({
-  visible,
+  visible,onSubscriberFailure,
   listen:(event,callback)=>{
     if(event==="visibilitychange"){
       document.addEventListener(event,callback);
@@ -20,7 +22,7 @@ const foreground=createVaultForegroundHub({
 });
 export const subscribeVaultForeground=foreground.subscribe;
 const civilDay=createVaultDayClock({
-  now:()=>new Date(),day:getLocalTodayISO,visible,
+  now:()=>new Date(),day:getLocalTodayISO,visible,onSubscriberFailure,
   setTimer:(callback,delay)=>window.setTimeout(callback,delay),
   clearTimer:timer=>window.clearTimeout(timer),
   subscribeForeground:subscribeVaultForeground,
