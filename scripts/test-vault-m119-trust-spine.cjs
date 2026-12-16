@@ -119,7 +119,7 @@ test('Modo Essencial e contrato M118 continuam intactos',()=>{
   const nav=read('components/saude/ClinicalSectionNav.tsx');
   const preferences=read('components/ExperiencePreferencesProvider.tsx'),repository=read('lib/repositories/settings.ts');
   assert.ok(home.includes('useExperiencePreferences()')&&toggle.includes('useExperiencePreferences()')&&toggle.includes('change("home_mode"'));
-  assert.ok(preferences.includes('settingsRepository.setExperiencePreference(userId,key,value)')&&repository.includes('await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false})'));
+  assert.ok(preferences.includes('settingsRepository.setExperiencePreference(userId,key,value,()=>{if(!current())throw Error')&&repository.includes('await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false})'));
   assert.ok(nav.includes('compactFive')&&nav.includes('grid-cols-5'));
 });
 test('gate canônico inclui o contrato M119, sem remover o M118',()=>{

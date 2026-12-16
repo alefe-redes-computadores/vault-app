@@ -7,7 +7,7 @@ const paths=["app/saude/medicamentos/page.tsx","components/home/HomeClinicalArea
 for(const path of paths){const src=read(path), parsed=ts.createSourceFile(path,src,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);ok(!parsed.parseDiagnostics.length,`Sintaxe TSX: ${path}`)}
 const page=read(paths[0]),tile=read(paths[1]),filter=read(paths[2]),group=read(paths[3]),strip=read(paths[4]);
 ok(page.includes('compactTight={compactCards}')&&page.includes('compact={compactCards}>')&&page.includes('useExperiencePreferences()')&&read('lib/preferences/experience.ts').includes('"@vault:meds_density_v1"'),"modo compacto/conforto visual compartilhado por card e grupos");
-ok(page.includes('changeExperience("medication_density"')&&read('components/ExperiencePreferencesProvider.tsx').includes('catch{showError("Não foi possível salvar a preferência.");}'),"falha de armazenamento nao afeta dados clinicos");
+ok(page.includes('changeExperience("medication_density"')&&read('components/ExperiencePreferencesProvider.tsx').includes('catch{if(current())showError("Não foi possível salvar a preferência.");}'),"falha de armazenamento nao afeta dados clinicos");
 const sessionType=page.match(/type MedicationListSession360=\{([^}]+)\}/)?.[1]||"";
 const sessionCapture=page.split("\n").find(line=>line.includes("latestView360.current=viewKey360?"))||"";
 const sessionRestore=page.split("\n").find(line=>line.includes("if(saved){setSearchQuery(saved.query)"))||"";
