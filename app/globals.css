@@ -1213,3 +1213,15 @@ html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
 #mais-workspace:not(:has(> [data-more-active="true"])) > article:has(> [data-more-entry]) + article > [data-more-entry] { border-top-left-radius: 0; border-top-right-radius: 0; border-top-width: 0; }
 
 main:has(> #mais-workspace > [data-more-active="true"]) > header { display: none; }
+
+/* DC28: navigation covers the noninteractive ListCard surface. Explicit
+   descendants own their own pointer targets; avoid nested-bracket
+   arbitrary Tailwind selectors silently omitting a[href] in generated CSS.
+   Low specificity preserves intentional disabled/absolute component styling. */
+:where(.vault-list-card-interactive-content) :where(button, a[href], input, select, textarea, label, summary) {
+  pointer-events: auto;
+}
+:where(.vault-list-card-interactive-content) :where(button, a[href]) {
+  position: relative;
+  z-index: 20;
+}

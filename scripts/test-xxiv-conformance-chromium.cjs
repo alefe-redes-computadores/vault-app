@@ -39,7 +39,7 @@ async function build(mutate){
  if(mutate==='toast-stale')b.onLoad({filter:/ToastProvider\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='setDetails(current => current?.id === id ? applyToastUpdate(current) : current);';assert.equal(s.split(needle).length,2,'toast stale details mutation anchor');return {contents:s.replace(needle,''),loader:'tsx',resolveDir:path.dirname(a.path)};});
  if(mutate==='preference-feedback')b.onLoad({filter:/ExperiencePreferencesProvider\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='if(!current())return;';assert.equal(s.split(needle).length,2,'preference stale result mutation anchor');return {contents:s.replace(needle,''),loader:'tsx',resolveDir:path.dirname(a.path)};});
  if(mutate==='native-input')b.onLoad({filter:/\/ui\/Input\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='assertVaultInputType(props.type);';assert.equal(s.split(needle).length,2,'dynamic guard mutation anchor');return {contents:s.replace(needle,''),loader:'tsx',resolveDir:path.dirname(a.path)};});
- if(mutate==='card-link')b.onLoad({filter:/ListCard\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='[&_a[href]]:pointer-events-auto';assert.equal(s.split(needle).length,2,'card link mutation anchor');return {contents:s.replace(needle,''),loader:'tsx',resolveDir:path.dirname(a.path)};});
+ if(mutate==='card-link')b.onLoad({filter:/ListCard\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='vault-list-card-interactive-content pointer-events-none';assert.equal(s.split(needle).length,2,'card target authority mutation anchor');return {contents:s.replace(needle,'pointer-events-none'),loader:'tsx',resolveDir:path.dirname(a.path)};});
  if(mutate==='late')b.onLoad({filter:/SelectionModal\.tsx$/},a=>{const s=fs.readFileSync(a.path,'utf8'),needle='if(!current())return;';assert.equal(s.split(needle).length,2);return {contents:s.replace(needle,'if(false)return;'),loader:'tsx',resolveDir:path.dirname(a.path)};});
  }}]});
 }
@@ -262,7 +262,8 @@ async function openCards(width,font=100,compact=false){
 }
 async function assertCardTarget(locator,message){
   await locator.scrollIntoViewIfNeeded();
-  assert(await locator.evaluate(el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!hit&&(hit===el||el.contains(hit));}),message);
+  const target=await locator.evaluate(el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);const style=getComputedStyle(el);return {accepted:!!hit&&(hit===el||el.contains(hit)),tag:el.tagName,hit:hit?.tagName??null,pointerEvents:style.pointerEvents,zIndex:style.zIndex,geometry:{x:r.x,y:r.y,w:r.width,h:r.height},viewport:{w:innerWidth,h:innerHeight}};});
+  assert(target.accepted,message+' '+JSON.stringify(target));
 }
 async function cardContracts(page,extended=true){
   const nav=page.getByRole('button',{name:'Ver detalhes do primeiro registro QA',exact:true}),second=page.getByRole('button',{name:'Ver detalhes do segundo registro QA',exact:true});
