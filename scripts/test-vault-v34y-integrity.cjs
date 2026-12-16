@@ -68,7 +68,11 @@ check('Relações: médico azul, sintoma rosa, local verde, IDs no seletor canô
  assert.match(relation,/kind === "place" \? "text-emerald-300"/);
  assert.match(relation,/kind==="doctor"\?"border-sky-400\/25 bg-sky-400\/10"/);
  assert.match(relation,/kind==="place"\?"border-emerald-400\/25 bg-emerald-400\/10"/);
- assert.match(relation,/onValueChange\(item\.id\)/);
+ // The canonical guarded delegation replaces the old direct callback.
+ // The integrated Chromium contract also exercises both actual selection paths.
+ assert.match(relation,/onSelect=\{item => choose\(item\.id\)\}/);
+ assert.match(relation,/if\(disabled\|\|!allowed\.some\(item=>item\.id===next\)\)return;/);
+ assert.match(relation,/onValueChange\(next\)/);
  assert.doesNotMatch(relation,/kind === "doctor" \? "text-violet-300"/);
 });
 check('Horário: toda tecla atualiza estado do formulário; normalizador único no commit',()=>{

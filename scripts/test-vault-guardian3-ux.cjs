@@ -38,7 +38,7 @@ ok(home.includes('key: "agenda"') && home.includes('key: "pendentes"') && home.i
 ok(!home.includes('text-violet-300'), 'violeta removido dos indicadores');
 const relation = read(files[2]);
 ok(relation.includes('selected ? icon(selected) : <Icon') && relation.includes('size={compact ? 14 : 16}'), 'ícone e chevron também compactos');
-ok(relation.includes('SelectionModal<Choice>') && relation.includes('onValueChange(item.id)'), 'modal e vínculo ID preservados');
+ok(relation.includes('SelectionModal<Choice>') && relation.includes('onSelect={item => choose(item.id)}') && relation.includes('!allowed.some(item=>item.id===next)') && relation.includes('onValueChange(next)'), 'modal e vínculo ID preservados com validação compartilhada');
 ok(relation.includes('min-h-[44px]') && relation.includes('min-w-0 flex-1 break-words'), 'alvo 44px e texto responsivo');
 const measurement = read(files[3]);
 ok(measurement.includes('const { showSuccess } = useToast();'), 'toast próprio sem depender do pai');

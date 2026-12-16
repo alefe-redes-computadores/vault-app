@@ -1432,6 +1432,7 @@ export default function NovoDocumentoPage() {
       async () => {
         const uploadedUrls: string[] = [];
         let documentCreated = false;
+        let createAttemptStarted = false;
 
         try {
           setUploadProgress(
@@ -1641,6 +1642,7 @@ export default function NovoDocumentoPage() {
           // ================================================
 
           reviewed.assertCurrent();
+          createAttemptStarted = true;
           await createDocument(
               {
                 category_id:
@@ -1703,6 +1705,7 @@ export default function NovoDocumentoPage() {
           if(error instanceof DocumentReviewCancelled)reviewCancelled=true;
           if (
             !documentCreated &&
+            !createAttemptStarted &&
             uploadedUrls.length > 0
           ) {
             await cleanupUploadedFiles(
