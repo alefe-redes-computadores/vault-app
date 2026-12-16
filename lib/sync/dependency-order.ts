@@ -4,6 +4,7 @@ export type SyncEntityKey = `${SyncQueueItem["table"]}:${string}`;
 
 const REFERENCES: Partial<Record<SyncQueueItem["table"], ReadonlyArray<[string, SyncQueueItem["table"]]>>> = {
   tratamento_visual_identity: [["id","tratamentos"]],
+  anexos_clinicos: [["tratamento_id","tratamentos"],["medicamento_id","medicamentos"]],
   medicamentos: [
     ["farmacia_id", "farmacias"],
     ["medico_id", "medicos"],

@@ -18,10 +18,11 @@ import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envel
 import {isMacro02Metadata,metadataIntentFromQueue} from "@/lib/dose-premium/cutover-metadata-transport-r5";
 import {compoundFromQueueR6} from "@/lib/dose-premium/cutover-compound-r6";
 import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro02-metadata-r5";
-import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
+import {sameMacro02JsonbWire,exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import {documentDispatch,documentSuccessor,DOCUMENT_ACK_COLUMNS,documentQueueScope,documentWire,assertDocumentAck,finalizeDocumentAck} from '@/lib/sync/document-ack';
+import {CLINICAL_ATTACHMENT_ACK_COLUMNS,clinicalAttachmentAddScope,clinicalAttachmentAddWire,assertClinicalAttachmentAddAck,finalizeClinicalAttachmentAdd} from '@/lib/sync/clinical-attachment-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
 import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings, canReplayObsoleteSettingsWriter } from "@/lib/repositories/settings";
@@ -3557,6 +3558,42 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   // ANEXOS CLÍNICOS
   // ============================================================
 
+  // Creation only: preserve the existing legacy update/delete contract until
+  // a separately certified comparison base is available. No blind overwrite.
+  const syncClinicalAttachmentAdd=async(item:SyncQueueItem,uid:string)=>{
+    const client=requireSupabase(),scope=clinicalAttachmentAddScope(item,uid);
+    let invalid=false;
+    const {data:{subscription}}=client.auth.onAuthStateChange(event=>{if(event!=="INITIAL_SESSION")invalid=true;});
+    const guard=()=>{if(invalid)throw Error("Anexo: sessão alterada. A fila foi preservada.");};
+    try{
+      const session=await client.auth.getSession(),token=session.data.session?.access_token;
+      guard();
+      if(session.error||session.data.session?.user.id!==uid||!token)throw Error("Anexo: sessão não confirmada.");
+      const bearer="Bearer "+token;
+      const live=await db.syncQueue.get(item.id!);guard();
+      if(!live||exactMacro02ValueIdentity(live)!==exactMacro02ValueIdentity(item))return false;
+      const wire=clinicalAttachmentAddWire(item,uid);
+      const response=await client.from("anexos_clinicos").upsert(wire,{onConflict:"id",ignoreDuplicates:true}).select(CLINICAL_ATTACHMENT_ACK_COLUMNS).setHeader("Authorization",bearer);
+      guard();if(response.error)throw Error("Anexo: criação não confirmada.");
+      let rows:unknown=response.data;
+      if(response.data?.length===0){
+        const existing=await client.from("anexos_clinicos").select(CLINICAL_ATTACHMENT_ACK_COLUMNS).eq("id",scope.id).eq("user_id",uid).eq("person_id",scope.person_id).setHeader("Authorization",bearer);
+        guard();if(existing.error)throw Error("Anexo: envio anterior não confirmado.");rows=existing.data;
+      }
+      assertClinicalAttachmentAddAck(item,uid,rows);
+      const verified=await client.auth.getUser(token);guard();
+      if(verified.error||verified.data.user?.id!==uid)throw Error("Anexo: conta não confirmada.");
+      const current=await client.auth.getSession();guard();
+      if(current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error("Anexo: sessão alterada.");
+      return await finalizeClinicalAttachmentAdd({
+        assertSession:guard,transaction:run=>db.transaction("rw",[db.anexos_clinicos,db.syncQueue],run),
+        readQueue:id=>db.syncQueue.get(id),readAttachment:id=>db.anexos_clinicos.get(id),
+        hasOtherQueue:async(key,id)=>!!await db.syncQueue.where("chave").equals(key).filter(q=>q.id!==id).first(),
+        markSynced:id=>db.anexos_clinicos.update(id,{synced:true}),deleteQueue:id=>db.syncQueue.delete(id),
+      },item,uid,rows);
+    }finally{invalid=true;subscription.unsubscribe();}
+  };
+
   const syncAnexoClinico =
     async (
       item:
@@ -5871,6 +5908,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       return processCanonicalHealthQueue(db,item,authenticatedUser.id,canonicalLab);
                     }
                     if(item.table==='documents')return syncDocument(item,authenticatedUser.id);
+                    if(item.table==='anexos_clinicos'&&item.operation==='add')return syncClinicalAttachmentAdd(item,authenticatedUser.id);
                     const sendResult=await syncItem(item);
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
                     if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;

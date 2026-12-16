@@ -412,3 +412,53 @@ assert.doesNotMatch(galleryTransport,/\.remove\(|upsert:true/);
  assert.match(galleryPage,/if\(!isCivilDate\(value\)\)return null/);
  assert.match(galleryPage,/dateKey:Number.MIN_SAFE_INTEGER,items:\[item\]/);
  assert.match(galleryRead,/attachmentCounts.get\(att.id\)===1/);
+
+// LF07/DS03: exact clinical attachment add ACK and transactional finalizer.
+async function clinicalAttachmentAckContracts(){
+ require('fake-indexeddb/auto');
+ const Dexie=require('dexie').default;
+ const db=new Dexie('qa-attachment-ack-'+process.pid);
+ db.version(1).stores({anexos_clinicos:'id',syncQueue:'id,chave'});
+ const compile=path=>ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ const cache=new Map();
+ const read=(path)=>{
+  if(cache.has(path))return cache.get(path).exports;
+  const out=compile(path);assert.equal(out.diagnostics.length,0);const m={exports:{}};cache.set(path,m);
+  new Function('module','exports','require',out.outputText)(m,m.exports,name=>{
+   if(name.startsWith('@/'))return read(name.slice(2)+'.ts');
+   if(name.startsWith('./'))return read(require('node:path').join(require('node:path').dirname(path),name+'.ts'));
+   throw Error('unexpected attachment ACK port '+name);
+  });return m.exports;
+ };
+ const api=read('lib/sync/clinical-attachment-ack.ts');
+ const at='2026-12-16T12:00:00.000Z',payload={id:'a',user_id:'u',person_id:'p',nome:'QA',tipo:'QA',url:'https://example.invalid/a.pdf',tags:['QA'],created_at:at,updated_at:at};
+ const item={id:'q',chave:'anexos_clinicos:a',table:'anexos_clinicos',operation:'add',payload,created_at:at,updated_at:at,retry_count:0,failed:false};
+ const ack=api.clinicalAttachmentAddWire(item,'u');
+ let session=true,failDelete=false;
+ const host={assertSession(){if(!session)throw Error('session changed');},transaction:fn=>db.transaction('rw',[db.anexos_clinicos,db.syncQueue],fn),readQueue:id=>db.syncQueue.get(id),readAttachment:id=>db.anexos_clinicos.get(id),hasOtherQueue:async(key,id)=>!!await db.syncQueue.where('chave').equals(key).filter(q=>q.id!==id).first(),markSynced:id=>db.anexos_clinicos.update(id,{synced:true}),deleteQueue:async id=>{if(failDelete)throw Error('synthetic quota');await db.syncQueue.delete(id);}};
+ try{
+  await db.anexos_clinicos.add({...payload,synced:false});await db.syncQueue.add(item);
+  api.assertClinicalAttachmentAddAck(item,'u',[{...ack,created_at:'2026-12-16T12:00:00+00:00'}]);
+  for(const rows of [null,[],[ack,ack],[{...ack,user_id:'foreign'}],[{...ack,person_id:'other'}],[{...ack,url:'https://example.invalid/b.pdf'}],[{...ack,tags:[]}],[{...ack,updated_at:'2026-12-16T12:01:00Z'}]])await assert.rejects(api.finalizeClinicalAttachmentAdd(host,item,'u',rows),/confirmação/);
+  await assert.rejects(api.finalizeClinicalAttachmentAdd(host,item,'foreign',[ack]),/confirmação/);
+  session=false;await assert.rejects(api.finalizeClinicalAttachmentAdd(host,item,'u',[ack]),/session changed/);session=true;
+  await db.anexos_clinicos.update('a',{nome:'newer'});
+  assert.equal(await api.finalizeClinicalAttachmentAdd(host,item,'u',[ack]),false);
+  await db.anexos_clinicos.update('a',{nome:'QA'});
+  await db.syncQueue.update('q',{payload:{...payload,nome:'newer'}});
+  assert.equal(await api.finalizeClinicalAttachmentAdd(host,item,'u',[ack]),false);
+  await db.syncQueue.put(item);
+  failDelete=true;await assert.rejects(api.finalizeClinicalAttachmentAdd(host,item,'u',[ack]),/synthetic quota/);failDelete=false;
+  assert.equal((await db.anexos_clinicos.get('a')).synced,false);assert(await db.syncQueue.get('q'));
+  assert.equal(await api.finalizeClinicalAttachmentAdd(host,item,'u',[ack]),true);
+  assert.equal((await db.anexos_clinicos.get('a')).synced,true);assert.equal(await db.syncQueue.get('q'),undefined);
+ }finally{db.close();await db.delete();}
+ console.log('XXIII-R5 LF07 clinical attachment exact remote ACK + actual IndexedDB finalizer: stale/foreign/rollback PASS');
+}
+clinicalAttachmentAckContracts().catch(error=>{console.error(error);process.exitCode=1;});
+const attachmentDispatch=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
+assert.match(attachmentDispatch,/if\(item\.table==='anexos_clinicos'&&item\.operation==='add'\)return syncClinicalAttachmentAdd\(item,authenticatedUser\.id\)/);
+const addTransport=attachmentDispatch.slice(attachmentDispatch.indexOf('const syncClinicalAttachmentAdd='),attachmentDispatch.indexOf('const syncAnexoClinico ='));
+assert.match(addTransport,/ignoreDuplicates:true/);
+assert.match(addTransport,/\.eq\("id",scope\.id\)\.eq\("user_id",uid\)\.eq\("person_id",scope\.person_id\)/);
+assert.match(addTransport,/finalizeClinicalAttachmentAdd\(/);
