@@ -5,14 +5,14 @@ import {DocumentReviewCancelled,documentSimilarityApproval,type SimilarDocumentC
 
 type Pending={lease:object;userId:string;personId:string;candidates:SimilarDocumentCandidate[];resolve:(proceed:boolean)=>void};
 /** Transient per-form decision: no storage, no automatic reuse, no writer permission. */
-export function useSimilarDocumentReview(userId:string|undefined,personId:string|null|undefined){
+export function useSimilarDocumentReview(userId:string|undefined,personId:string|null|undefined,editingId?:string){
  const leaseRef=useRef<object|null>(null);
  const pendingRef=useRef<Pending|null>(null);
  const [pending,setPending]=useState<Pending|null>(null);
  useLayoutEffect(()=>{
   const lease={};leaseRef.current=lease;setPending(null);
   return ()=>{leaseRef.current=null;const p=pendingRef.current;if(p?.lease===lease){pendingRef.current=null;p.resolve(false);}};
- },[userId,personId]);
+ },[userId,personId,editingId]);
  function decide(proceed:boolean){
   const p=pendingRef.current;
   if(!p||p.lease!==leaseRef.current)return;
@@ -24,7 +24,8 @@ export function useSimilarDocumentReview(userId:string|undefined,personId:string
   assertCurrent();
   if(!userId||!personId)throw Error("Não foi possível identificar a pessoa ativa.");
   const scope={userId,personId};
-  const candidates=await documentsRepository.findSimilar(scope,draft);
+  const matches=await documentsRepository.findSimilar(scope,draft);
+  const candidates=editingId?matches.filter(item=>item.id!==editingId):matches;
   assertCurrent();
   if(candidates.length){
    if(pendingRef.current)throw Error("Já existe uma revisão em andamento.");

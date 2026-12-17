@@ -1,5 +1,8 @@
 // app/documentos/editar/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 
 import {
   useEffect,
@@ -440,7 +443,7 @@ export default function EditarDocumentoPage() {
     useToast();
 
   const {
-    updateDocument,
+    updateDocument,activePersonId,
   } =
     useDocumentActions();
 
@@ -461,6 +464,7 @@ export default function EditarDocumentoPage() {
     document: doc,
     isLoading: isDossierLoading,
   } = useGeneralDocumentFormDossier(id);
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId,id);
 
   const fileInputRef =
     useRef<HTMLInputElement>(
@@ -1634,12 +1638,16 @@ export default function EditarDocumentoPage() {
          * Novos arquivos são enviados primeiro.
          * Assim URLs blob nunca chegam ao repository.
          */
+        if(!user?.id||user.id!==doc.user_id||activePersonId!==doc.person_id||id!==doc.id)throw new DocumentReviewCancelled();
+        const reviewed=await similarity.review({...doc,category_id:formData.category_id,type:formData.type,title:formData.title.trim(),metadata:{...formData.metadata},attachments:formData.attachments});
+        reviewed.assertCurrent();
         const uploadResult =
           await uploadPendingAttachments();
 
         uploadedUrls =
           uploadResult.uploadedUrls;
 
+        reviewed.assertCurrent();
         await updateDocument(
           id,
           {
@@ -1666,11 +1674,12 @@ export default function EditarDocumentoPage() {
 
             attachments:
               uploadResult.attachments,
-          }
+          },{...reviewed,id,revision:doc.updated_at}
         );
 
         updateCommitted =
           true;
+        reviewed.assertCurrent();
 
         /*
          * Depois que o repository concluiu o commit,
@@ -1721,6 +1730,7 @@ export default function EditarDocumentoPage() {
           );
         }
 
+        if(error instanceof DocumentReviewCancelled)return;
         console.error("Falha na atualização do documento.");
 
         trigger(
@@ -2965,6 +2975,7 @@ export default function EditarDocumentoPage() {
             item.label
           }
         />
+        <SimilarDocumentReviewSheet editing candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );

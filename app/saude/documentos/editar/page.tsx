@@ -1,5 +1,8 @@
 // app/saude/documentos/editar/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import {useReturnContext} from "@/hooks/useReturnContext";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 
@@ -1090,6 +1093,7 @@ function EditarDocumentoSaudeContent() {
     updateDocument,
   } =
     useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId,id);
 
   const {
     medicamentosIncluindoDescontinuados: medicamentos = [],
@@ -3715,6 +3719,7 @@ function EditarDocumentoSaudeContent() {
       isSubmitLocked.current =
         true;
 
+      let cancelledReview=false;
       run(
         async () => {
           const uploadedUrls:
@@ -3798,6 +3803,99 @@ function EditarDocumentoSaudeContent() {
                 ...formData.attachments,
               ];
 
+            const medicoId =
+              hasDocumentField(
+                formData.type,
+                "medico_id"
+              )
+                ? cleanMetadata.medico_id ||
+                  undefined
+                : undefined;
+
+            const hospitalId =
+              hasDocumentField(
+                formData.type,
+                "hospital_id"
+              )
+                ? cleanMetadata.hospital_id ||
+                  undefined
+                : undefined;
+
+            const originalRelations =
+              originalRelationsRef.current;
+
+            const nextMedicoId:
+              string |
+              null |
+              undefined =
+              medicoId
+                ? medicoId
+                : originalRelations.medico_id
+                  ? null
+                  : undefined;
+
+            const nextHospitalId:
+              string |
+              null |
+              undefined =
+              hospitalId
+                ? hospitalId
+                : originalRelations.hospital_id
+                  ? null
+                  : undefined;
+
+            let nextEntityType:
+              string |
+              null |
+              undefined;
+
+            let nextEntityId:
+              string |
+              null |
+              undefined;
+
+            if (
+              canonicalRelationTouchedRef.current
+            ) {
+              if (
+                formData.entidade_tipo &&
+                formData.entidade_id
+              ) {
+                nextEntityType =
+                  formData.entidade_tipo;
+
+                nextEntityId =
+                  formData.entidade_id;
+              } else {
+                const hadOriginalRelation =
+                  Boolean(
+                    originalRelations.entidade_tipo ||
+                    originalRelations.entidade_id
+                  );
+
+                nextEntityType =
+                  hadOriginalRelation
+                    ? null
+                    : undefined;
+
+                nextEntityId =
+                  hadOriginalRelation
+                    ? null
+                    : undefined;
+              }
+            } else {
+              nextEntityType =
+                undefined;
+
+              nextEntityId =
+                undefined;
+            }
+
+            if(!user?.id||user.id!==document.user_id||document.person_id!==activePersonId||documentId!==id)throw new DocumentReviewCancelled();
+            const reviewed=await similarity.review({...document,type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,attachments:finalAttachments,
+              entidade_tipo:nextEntityType===undefined?document.entidade_tipo:nextEntityType??undefined,
+              entidade_id:nextEntityId===undefined?document.entidade_id:nextEntityId??undefined});
+            reviewed.assertCurrent();
             if (
               localFiles.length >
               0
@@ -3908,94 +4006,7 @@ function EditarDocumentoSaudeContent() {
               );
             }
 
-            const medicoId =
-              hasDocumentField(
-                formData.type,
-                "medico_id"
-              )
-                ? cleanMetadata.medico_id ||
-                  undefined
-                : undefined;
-
-            const hospitalId =
-              hasDocumentField(
-                formData.type,
-                "hospital_id"
-              )
-                ? cleanMetadata.hospital_id ||
-                  undefined
-                : undefined;
-
-            const originalRelations =
-              originalRelationsRef.current;
-
-            const nextMedicoId:
-              string |
-              null |
-              undefined =
-              medicoId
-                ? medicoId
-                : originalRelations.medico_id
-                  ? null
-                  : undefined;
-
-            const nextHospitalId:
-              string |
-              null |
-              undefined =
-              hospitalId
-                ? hospitalId
-                : originalRelations.hospital_id
-                  ? null
-                  : undefined;
-
-            let nextEntityType:
-              string |
-              null |
-              undefined;
-
-            let nextEntityId:
-              string |
-              null |
-              undefined;
-
-            if (
-              canonicalRelationTouchedRef.current
-            ) {
-              if (
-                formData.entidade_tipo &&
-                formData.entidade_id
-              ) {
-                nextEntityType =
-                  formData.entidade_tipo;
-
-                nextEntityId =
-                  formData.entidade_id;
-              } else {
-                const hadOriginalRelation =
-                  Boolean(
-                    originalRelations.entidade_tipo ||
-                    originalRelations.entidade_id
-                  );
-
-                nextEntityType =
-                  hadOriginalRelation
-                    ? null
-                    : undefined;
-
-                nextEntityId =
-                  hadOriginalRelation
-                    ? null
-                    : undefined;
-              }
-            } else {
-              nextEntityType =
-                undefined;
-
-              nextEntityId =
-                undefined;
-            }
-
+            reviewed.assertCurrent();
             await updateDocument(
               documentId,
               {
@@ -4015,20 +4026,14 @@ function EditarDocumentoSaudeContent() {
                 attachments:
                   finalAttachments,
 
-                medico_id:
-                  nextMedicoId,
-
-                hospital_id:
-                  nextHospitalId,
-
-                entidade_tipo:
-                  nextEntityType,
-
-                entidade_id:
-                  nextEntityId,
-              }
+                ...(nextMedicoId===undefined?{}:{medico_id:nextMedicoId}),
+                ...(nextHospitalId===undefined?{}:{hospital_id:nextHospitalId}),
+                ...(nextEntityType===undefined?{}:{entidade_tipo:nextEntityType}),
+                ...(nextEntityId===undefined?{}:{entidade_id:nextEntityId}),
+              },{...reviewed,id:documentId,revision:document.updated_at}
             );
 
+            reviewed.assertCurrent();
             // The persisted document repository owns reminder reconciliation.
 
             localFiles.forEach(
@@ -4059,6 +4064,7 @@ function EditarDocumentoSaudeContent() {
           } catch (
             error
           ) {
+            if(error instanceof DocumentReviewCancelled)cancelledReview=true;
             let urlsToRollback =
               [
                 ...uploadedUrls,
@@ -4129,6 +4135,7 @@ function EditarDocumentoSaudeContent() {
           }
         },
         {
+          shouldPresentOutcome:()=>!cancelledReview,
           successMessage:
             "Documento atualizado com sucesso",
 
@@ -5760,6 +5767,7 @@ function EditarDocumentoSaudeContent() {
             )}
           </div>
         </div>
+        <SimilarDocumentReviewSheet editing candidates={similarity.candidates} onDecision={similarity.decide}/>
       </main>
     </PageTransition>
   );

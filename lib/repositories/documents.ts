@@ -985,7 +985,8 @@ export const documentsRepository = {
     id: string,
     personId: string,
     data:
-      UpdateDocumentInput
+      UpdateDocumentInput,
+    review?:{id:string;revision?:string;approval?:SimilarDocumentApproval;assertCurrent?:()=>void}
   ): Promise<string> {
     const safeId =
       requireDocumentId(
@@ -1247,6 +1248,13 @@ export const documentsRepository = {
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==existing.updated_at)
           throw Error("O documento mudou. Confira novamente antes de salvar.");
         const proposed={...fresh,...payload};
+        if(review){
+          review.assertCurrent?.();
+          if(review.id!==safeId||review.revision!==fresh.updated_at)throw Error(DOCUMENT_REVIEW_CHANGED);
+          const peers=await db.documents.where("person_id").equals(safePersonId).filter(row=>row.user_id===userId&&row.id!==safeId).toArray();
+          if(review.approval)assertDocumentSimilarityApproval(review.approval,{userId,personId:safePersonId},proposed,peers);
+          else if(findSimilarDocuments({userId,personId:safePersonId},proposed,peers).length)throw Error(DOCUMENT_REVIEW_CHANGED);
+        }
         const identity=(d:Document)=>JSON.stringify([d.category_id,d.type,d.entidade_tipo,d.entidade_id,d.vault_id,
           d.metadata?.medicamento_id,d.metadata?.dosage,d.metadata?.prescription_date]);
         const urls=new Set(proposed.attachments?.map(file=>file.url));
@@ -1258,6 +1266,7 @@ export const documentsRepository = {
               throw Error("Este documento está vinculado ao cuidado. Preserve o original e vincule uma nova versão.");
           }
         }
+        review?.assertCurrent?.();
         const updated =
           await db.documents.update(
             safeId,
@@ -1298,6 +1307,7 @@ export const documentsRepository = {
               false,
           }
         );
+        review?.assertCurrent?.();
       }
     );
 

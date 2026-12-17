@@ -57,7 +57,7 @@ import type { VaultLocalPdfM2 } from '@/lib/careflow-m2/pdf-library';
 import type { HealthReminderRule } from '@/lib/health-reminders/types';
 import type { HealthGoal } from '@/lib/health-goals/types';
 
-import { deleteFile } from '@/lib/supabase/storage';
+
 import { getLocalTodayISO } from '@/lib/health-utils';
 
 // ============================================================
@@ -1721,100 +1721,28 @@ export async function safeAddDocument(
   return documentsRepository.create({...input,...(galleryUpload?{id:galleryUpload.id}:{})},{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval,galleryUpload});
 }
 
-export async function safeUpdateDocument(
-  id: string,
-  changes: Partial<Document>
-): Promise<void> {
-  const document =
-    await db.documents.get(
-      id
-    );
-
-  if (!document) {
-    throw new Error(
-      'Documento não encontrado'
-    );
-  }
-
-  await db.documents.update(
-    id,
-    {
-      ...changes,
-
-      synced:
-        false,
-    }
-  );
+export async function safeUpdateDocument(id:string,changes:Partial<Document>):Promise<void>{
+  const current=await db.documents.get(id);
+  if(!current?.person_id||!current.user_id)throw Error("Confira a pessoa e a conta deste documento.");
+  if((changes.user_id!==undefined&&changes.user_id!==current.user_id)||(changes.person_id!==undefined&&changes.person_id!==current.person_id)||(changes.id!==undefined&&changes.id!==id))throw Error("Confira o documento selecionado.");
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  const patch=Object.fromEntries(Object.entries(changes).filter(([key,value])=>value!==undefined&&!["id","user_id","person_id","created_at","updated_at","synced"].includes(key)));
+  await documentsRepository.update(id,current.person_id,patch,{id,revision:current.updated_at});
 }
 
-export async function safeDeleteDocument(
-  id: string
-): Promise<void> {
-  const document =
-    await db.documents.get(
-      id
-    );
-
-  if (!document) {
-    throw new Error(
-      'Documento não encontrado'
-    );
-  }
-
-  if (
-    document.attachments &&
-    document.attachments.length >
-      0
-  ) {
-    for (
-      const attachment of
-      document.attachments
-    ) {
-      if (
-        attachment.url &&
-        !attachment.url.startsWith(
-          'blob:'
-        )
-      ) {
-        try {
-          await deleteFile(
-            attachment.url
-          );
-        } catch (error) {
-          console.error(
-            'Erro ao deletar anexo:',
-            attachment.url,
-            error
-          );
-        }
-      }
-    }
-  }
-
-  await db.documents.delete(
-    id
-  );
+export async function safeDeleteDocument(id:string):Promise<void>{
+  const current=await db.documents.get(id);
+  if(!current?.person_id||!current.user_id)throw Error("Confira a pessoa e a conta deste documento.");
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  await documentsRepository.delete(id,current.person_id);
 }
 
-export async function toggleFavorite(
-  id: string
-): Promise<void> {
-  const document =
-    await db.documents.get(
-      id
-    );
-
-  if (!document) {
-    return;
-  }
-
-  await safeUpdateDocument(
-    id,
-    {
-      is_favorite:
-        !document.is_favorite,
-    }
-  );
+export async function toggleFavorite(id:string):Promise<void>{
+  const current=await db.documents.get(id);
+  if(!current)return;
+  if(!current.person_id||!current.user_id)throw Error("Confira a pessoa e a conta deste documento.");
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  await documentsRepository.favorite(id,current.person_id);
 }
 
 // ============================================================

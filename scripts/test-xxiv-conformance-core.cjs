@@ -700,3 +700,35 @@ async function experiencePreferenceFence(mutate=false){
  assert(rejected,'DC29 deleted transaction guard must be rejected');
  console.log('XXIII-R6 DC29 actual preference grammar, revisions, settings writer, IndexedDB rollback, scoped choices, independent clinical fields and rejected late-guard mutation PASS');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+async function exerciseEditReview(){
+ const repo=fs.readFileSync('lib/repositories/documents.ts','utf8');
+ const block=repo.slice(repo.indexOf('        if(review){'),repo.indexOf('        const identity=(d:Document)',repo.indexOf('        if(review){')));
+ assert(block.includes('assertDocumentSimilarityApproval')&&block.includes('row.id!==safeId'));
+ const subject={...row,id:'subject'}, peers=[subject,row];
+ const approval=ds03.documentSimilarityApproval(scope,draft,ds03.findSimilarDocuments(scope,draft,[row]));
+ const review={id:subject.id,revision:subject.updated_at,approval};
+ const run=(rows,r=review,src=block)=>{
+  const db={documents:{where:key=>({equals:value=>({filter:fn=>({toArray:async()=>rows.filter(x=>x[key]===value&&fn(x))})})})}};
+  const js=ts.transpileModule('async function check(){'+src+'}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+  return new Function('db','review','safeId','fresh','userId','safePersonId','proposed','assertDocumentSimilarityApproval','findSimilarDocuments','DOCUMENT_REVIEW_CHANGED',js+';return check()')(db,r,subject.id,subject,scope.userId,scope.personId,draft,ds03.assertDocumentSimilarityApproval,ds03.findSimilarDocuments,ds03.DOCUMENT_REVIEW_CHANGED);
+ };
+ await run(peers);
+ await run([subject],{...review,approval:undefined});
+ await assert.rejects(run(peers,{...review,approval:undefined}),/mudaram/);
+ await assert.rejects(run(peers,{...review,id:'other'}),/mudaram/);
+ await assert.rejects(run(peers,{...review,revision:'old'}),/mudaram/);
+ await assert.rejects(run([...peers,{...row,id:'late'}]),/mudaram/);
+ await assert.rejects(run(peers,review,block.replace('row.id!==safeId','true')),/mudaram/);
+ await assert.rejects(run(peers,{...review,assertCurrent(){throw Error('expired')}}),/expired/);
+ const legacy=dbSource.slice(dbSource.indexOf('export async function safeUpdateDocument('),dbSource.indexOf('export async function safeAddMedicamento('));
+ for(const method of ['update','delete','favorite'])assert(legacy.includes('documentsRepository.'+method+'('));
+ assert.doesNotMatch(legacy,/deleteFile\(|db\.documents\.(delete|update)\(/);
+ for(const path of ['app/documentos/editar/page.tsx','app/saude/documentos/editar/page.tsx']){
+  const page=fs.readFileSync(path,'utf8'),save=page.slice(page.indexOf('const handleSubmit'));
+  assert(save.indexOf('await similarity.review(')>=0&&save.indexOf('await similarity.review(')<save.search(/await upload(File|PendingAttachments)\(/));
+  assert(save.includes('...reviewed,id')&&save.includes('DocumentReviewCancelled')&&page.includes('SimilarDocumentReviewSheet editing'));
+ }
+ console.log('DS03 edit guard PASS scope, stale revision, late peer, legacy, self-inclusion mutant and both editor traces');
+}
+exerciseEditReview().catch(error=>{console.error(error);process.exitCode=1});
