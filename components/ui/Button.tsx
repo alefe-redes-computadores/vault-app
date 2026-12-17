@@ -60,6 +60,7 @@ function ButtonComponent(
   return (
     <button
       {...props}
+      type={props.type ?? "button"}
       ref={ref}
       onClick={handleClick}
       disabled={disabled || loading}

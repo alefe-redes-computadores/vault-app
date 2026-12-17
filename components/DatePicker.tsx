@@ -1,6 +1,7 @@
 "use client";
 
-import { forwardRef, useEffect, useId, useState } from "react";
+import { forwardRef, useRef, useId, useState } from "react";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import "./vault-calendar.css";
@@ -70,15 +71,9 @@ export function CustomDatePicker({
   const inputId=useId();
   const errorId=error ? inputId+"-error" : undefined;
   const [calendarOpen, setCalendarOpen] = useState(false);
-  // M3 P1: Escape fecha o calendário compartilhado sem mexer na data.
-  useEffect(() => {
-    if (!calendarOpen) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setCalendarOpen(false); }
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, [calendarOpen]);
+  const calendarRoot=useRef<HTMLDivElement>(null);
+  useModalGuard({open:calendarOpen,dialogRef:calendarRoot,layerRef:calendarRoot,onClose:()=>setCalendarOpen(false),
+    initialFocus:()=>calendarRoot.current?.querySelector<HTMLInputElement>("input")?.focus({preventScroll:true})});
   const parsedDate = value ? parse(value, "yyyy-MM-dd", new Date()) : null;
   const selectedDate = parsedDate && isValid(parsedDate) ? parsedDate : null;
 
@@ -94,7 +89,7 @@ export function CustomDatePicker({
   };
 
   return (
-    <div className={className}>
+    <div ref={calendarRoot} className={className} style={calendarOpen?{position:"relative"}:undefined}>
       {label && (
         <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink-primary">
           {label} {required && <span className="text-coral">*</span>}
@@ -117,7 +112,7 @@ export function CustomDatePicker({
         dateFormat="dd/MM/yyyy"
         placeholderText={placeholder || "Selecione a data"}
         customInput={<CustomInput ariaLabel={label||"Data"} vaultRequired={required} vaultErrorId={errorId} onVaultClear={clearable?()=>handleChange(null):undefined} />}
-        popperClassName="!z-50"
+        popperClassName="vault-calendar-popper"
         calendarClassName={`
           vault-calendar !rounded-2xl !border !border-surface-border/50 !bg-surface !shadow-vault
           [&_.react-datepicker__triangle]:!hidden

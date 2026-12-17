@@ -3720,6 +3720,7 @@ function EditarDocumentoSaudeContent() {
         true;
 
       let cancelledReview=false;
+      let editCommitted=false;
       run(
         async () => {
           const uploadedUrls:
@@ -4033,6 +4034,7 @@ function EditarDocumentoSaudeContent() {
               },{...reviewed,id:documentId,revision:document.updated_at}
             );
 
+            editCommitted=true;
             reviewed.assertCurrent();
             // The persisted document repository owns reminder reconciliation.
 
@@ -4065,6 +4067,7 @@ function EditarDocumentoSaudeContent() {
             error
           ) {
             if(error instanceof DocumentReviewCancelled)cancelledReview=true;
+            if(editCommitted)throw error;
             let urlsToRollback =
               [
                 ...uploadedUrls,
@@ -4080,6 +4083,7 @@ function EditarDocumentoSaudeContent() {
                     documentId
                   );
 
+                if(!persistedDocument||persistedDocument.id!==documentId||persistedDocument.person_id!==activePersonId||persistedDocument.user_id!==user?.id)throw Error("Não foi possível confirmar o documento.");
                 const persistedUrls =
                   new Set(
                     (
@@ -4105,10 +4109,7 @@ function EditarDocumentoSaudeContent() {
               } catch (
                 readError
               ) {
-                console.warn(
-                  "[EditarDocumentoSaude] Não foi possível confirmar o estado persistido antes do rollback:",
-                  readError
-                );
+                console.warn("Não foi possível confirmar a atualização. Anexos preservados.");
 
                 urlsToRollback =
                   [];

@@ -732,3 +732,34 @@ async function exerciseEditReview(){
  console.log('DS03 edit guard PASS scope, stale revision, late peer, legacy, self-inclusion mutant and both editor traces');
 }
 exerciseEditReview().catch(error=>{console.error(error);process.exitCode=1});
+
+async function editCleanupProbe(){
+ const editor=fs.readFileSync('app/saude/documentos/editar/page.tsx','utf8');
+ const save=editor.slice(editor.indexOf('const handleSubmit ='));
+ assert(save.indexOf('editCommitted=true;')>save.indexOf('await updateDocument('));
+ assert(save.indexOf('editCommitted=true;')<save.lastIndexOf('reviewed.assertCurrent();'));
+ const start=save.indexOf('if(editCommitted)throw error;'),end=save.indexOf('setUploadProgress(',start);
+ assert(start>0&&end>start);
+ const block=save.slice(start,end);
+ const js=ts.transpileModule('async function cleanup(){'+block+'}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+ async function probe(committed,read){
+  const removed=[],error=Error('scope changed');
+  const run=new Function('editCommitted','error','uploadedUrls','getDocument','documentId','activePersonId','user','rollbackUploadedFiles','console',js+';return cleanup()');
+  try{await run(committed,error,['qa'],read,'d','p',{id:'u'},async urls=>removed.push(...urls),{warn(){}});}catch(e){assert.equal(e,error);}
+  return removed;
+ }
+ const valid={id:'d',person_id:'p',user_id:'u',attachments:[]};
+ for(const read of [async()=>null,async()=>{throw Error('offline')},async()=>({...valid,user_id:'other'}),async()=>({...valid,attachments:[{url:'qa'}]})]){
+  assert.deepEqual(await probe(false,read),[]);assert.deepEqual(await probe(true,read),[]);
+ }
+ assert.deepEqual(await probe(true,async()=>valid),[]);
+ assert.deepEqual(await probe(false,async()=>valid),['qa']);
+ console.log('DS03 editor cleanup postcommit, missing, foreign, offline and positive rollback PASS');
+}
+editCleanupProbe().catch(e=>{console.error(e);process.exitCode=1});
+for(const ref of JSON.parse(fs.readFileSync('docs/guardian-master/approved-concepts-v1.json','utf8')).contracts.slice(0,3).map(x=>x.reference)){
+ const bytes=fs.readFileSync('docs/guardian-master/'+ref.file);
+ assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),ref.sha256);
+ assert.equal(bytes.readUInt32BE(16),ref.width);assert.equal(bytes.readUInt32BE(20),ref.height);
+}
+console.log('DS01–03 original PNG identity PASS');

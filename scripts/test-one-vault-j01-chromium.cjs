@@ -685,8 +685,11 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
           // reads are deliberately held until the real user action begins.
           await page.waitForFunction(historical=>window.qa.trace().filter(t=>t.stage==='receipt-rpc'&&t.name==='vault_macro02_read_active_receipts_r7'&&(historical?t.outcome==='started':t.outcome==='verified'&&Number.isFinite(t.endedAt))).length===2,historical);
           await save.evaluate(el=>{el.addEventListener('click',()=>{window.qaActionAt=performance.now();window.qa.openReceiptGate()},{capture:true,once:true});});
+          await page.evaluate(()=>{window.qaBeforeClick=performance.now()});
           const start=performance.now();await save.click();await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
           const actionToVisibleMs=performance.now()-start;
+          const clickTiming=await page.evaluate(()=>({beforeDispatchMs:window.qaActionAt-window.qaBeforeClick,dispatchToObservedMs:performance.now()-window.qaActionAt}));
+          assert(clickTiming.beforeDispatchMs>=0&&clickTiming.dispatchToObservedMs>=0);
           const {state,trace,actionAt}=await page.evaluate(async()=>({state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt}));
           assert.equal(state.logs.length,3);assert.equal(state.queue.length,3);assert.deepEqual(balances(state),historical?[15,15,0]:[14,15,0]);
           const preflight=trace.filter(t=>t.stage==='preflight'),writers=trace.filter(t=>t.stage==='writer'),reads=trace.filter(t=>t.stage==='receipt-rpc'&&t.outcome==='verified');
@@ -697,12 +700,12 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
           assert.equal(postActionReceipts.length,historical?2:0,'warm responses complete before Save; controlled historical responses complete after Save');
           if(historical)assert(postActionReceipts.every(t=>t.endedAt<=preflight[0].endedAt),'historical preflight waits for both scoped proofs');
           else assert.equal(trace.filter(t=>t.stage==='receipt-rpc'&&t.startedAt>actionAt).length,0,'no new receipt request during warmed local action');
-          dp01Samples[kind].push({sample,actionToVisibleMs,preflightMs:preflight[0].ms,writerTotalMs:writers.reduce((s,t)=>s+t.ms,0),receiptPortTotalMs:reads.reduce((s,t)=>s+t.ms,0),postActionReceiptWaitMs:Math.max(0,...postActionReceipts.map(t=>t.endedAt-actionAt)),prefetchedReceiptCount:reads.length,postActionReceiptCount:postActionReceipts.length});
+          dp01Samples[kind].push({sample,...clickTiming,actionToVisibleMs,preflightMs:preflight[0].ms,writerTotalMs:writers.reduce((s,t)=>s+t.ms,0),receiptPortTotalMs:reads.reduce((s,t)=>s+t.ms,0),postActionReceiptWaitMs:Math.max(0,...postActionReceipts.map(t=>t.endedAt-actionAt)),prefetchedReceiptCount:reads.length,postActionReceiptCount:postActionReceipts.length});
         }catch(error){const trace=await page.evaluate(()=>({actionAt:window.qaActionAt,trace:window.qa?.trace?.()})).catch(e=>({inspectionError:String(e)}));console.error('DP01_P_FAILURE',kind,sample,String(error),JSON.stringify(trace));fs.writeFileSync(path.join(evidence,'dp01-p-failure-'+kind+'.json'),JSON.stringify({sample,error:String(error),...trace},null,2));await page.screenshot({path:path.join(evidence,'dp01-p-failure-'+kind+'.png')}).catch(()=>{});throw error;}
         finally{await page.close();}
       }
     }
-    const metrics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,Object.fromEntries(['actionToVisibleMs','preflightMs','writerTotalMs','receiptPortTotalMs','postActionReceiptWaitMs'].map(stage=>[stage,stats(samples.map(s=>s[stage]))]))]));
+    const metrics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,Object.fromEntries(['beforeDispatchMs','dispatchToObservedMs','actionToVisibleMs','preflightMs','writerTotalMs','receiptPortTotalMs','postActionReceiptWaitMs'].map(stage=>[stage,stats(samples.map(s=>s[stage]))]))]));
     console.log('DP01_P_SYNTHETIC_PERCENTILES',JSON.stringify(metrics));fs.writeFileSync(path.join(evidence,'dp01-p-percentiles.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,realDeviceMeasured:false,controlledReceiptDelayMs:80,method:'warm local (two verified prefetch receipts before Save) vs historical (same two reads held until Save, then 80 ms delay)',metrics},null,2));
   }finally{fs.writeFileSync(path.join(evidence,'dp01-p-raw.json'),JSON.stringify(dp01Samples,null,2));}
   await verifyQuickDose();
