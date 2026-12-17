@@ -41,7 +41,7 @@ const fixture=[
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
 "export const useMacro02AuthorityStatusR5=()=>({mode:'premium',reason:'ready'});",
-"export const getLocalFirstAuthUser=async()=>({data:{user:{id:USER}},error:null});",
+"export const getLocalFirstAuthUser=async()=>{const params=new URLSearchParams(location.search);const delay=params.get('surface')==='care-session'?Number(params.get('draft-delay')||0):0;if(delay>0&&delay<=250)await new Promise(resolve=>setTimeout(resolve,delay));return {data:{user:{id:USER}},error:null};};",
 "const authDelay=new URLSearchParams(location.search).get('auth-delay'),testToken='synthetic-access-token';",
 "async function authPort(name,value){const trace={stage:'auth-port',name,startedAt:performance.now(),outcome:'started'};qaTrace.push(trace);await new Promise(resolve=>setTimeout(resolve,Number(authDelay)));trace.outcome='verified';trace.endedAt=performance.now();trace.ms=trace.endedAt-trace.startedAt;return {data:value,error:null};}",
 "export const supabase={auth:{getSession:async()=>({data:{session:{access_token:testToken,user:{id:USER}}},error:null}),getUser:token=>{if(token!==undefined&&token!==testToken)throw Error('fixture token');return authDelay===null?getLocalFirstAuthUser():authPort('getUser',{user:{id:USER}});},onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>{}}}})},rpc:(name,args)=>{if(name==='vault_macro02_read_enrollment_r5'){const call=()=>authPort('enrollment',enrollment);return {then:(yes,no)=>call().then(yes,no),setHeader:(key,value)=>{if(key.toLowerCase()!=='authorization'||value!=='Bearer '+testToken)throw Error('fixture bearer');return call();}};}return {abortSignal:async()=>{const trace={stage:'receipt-rpc',name,outcome:'started',startedAt:performance.now()};qaTrace.push(trace);const start=trace.startedAt;try{if(name!=='vault_macro02_read_active_receipts_r7'||args.p_epoch!==EPOCH||args.p_ids.length!==1){trace.outcome='unsupported';throw Error('fixture RPC scope')}if(new URLSearchParams(location.search).has('without-receipt')){trace.outcome='absent';return {data:null,error:'fixture without receipt'}}const suffix=args.p_ids[0].slice(-12),id='30000000-0000-4000-8000-'+suffix;const n=Number(suffix);if(n<1||n>4||basisFor(id)!==args.p_ids[0]){trace.outcome='unknown';return {data:null,error:'unknown count'}}await receiptGate;const delay=Number(new URLSearchParams(location.search).get('receipt-delay')||0);if(delay>0&&delay<=1000)await new Promise(resolve=>setTimeout(resolve,delay));const receipt=fixtureReceipt(id,[16,16,0,8][n-1],n===4?'tablet':'capsule');const data={account_id:USER,fence_id:'m02-active-receipts-r7:'+USER+':'+EPOCH,complete:true,rows:[receipt]};const proof=countChronologyFromReceipt(data,receipt.request.stockAfter,EPOCH);if(!proof||!proof.physical||proof.at!==countAt(id))throw Error('fixture receipt does not establish exact physical chronology');trace.outcome='verified';trace.at=proof.at;return {error:null,data};}catch(error){trace.error=String(error);throw error;}finally{trace.endedAt=performance.now();trace.ms=trace.endedAt-start;}}};}};",
@@ -87,6 +87,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
 "function App(){const [rows,setRows]=useState([]),[ready,setReady]=useState(false);useEffect(()=>{void init().then(load).then(x=>{setRows(x);setReady(true)});const reload=()=>void load().then(setRows);window.addEventListener('qa:medications',reload);return()=>window.removeEventListener('qa:medications',reload)},[]);return <><output id='remaining'>{rows.length}</output>{ready&&<PendingDosesModal isOpen onClose={()=>{}} doses={rows} onResolveDose={async(d,r)=>{await resolve(d,r);const projection={stage:'projection-reload',startedAt:performance.now(),outcome:'started'};qaTrace.push(projection);const next=await load();projection.endedAt=performance.now();projection.ms=projection.endedAt-projection.startedAt;projection.outcome='ok';setRows(next)}} isProcessingDose={null} onExpand={()=>{}}/>}</>}",
 "function DropEditor(){const [balance,setBalance]=useState(37),[bottles,setBottles]=useState('1'),[volume,setVolume]=useState('10'),[factor,setFactor]=useState('20');return <><output id='stock-draft'>{balance}</output><CalculadoraGotas applyMode='explicit' isAtivo onToggle={()=>{}} frascos={bottles} setFrascos={setBottles} mlTotal={volume} setMlTotal={setVolume} gotasPorMl={factor} setGotasPorMl={setFactor} onEstoqueCalculado={setBalance}/></>}",
 "function StockConsumers(){const [med,setMed]=useState({id:'a',user_id:USER,person_id:PERSON,estoque_unidade_medida:new URLSearchParams(location.search).get('unit')||'comprimidos'}),[draft,setDraft]=useState(null);return <><button onClick={()=>{setMed({...med,id:'b',estoque_unidade_medida:'cápsulas'});setDraft(null)}}>Trocar medicamento</button><output id='package-draft'>{draft?JSON.stringify(draft):'nenhum'}</output><MedicationPackageConversionSS7 key={JSON.stringify([med.user_id,med.person_id,med.id,med.estoque_unidade_medida])} medication={med} draftKey={`qa-bottle:${med.id}:${med.estoque_unidade_medida}`} suggestedVolume={new URLSearchParams(location.search).has('suggest')?100:null} onApply={setDraft}/><MedicationStockOverview statusLabel='Informado' statusColor='text-ice' statusBackground='bg-surface' statusIcon={null} quantity={10} unit='ml' equivalentMl={null} negative={false} registeredBalance={10} sos={false} daysRemaining={40} dosesAvailable={40} hasStockProjection doseEstimatePossible doseQuantity={5} doseUnit='gotas' referenceDay='25/11/2026' dropsConversionMissing={false} formatQuantity={String}/></>}",
+(realAuthPerf?"":"if(new URLSearchParams(location.search).get('surface')==='care-session'&&new URLSearchParams(location.search).has('drop-draft-mutant')){const vt=db.table('vital_drafts'),target=Object.prototype.hasOwnProperty.call(vt,'put')?vt:Object.getPrototypeOf(vt),realPut=target.put;target.put=function(row,...rest){if(this?.name==='vital_drafts'&&row&&typeof row==='object')return realPut.call(this,{...row,payload:[]},...rest);return realPut.call(this,row,...rest);};}")+
 "const surface=new URLSearchParams(location.search).get('surface');createRoot(document.getElementById('root')).render("+ (realAuthPerf?"":"surface==='care-session'?<CareApp/>:") +"surface==='stock-consumers'?<StockConsumers/>:surface==='drops'?<DropEditor/>:surface?<AdminApp surface={surface}/>:<App/>);"
 ].join('\n');
 (async()=>{
@@ -188,6 +189,166 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
   const report={source:require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),synthetic:true,realAuthoritySource:true,localFirstSource,clock:'click to visible local result; no remote ACK',results,cells};
   fs.writeFileSync(path.join(evidence,'perf11-real-auth-percentiles.json'),JSON.stringify(report,null,2));console.log('PERF11_REAL_AUTH_BROWSER='+JSON.stringify(cells));return;
  }else if(!authorityOnly){
+    const RC01_USER='10000000-0000-4000-8000-000000000001';
+    const RC01_PERSON='20000000-0000-4000-8000-000000000001';
+    const RC01_SOS_ID='30000000-0000-4000-8000-000000000004';
+    const collectRc01TransitionDiagnostic=async(page,meta,pageErrors)=>{
+      const domAndState=await page.evaluate(async expected=>{
+        const safe=async(fn,fallback)=>{try{return await fn();}catch{return fallback;}};
+        const rows=await safe(()=>window.qa?.drafts?.()??[],[]);
+        const state=await safe(()=>window.qa?.state?.()??{meds:[],logs:[],queue:[]},{meds:[],logs:[],queue:[]});
+        const sosMed=Array.isArray(state.meds)?state.meds.find(m=>m.id===expected.sosId)??null:null;
+        const ws=document.querySelector('[data-vault-care-workspace]');
+        const wsStyle=ws?window.getComputedStyle(ws):null;
+        const medButton=document.querySelector('button[aria-label="Medicamento do registro"]');
+        const dateInput=document.querySelector('input[aria-label="Data do acontecimento"]');
+        const timeInput=document.querySelector('input[aria-label="Horário. Exemplo: 15:00"]');
+        const wsButtons=ws?Array.from(ws.querySelectorAll('button')):[];
+        const addButton=wsButtons.find(b=>(b.textContent||'').trim()==='Adicionar à sessão')||null;
+        const addingHeading=ws?Array.from(ws.querySelectorAll('h3')).some(h=>(h.textContent||'').trim()==='Novo rascunho'):false;
+        const draftButtons=wsButtons.filter(b=>(b.getAttribute('aria-label')||'')!=='Medicamento do registro'&&/QA SOS/.test(b.textContent||''));
+        return {
+          syntheticIntent:{
+            expectedDay:'2026-11-24',
+            expectedHour:'08:00',
+            userMatches:Boolean(sosMed&&sosMed.user_id===expected.userId&&(rows.length===0||rows.every(r=>r.user_id===expected.userId))),
+            personMatches:Boolean(sosMed&&sosMed.person_id===expected.personId&&(rows.length===0||rows.every(r=>r.person_id===expected.personId))),
+            sosSeeded:Boolean(sosMed)
+          },
+          form:{
+            medButtonText:medButton?(medButton.textContent||'').trim().replace(/\s+/g,' ').slice(0,80):null,
+            dateInputValue:dateInput instanceof HTMLInputElement?dateInput.value:null,
+            timeInputValue:timeInput instanceof HTMLInputElement?timeInput.value:null,
+            calendarOpen:document.querySelectorAll('.react-datepicker').length>0,
+            addingSectionPresent:addingHeading,
+            addButtonPresent:Boolean(addButton),
+            addButtonDisabled:addButton instanceof HTMLButtonElement?addButton.disabled:null
+          },
+          feedback:{
+            alerts:Array.from(document.querySelectorAll('[role="alert"]')).map(el=>(el.textContent||'').trim().replace(/\s+/g,' ').slice(0,160)).filter(Boolean),
+            statuses:Array.from(document.querySelectorAll('[role="status"]')).map(el=>(el.textContent||'').trim().replace(/\s+/g,' ').slice(0,160)).filter(Boolean)
+          },
+          modalDom:{
+            workspaceVisible:Boolean(ws&&ws.getClientRects().length>0&&wsStyle?.visibility!=='hidden'),
+            dialogs:Array.from(document.querySelectorAll('[role="dialog"]')).map(el=>(el.getAttribute('aria-label')||'').slice(0,80)),
+            draftButtonsCount:draftButtons.length,
+            workspaceButtons:wsButtons.slice(0,20).map(b=>(b.getAttribute('aria-label')||b.textContent||'').trim().replace(/\s+/g,' ').slice(0,60))
+          },
+          durableState:{
+            draftRowCount:Array.isArray(rows)?rows.length:0,
+            draftRevision:Array.isArray(rows)&&rows[0]?rows[0].draft_revision??null:null,
+            draftItems:Array.isArray(rows)?rows.flatMap(r=>Array.isArray(r.payload)?r.payload.map(d=>({
+              scopeMatches:d?.scope?.user_id===expected.userId&&d?.scope?.person_id===expected.personId,
+              medMatches:d?.medicationId===expected.sosId,
+              status:d?.status??null,
+              day:d?.day??null,
+              hour:d?.hour??null
+            })):[]):[],
+            logsCount:Array.isArray(state.logs)?state.logs.length:-1,
+            queueCount:Array.isArray(state.queue)?state.queue.length:-1,
+            sosStock:sosMed?sosMed.estoque_quantidade??null:null
+          }
+        };
+      },{userId:RC01_USER,personId:RC01_PERSON,sosId:RC01_SOS_ID}).catch(err=>({evaluationError:String(err?.message||err).slice(0,200)}));
+      return {
+        label:meta.label,
+        stage:meta.stage,
+        error:String(meta.error||'').replace(/\s+/g,' ').slice(0,300),
+        ...domAndState,
+        pageErrors:pageErrors.slice(0,10)
+      };
+    };
+    const runRc01AddTransition=async(page,{label,evidenceName,pollTimeoutMs=10000,skipDateSelect=false,expectFailure=false,pageErrors})=>{
+      let stage='open-add-form';
+      try{
+        await page.getByRole('button',{name:'Adicionar outro registro ocorrido',exact:true}).click();
+        await page.getByRole('button',{name:'Adicionar à sessão',exact:true}).waitFor({state:'visible',timeout:5000});
+
+        stage='select-medication';
+        await page.getByRole('button',{name:'Medicamento do registro',exact:true}).click();
+        await page.getByRole('button',{name:'QA SOS',exact:true}).click();
+        await page.waitForFunction(()=>{
+          const ws=document.querySelector('[data-vault-care-workspace]');
+          const medBtn=ws?.querySelector('button[aria-label="Medicamento do registro"]');
+          return Boolean(ws&&ws.getClientRects().length>0&&medBtn?.textContent?.includes('QA SOS')&&!document.querySelector('[role="dialog"][aria-label="Medicamento do registro"]'));
+        },null,{timeout:5000});
+
+        if(!skipDateSelect){
+          stage='select-date';
+          await page.getByRole('textbox',{name:'Data do acontecimento',exact:true}).click();
+          await page.locator('.react-datepicker').waitFor({state:'visible',timeout:5000});
+          await page.locator('.react-datepicker__day--024:not(.react-datepicker__day--outside-month)').click();
+          await page.waitForFunction(()=>{
+            const input=document.querySelector('input[aria-label="Data do acontecimento"]');
+            return Boolean(input instanceof HTMLInputElement&&input.value==='24/11/2026'&&document.querySelectorAll('.react-datepicker').length===0);
+          },null,{timeout:5000});
+        }
+
+        stage='fill-time';
+        await page.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true}).fill('0800');
+        await page.waitForFunction(()=>{
+          const input=document.querySelector('input[aria-label="Horário. Exemplo: 15:00"]');
+          return Boolean(input instanceof HTMLInputElement&&input.value==='08:00');
+        },null,{timeout:5000});
+
+        stage='click-add-to-session';
+        const addButton=page.getByRole('button',{name:'Adicionar à sessão',exact:true});
+        await addButton.waitFor({state:'visible',timeout:5000});
+        assert.equal(await addButton.isEnabled(),true,'Adicionar à sessão must be enabled');
+        await addButton.click();
+
+        stage='verify-draft-and-button';
+        const deadline=performance.now()+pollTimeoutMs;
+        let verified=null;
+        do{
+          const snapshot=await page.evaluate(async expected=>{
+            const rows=await window.qa.drafts();
+            const ws=document.querySelector('[data-vault-care-workspace]');
+            const draftButtons=ws?Array.from(ws.querySelectorAll('button')).filter(b=>
+              (b.getAttribute('aria-label')||'')!=='Medicamento do registro'&&
+              /QA SOS/.test(b.textContent||'')&&
+              b.getClientRects().length>0&&
+              !b.disabled
+            ):[];
+            const alerts=ws?Array.from(ws.querySelectorAll('[role="alert"]')).map(el=>(el.textContent||'').trim()).filter(Boolean):[];
+            const row=rows.length===1?rows[0]:null;
+            const item=row&&Array.isArray(row.payload)&&row.payload.length===1?row.payload[0]:null;
+            const durableOk=Boolean(
+              row&&row.user_id===expected.userId&&row.person_id===expected.personId&&
+              item&&item.medicationId===expected.sosId&&item.day==='2026-11-24'&&item.hour==='08:00'&&
+              item.status==='draft'&&item.scope?.user_id===expected.userId&&item.scope?.person_id===expected.personId
+            );
+            return {durableOk,draftButtonCount:draftButtons.length,alertsCount:alerts.length};
+          },{userId:RC01_USER,personId:RC01_PERSON,sosId:RC01_SOS_ID});
+          if(snapshot.durableOk&&snapshot.draftButtonCount===1&&snapshot.alertsCount===0){verified=snapshot;break;}
+          if(performance.now()>=deadline){
+            throw Error(`RC01 verify-draft-and-button incomplete (durableOk=${snapshot.durableOk}, draftButtonCount=${snapshot.draftButtonCount}, alertsCount=${snapshot.alertsCount})`);
+          }
+          await new Promise(resolve=>setTimeout(resolve,50));
+        }while(true);
+        assert(verified);
+        const postAddState=await page.evaluate(()=>window.qa.state());
+        assert.equal(postAddState.logs.length,0);
+        assert.equal(postAddState.queue.length,0);
+        const sosMed=postAddState.meds.find(m=>m.id===RC01_SOS_ID);
+        assert.equal(sosMed?.estoque_quantidade,8);
+
+        stage='open-draft-editor';
+        await page.getByRole('button',{name:/QA SOS/}).click();
+        const form=page.getByRole('dialog',{name:'Dose avulsa',exact:true});
+        await form.waitFor({state:'visible',timeout:10000});
+        return form;
+      }catch(error){
+        const diagnostic=await collectRc01TransitionDiagnostic(page,{label,stage,error:error instanceof Error?error.message:String(error)},pageErrors);
+        if(!expectFailure){
+          console.error('RC01_ADD_TRANSITION_DIAGNOSTIC',JSON.stringify(diagnostic));
+          fs.writeFileSync(path.join(evidence,evidenceName+'-failure.json'),JSON.stringify(diagnostic,null,2));
+          await page.screenshot({path:path.join(evidence,evidenceName+'-failure.png'),fullPage:true}).catch(()=>{});
+        }
+        if(error&&typeof error==='object')error.rc01Diagnostic=diagnostic;
+        throw error;
+      }
+    };
     const care=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
     await care.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
     await care.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
@@ -198,15 +359,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     await care.goto(origin+'?surface=care-session&open=care-continuity');
     await care.locator('[data-vault-care-workspace]').waitFor();
     assert.equal(await care.getByRole('button',{name:/Organizar registros anteriores/}).count(),0,'voluntary access is independent of Home promotion');
-    await care.getByRole('button',{name:'Adicionar outro registro ocorrido',exact:true}).click();
-    await care.getByRole('button',{name:'Medicamento do registro',exact:true}).click();await care.getByRole('button',{name:'QA SOS',exact:true}).click();
-    await care.getByRole('textbox',{name:'Data do acontecimento',exact:true}).click();
-    await care.locator('.react-datepicker__day--024:not(.react-datepicker__day--outside-month)').click();
-    await care.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true}).fill('0800');
-    await care.getByRole('button',{name:'Adicionar à sessão',exact:true}).click();
-    assert.equal((await care.evaluate(()=>window.qa.state())).logs.length,0);
-    await care.getByRole('button',{name:/QA SOS/}).click();
-    const form=care.getByRole('dialog',{name:'Dose avulsa',exact:true});
+    const form=await runRc01AddTransition(care,{label:'rc01-primary',evidenceName:'RC01-add-transition',pageErrors:careErrors});
     await form.getByRole('textbox',{name:'Quantidade administrada',exact:true}).fill('2');
     // Reload without the editor's close callback: only a completed local
     // checkpoint may be restored, never a receipt or a clinical fact.
@@ -240,6 +393,62 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     console.log('XXII_RC01_LIVE_EDITOR_CHECKPOINT_RELOAD_NO_FACT_THEN_CANONICAL_WRITE_PASS');
     await care.screenshot({path:path.join(evidence,'RC01-canonical-persisted.png'),fullPage:true});
     await care.close();console.log('RC01_CANONICAL_SESSION_PASS: staged draft has no write; explicit canonical form writes and verifies local persistence and outbox.');
+    const seriesSummary={positiveRuns:[],negativeControls:[]};
+    for(const [idx,delay] of [0,0,60,60].entries()){
+      const label=`rc01-directed-pos-${idx+1}-delay-${delay}`;
+      const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+      try{
+        const page=await ctx.newPage();
+        await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
+        await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+        const pageErrors=[];page.on('pageerror',error=>{pageErrors.push(error.message);console.error('RC01_SERIES_BROWSER_ERROR',label,error.message);});
+        const qs=delay>0?`&draft-delay=${delay}`:'';
+        await page.goto(origin+'?surface=care-session&open=care-continuity'+qs);
+        await page.locator('[data-vault-care-workspace]').waitFor();
+        await runRc01AddTransition(page,{label,evidenceName:'RC01-'+label,pageErrors});
+        const [postState,drafts]=await Promise.all([page.evaluate(()=>window.qa.state()),page.evaluate(()=>window.qa.drafts())]);
+        assert.equal(postState.logs.length,0);assert.equal(postState.queue.length,0);
+        assert.equal(postState.meds.find(m=>m.id===RC01_SOS_ID)?.estoque_quantidade,8);
+        assert.equal(drafts.length,1);assert.equal(drafts[0]?.payload?.length,1);
+        assert.deepEqual(pageErrors,[]);
+        seriesSummary.positiveRuns.push({label,delay,passed:true});
+      }finally{await ctx.close();}
+    }
+    for(const neg of [
+      {label:'mutant-drop-draft',query:'&drop-draft-mutant=1',skipDateSelect:false},
+      {label:'mutant-skip-date',query:'',skipDateSelect:true},
+    ]){
+      const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'UTC'});
+      try{
+        const page=await ctx.newPage();
+        await page.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
+        await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
+        const pageErrors=[];page.on('pageerror',error=>{pageErrors.push(error.message);console.error('RC01_SERIES_BROWSER_ERROR',neg.label,error.message);});
+        await page.goto(origin+'?surface=care-session&open=care-continuity'+neg.query);
+        await page.locator('[data-vault-care-workspace]').waitFor();
+        let rejected=null;
+        try{
+          await runRc01AddTransition(page,{label:neg.label,evidenceName:'RC01-'+neg.label,pollTimeoutMs:1200,skipDateSelect:neg.skipDateSelect,expectFailure:true,pageErrors});
+        }catch(error){rejected=error;}
+        assert(rejected&&rejected.rc01Diagnostic,'negative control must reject with diagnostic');
+        const d=rejected.rc01Diagnostic;
+        assert.equal(d.stage,'verify-draft-and-button');
+        assert.equal(d.durableState.draftItems.length,0);
+        assert.equal(d.durableState.logsCount,0);
+        assert.equal(d.durableState.queueCount,0);
+        assert.equal(d.durableState.sosStock,8);
+        if(neg.skipDateSelect){
+          assert(d.feedback.alerts.length>=1,'missing date must surface validation alert');
+          assert.equal(d.form.addingSectionPresent,true,'missing date must preserve add form');
+        }else{
+          assert.equal(d.durableState.draftRowCount,1);
+        }
+        assert.deepEqual(pageErrors,[]);
+        seriesSummary.negativeControls.push({label:neg.label,rejectedAtStage:d.stage,alertsCount:d.feedback.alerts.length,draftItems:d.durableState.draftItems.length});
+      }finally{await ctx.close();}
+    }
+    fs.writeFileSync(path.join(evidence,'rc01-add-transition-series.json'),JSON.stringify(seriesSummary,null,2));
+    console.log('RC01_ADD_TRANSITION_DIRECTED_SERIES_PASS',JSON.stringify({positiveRuns:seriesSummary.positiveRuns.length,delayedRuns:2,negativeControlsRejected:seriesSummary.negativeControls.length}));
   }
   const verifyQuickDose=async()=>{
   // Fresh browser contexts cover a single two-tablet write and the current
