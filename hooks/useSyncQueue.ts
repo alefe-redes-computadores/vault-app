@@ -82,6 +82,7 @@ import {
   SYNC_MAX_BACKOFF_MS,
   SYNC_MAX_RETRIES,
 } from "@/lib/sync/queue-health";
+import { flushPendingHabitualUnitSync } from "@/lib/sync/unit-memory";
 import { setVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { clinicalExamDependenciesM1 } from "@/lib/clinical-exams-m1/dependencies";
 import { syncClinicalExamM1 } from "@/lib/clinical-exams-m1/sync";
@@ -6122,6 +6123,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     "sync:end"
                   )
                 );
+                void flushPendingHabitualUnitSync().catch(() => {});
               }
             }
           };

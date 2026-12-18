@@ -44,7 +44,9 @@ export function initialHomeDoseDraft(review:HomeDoseReview):HomeDoseDraft{
  * only through the existing explicit confirmation and canonical writer. */
 export function preferredHomeDoseDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft{
  const draft=initialHomeDoseDraft(review);
- const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined?((storage?readHomeDoseDefault(review,storage):null)??suggestedAdministrationUnit(review)):null);
+ const fallbackKey=storage&&!homeDoseDefaultKey(review)?scopedFallbackUnitKey(review):null;
+ const fallback=fallbackKey&&review.habitual===undefined?readUnitStorageKey(fallbackKey,storage!):null;
+ const preference=canonicalHomeDoseDefault(review)??(review.habitual===undefined?((storage?readHomeDoseDefault(review,storage):null)??fallback??suggestedAdministrationUnit(review)):null);
  if(readDoseUnit(review.expected??{}).state==='unknown'&&preference){draft.code=preference.unidade_dose;draft.customLabel=preference.unidade_dose_rotulo??'';draft.unitReviewed=true;}
  if(review.suggestedQuantity!==null)draft.quantity=String(review.suggestedQuantity);
  return draft;
@@ -110,6 +112,23 @@ export function retireAcknowledgedHomeDoseDefault(review:HomeDoseReview,storage:
  const key=homeDoseDefaultKey(review);
  if(!key||review.stockRow?.synced!==true||(review.habitual!==null&&!canonicalHomeDoseDefault(review)))return false;
  try{storage.removeItem(key);return true;}catch{return false;}
+}
+/** HF04: scoped device-local fallback when dosagem is blank, isolated by owner/person/med/presentation. */
+export function scopedFallbackUnitKey(review:HomeDoseReview):string|null {
+ const {user_id,person_id,medicamento_id}=review.scope;
+ const row=review.stockRow;
+ const presentation=review.presentation;
+ return presentation&&presentation[0]&&!presentation[1]&&!review.blocked&&user_id&&person_id&&medicamento_id&&row?.id===medicamento_id&&row.user_id===user_id&&row.person_id===person_id
+   ? `vault:home-dose-unit-nodose:v1:${JSON.stringify([user_id,person_id,medicamento_id,...presentation])}`
+   : null;
+}
+function readUnitStorageKey(key:string,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
+ try {
+  const raw=storage.getItem(key);
+  if(!raw||raw.length>500)return null;
+  const unit=readDoseUnit(JSON.parse(raw));
+  return unit.state==='known'?unit.fields:null;
+ }catch{return null;}
 }
 export function readHomeDoseDefault(review:HomeDoseReview,storage:Pick<Storage,'getItem'>):DoseUnitFields|null {
  const key=homeDoseDefaultKey(review);
@@ -183,7 +202,7 @@ export function preferredAdministrationDraft(review:HomeDoseReview,storage?:Pick
  * still requires a deliberate choice. No historical inference or liquid conversion. */
 export function preferredNewAdministrationDraft(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):HomeDoseDraft {
  const draft=preferredAdministrationDraft(review,storage);
- if(review.blocked||review.expected||review.habitual!==undefined||canonicalHomeDoseDefault(review)||(storage&&readHomeDoseDefault(review,storage)))return draft;
+ if(review.blocked||review.expected||review.habitual!==undefined||canonicalHomeDoseDefault(review)||(storage&&(readHomeDoseDefault(review,storage)||scopedFallbackUnitKey(review)&&readUnitStorageKey(scopedFallbackUnitKey(review)!,storage))))return draft;
  const presentation=review.presentation, row=review.stockRow;
  if(!row||!presentation||!review.scope.user_id||!review.scope.person_id||!review.scope.medicamento_id||row.id!==review.scope.medicamento_id||row.user_id!==review.scope.user_id||row.person_id!==review.scope.person_id)return draft;
  const form=explicitStockUnit(presentation[0]),iconForm=explicitStockUnit(presentation[2]);
@@ -212,4 +231,69 @@ export function previewNewAdministrationStock(review:HomeDoseReview,quantity:num
  if(debit===null||debit>stock.balance)return null;
  const balance=stock.balance-debit;
  return Number.isFinite(balance)?{quantity:balance,unit:stock.unit}:null;
+}
+
+const PENDING_HABITUAL_SYNC_KEY='vault:home-dose-unit-sync:v1';
+export type PendingHabitualUnitSync={user_id:string;person_id:string;medicamento_id:string;presentation:readonly [string,string,string,string];unit:DoseUnitFields};
+function markPendingHabitualUnitSync(entry:PendingHabitualUnitSync,storage:Pick<Storage,'setItem'>&Partial<Pick<Storage,'getItem'>>):void{
+  try{
+    const raw=storage.getItem?.(PENDING_HABITUAL_SYNC_KEY);
+    const parsed:PendingHabitualUnitSync[]=raw&&raw.length<20000?JSON.parse(raw):[];
+    const list=Array.isArray(parsed)?parsed:[];
+    const filtered=list.filter(item=>item&&!(item.user_id===entry.user_id&&item.person_id===entry.person_id&&item.medicamento_id===entry.medicamento_id));
+    filtered.push(entry);
+    storage.setItem(PENDING_HABITUAL_SYNC_KEY,JSON.stringify(filtered.slice(-50)));
+  }catch{/* optional sync marker */}
+}
+export function readPendingHabitualUnitSync(userId:string,personId:string|undefined,storage:Pick<Storage,'getItem'>):PendingHabitualUnitSync[]{
+  try{
+    const raw=storage.getItem(PENDING_HABITUAL_SYNC_KEY);
+    if(!raw||raw.length>20000)return [];
+    const parsed=JSON.parse(raw);
+    if(!Array.isArray(parsed))return [];
+    return parsed.filter((item):item is PendingHabitualUnitSync=>Boolean(item&&item.user_id===userId&&(!personId||item.person_id===personId)&&item.medicamento_id&&Array.isArray(item.presentation)&&item.presentation.length===4&&readDoseUnit(item.unit??{}).state==='known'));
+  }catch{return [];}
+}
+export function clearPendingHabitualUnitSync(medicamentoId:string,userId:string,personId:string,storage:Pick<Storage,'getItem'|'setItem'|'removeItem'>):void{
+  try{
+    const raw=storage.getItem(PENDING_HABITUAL_SYNC_KEY);
+    if(!raw)return;
+    const parsed=JSON.parse(raw);
+    if(!Array.isArray(parsed)){storage.removeItem(PENDING_HABITUAL_SYNC_KEY);return;}
+    const next=parsed.filter(item=>item&&!(item.user_id===userId&&item.person_id===personId&&item.medicamento_id===medicamentoId));
+    if(next.length)storage.setItem(PENDING_HABITUAL_SYNC_KEY,JSON.stringify(next));
+    else storage.removeItem(PENDING_HABITUAL_SYNC_KEY);
+  }catch{/* optional cleanup */}
+}
+/** HF04: one scoped, device-local memory of a unit the person explicitly confirmed.
+ * Never infers a quantity, never confirms an event; it only avoids re-asking the
+ * same unit for the same account/person/medication/presentation. Writing locally
+ * cannot collide with a pending atomic dose intent in the sync queue. */
+export function rememberConfirmedAdministrationUnit(med:AdministrationMedication|null|undefined,owner:{user_id:string;person_id:string},unit:DoseUnitFields|null|undefined,storage:Pick<Storage,'setItem'|'removeItem'>&Partial<Pick<Storage,'getItem'>>):boolean{
+  const parsed=unit?readDoseUnit(unit):null;
+  if(!parsed||parsed.state!=='known')return false;
+  const review=administrationReview(med,owner);
+  if(review.habitual===null)return false; // explicit removal is respected
+  const canonicalKey=homeDoseDefaultKey(review);
+  if(canonicalKey){
+    try{
+      writeHomeDoseDefault(review,parsed.fields,storage);
+      if(review.habitual===undefined&&review.presentation)markPendingHabitualUnitSync({user_id:owner.user_id,person_id:owner.person_id,medicamento_id:review.scope.medicamento_id,presentation:review.presentation,unit:parsed.fields},storage);
+      return true;
+    }catch{return false;}
+  }
+  const fallbackKey=scopedFallbackUnitKey(review);
+  if(fallbackKey){
+    try{storage.setItem(fallbackKey,JSON.stringify(parsed.fields));return true;}catch{return false;}
+  }
+  return false;
+}
+export type RecognizedUnit={unit:DoseUnitFields;source:'cadastro'|'aparelho'};
+export function resolveRecognizedAdministrationUnit(review:HomeDoseReview,storage?:Pick<Storage,'getItem'>):RecognizedUnit|null{
+  if(review.blocked||review.expected?.tomado_em||review.expected?.ignorado_em)return null;
+  const canonical=canonicalHomeDoseDefault(review);
+  if(canonical)return {unit:canonical,source:'cadastro'};
+  if(review.habitual!==undefined||!storage)return null;
+  const local=readHomeDoseDefault(review,storage)??(scopedFallbackUnitKey(review)?readUnitStorageKey(scopedFallbackUnitKey(review)!,storage):null);
+  return local?{unit:local,source:'aparelho'}:null;
 }

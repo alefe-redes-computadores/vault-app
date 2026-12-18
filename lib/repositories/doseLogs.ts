@@ -124,10 +124,12 @@ function flushCollectiveSync(wave:CollectiveSyncWave){
 function wakeAfterCollectiveCommit(wave:CollectiveSyncWave){
  if(wave.closed){solicitarProcessamentoSync();return;}
  wave.dirty=true;
- if(wave.timer===undefined)wave.timer=setTimeout(()=>flushCollectiveSync(wave),MAX_COLLECTIVE_SYNC_WAKE_MS);
+ // HF01: rearm per commit so sync never fires mid-batch; only an idle gap flushes.
+ if(wave.timer!==undefined)clearTimeout(wave.timer);
+ wave.timer=setTimeout(()=>flushCollectiveSync(wave),MAX_COLLECTIVE_SYNC_WAKE_MS);
 }
-const MAX_COLLECTIVE_WAVE=4;
-const MAX_PREPARED_AGE_MS=500;
+export const MAX_COLLECTIVE_WAVE=24;
+const MAX_PREPARED_AGE_MS=4000;
 function collectiveDoseIdentity(input:SetDoseStatusInput){
  if(input.onlyIfPending!==true||input.expected===undefined)throw Error('Confirme os dados da revisão coletiva.');
  const identity=[requirePersonId(input.personId),requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario),input.expected];

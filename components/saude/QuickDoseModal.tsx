@@ -2,7 +2,8 @@
 "use client";
 import {administrationFeedback,operationFeedback} from "@/lib/user-operation-feedback";
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
-import {administrationReview,preferredAdministrationDraft,preferredNewAdministrationDraft,compatibleNewDoseQuantity,previewNewAdministrationStock} from "@/lib/dose-premium/home-review";
+import {administrationReview,rememberConfirmedAdministrationUnit,resolveRecognizedAdministrationUnit,preferredAdministrationDraft,preferredNewAdministrationDraft,compatibleNewDoseQuantity,previewNewAdministrationStock} from "@/lib/dose-premium/home-review";
+import { RecognizedUnitCard } from "@/components/hoje/RecognizedUnitCard";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantQuickDoseModal} from "@/components/saude/DormantQuickDoseModal";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
@@ -605,6 +606,8 @@ export function PremiumQuickDoseModal({
   const historicalUnit=doseMode==='scheduled'?readDoseUnit(existingScheduledLog??{}):readDoseUnit({});
   const unitDraft:UnitDraft=currentUnitChoice?.draft??preferred;
   const unitReviewed=currentUnitChoice?.touched??preferred.unitReviewed;
+  const recognizedUnit=selectedMed&&!willScheduleAdHoc&&historicalUnit.state!=='known'?resolveRecognizedAdministrationUnit(review,typeof window==='undefined'?undefined:window.localStorage):null;
+  const unitDetailsRef=useRef<HTMLDetailsElement>(null);
   const scheduledAlreadyTaken =
     doseMode ===
       "scheduled" &&
@@ -1321,6 +1324,7 @@ export function PremiumQuickDoseModal({
         const savedUnit=readDoseUnit(savedEvidence??{});
         const expectedTakenAt=options?.tomadoEm??adHocActualAt;
         if(!savedEvidence||savedEvidence.user_id!==user.id||savedEvidence.person_id!==activePersonId||savedEvidence.medicamento_id!==selectedMed.id||savedEvidence.data!==writeDay||savedEvidence.horario.slice(0,5)!==writeHour||(requestedStatus==='taken'&&(!savedEvidence.tomado_em||Boolean(savedEvidence.ignorado_em)||savedEvidence.quantidade!==doseQtd||savedUnit.state==='invalid'||savedUnit.fields.unidade_dose!==(explicitUnit?.unidade_dose??null)||savedUnit.fields.unidade_dose_rotulo!==(explicitUnit?.unidade_dose_rotulo??null)||savedUnit.fields.fonte_unidade!==(explicitUnit?.fonte_unidade??null)||Boolean(expectedTakenAt&&Date.parse(savedEvidence.tomado_em)!==Date.parse(expectedTakenAt))))||(requestedStatus==='ignored'&&(!savedEvidence.ignorado_em||Boolean(savedEvidence.tomado_em)))){showToast('O registro local requer conferência. Consulte o histórico antes de tentar novamente.','info');return;}
+        if(requestedStatus==='taken'&&explicitUnit&&user?.id)try{rememberConfirmedAdministrationUnit(selectedMed,{user_id:user.id,person_id:activePersonId},explicitUnit,window.localStorage);}catch{/* optional memory */}
         if(requestedStatus==='taken'){
           const feedback=administrationFeedback(savedEvidence.estoque_movimento,savedEvidence.synced===true);
           trigger(feedback.tone==="success"?"success":"vibrate");
@@ -2346,7 +2350,21 @@ export function PremiumQuickDoseModal({
 
           </section>
 
-          {selectedMed&&!willScheduleAdHoc&&<details aria-label="Unidade e movimentação" open={!unitReviewed&&historicalUnit.state!=='known'||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-violet-300"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
+          {recognizedUnit&&unitReviewed&&(
+            <RecognizedUnitCard
+              unit={recognizedUnit.unit}
+              source={recognizedUnit.source}
+              disabled={isSaving}
+              onChangeRequest={()=>{
+                if(unitDetailsRef.current){
+                  unitDetailsRef.current.open=true;
+                  unitDetailsRef.current.scrollIntoView({behavior:"smooth",block:"nearest"});
+                }
+              }}
+            />
+          )}
+
+          {selectedMed&&!willScheduleAdHoc&&<details ref={unitDetailsRef} aria-label="Unidade e movimentação" open={!unitReviewed&&historicalUnit.state!=='known'||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-ink-muted"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
             {historicalUnit.state==='known'?<div className="space-y-1"><p className="text-xs font-semibold text-emerald-300">Unidade histórica confirmada</p><p className="break-words text-sm text-ink-primary">{describeHistoricalDose({...historicalUnit.fields,quantidade:doseQtd})}</p></div>:<DoseHistoricalUnitField compact showHint={!unitReviewed} reviewed={unitReviewed} value={unitDraft} disabled={isSaving} onChange={draft=>{if(newAdministration&&unitDraft.code!==null&&(draft.code!==unitDraft.code||draft.customLabel!==unitDraft.customLabel)){markQuantityEditedSTB();setDoseQtd(0);setQuantityInput(null);}setUnitChoice({key:unitContext,draft,touched:true});}}/>}
             <AdministrationStockSetup key={unitContext} review={review} draft={historicalUnit.state==='known'?{code:historicalUnit.fields.unidade_dose,customLabel:historicalUnit.fields.unidade_dose_rotulo??''}:unitDraft} reviewed={historicalUnit.state==='known'||unitReviewed} disabled={isSaving} onBusy={setSetupBusy}/>
             {newAdministration&&selectedMed.tipo_uso!=="temporario"&&(<label className="block">

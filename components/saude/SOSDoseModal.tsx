@@ -1,7 +1,8 @@
 // components/saude/SOSDoseModal.tsx
 "use client";
 import {administrationFeedback,operationFeedback} from "@/lib/user-operation-feedback";
-import {administrationReview,preferredNewAdministrationDraft,compatibleNewDoseQuantity,previewNewAdministrationStock} from "@/lib/dose-premium/home-review";
+import {administrationReview,rememberConfirmedAdministrationUnit,resolveRecognizedAdministrationUnit,preferredNewAdministrationDraft,compatibleNewDoseQuantity,previewNewAdministrationStock} from "@/lib/dose-premium/home-review";
+import { RecognizedUnitCard } from "@/components/hoje/RecognizedUnitCard";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import {DormantSOSDoseModal} from "@/components/saude/DormantSOSDoseModal";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
@@ -90,6 +91,8 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
   const manualUnit=unitReviewed&&unitChoiceKey===unitKey;
   const effectiveUnit=manualUnit?unitDraft:preferred;
   const effectiveReviewed=manualUnit||preferred.unitReviewed;
+  const recognizedUnit=selectedMed?resolveRecognizedAdministrationUnit(review,typeof window==="undefined"?undefined:window.localStorage):null;
+  const unitDetailsRef=useRef<HTMLDetailsElement>(null);
   const previousContext=useRef("");
   useEffect(()=>{if(previousContext.current===unitKey)return;previousContext.current=unitKey;setUnitReviewed(false);setUnitChoiceKey("");const q=compatibleNewDoseQuantity(review,preferred.code);setQuantidade(q===null?"":String(q));},[unitKey]);
   const actualQuantity=Number(quantidade.trim().replace(",","."));
@@ -180,6 +183,7 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
         JSON.stringify(readDoseUnit(saved).fields)!==JSON.stringify(readDoseUnit(unit).fields)){
         throw Error("Confira o histórico antes de repetir a tomada.");
       }
+      try{rememberConfirmedAdministrationUnit(selectedMed,{user_id:user.id,person_id:activePersonId},unit,window.localStorage);}catch{/* optional memory */}
       const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
       trigger(feedback.tone==="success"?"success":"vibrate");
       showToast(feedback.message, feedback.tone, feedback.reviewStock ? 9000 : undefined, feedback.reviewStock ? {
@@ -259,7 +263,20 @@ function PremiumSOSDoseModal({ isOpen, onClose }: SOSDoseModalProps) {
                   {editingTime&&<div className="mt-2 grid gap-2 min-[360px]:grid-cols-2"><CustomDatePicker value={date} maxDate={getLocalTodayISO()} disabled={isSubmitting||setupBusy} onChange={v=>{timeEdited.current=true;setDate(v);}}/><HealthTimePicker ariaLabel="Horário da dose SOS" clearable={false} disabled={isSubmitting||setupBusy} value={hora} onChange={v=>{timeEdited.current=true;setHora(v);}}/><button type="button" className="min-h-11 text-xs font-semibold text-ice" onClick={()=>{timeEdited.current=false;setEditingTime(false);setDate(getLocalTodayISO());setHora(new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",hour12:false}));}}>Usar agora</button></div>}
                 </div>
               </section>
-              {selectedMed&&<details open={!effectiveReviewed||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-violet-300"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
+              {recognizedUnit&&effectiveReviewed&&(
+                <RecognizedUnitCard
+                  unit={recognizedUnit.unit}
+                  source={recognizedUnit.source}
+                  disabled={isSubmitting||setupBusy}
+                  onChangeRequest={()=>{
+                    if(unitDetailsRef.current){
+                      unitDetailsRef.current.open=true;
+                      unitDetailsRef.current.scrollIntoView({behavior:"smooth",block:"nearest"});
+                    }
+                  }}
+                />
+              )}
+              {selectedMed&&<details ref={unitDetailsRef} open={!effectiveReviewed||undefined} className="space-y-2 rounded-2xl border border-surface-border bg-surface-raised/40 p-3"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-ink-primary"><SlidersHorizontal size={17} className="shrink-0 text-ink-muted"/><span className="flex-1">Informações complementares<span className="block text-xs font-normal text-ink-muted">Unidade, motivo e estoque</span></span><ChevronDown size={16} className="text-ink-muted"/></summary>
                 <DoseHistoricalUnitField compact reviewed={effectiveReviewed} value={effectiveUnit} onChange={v=>{if(effectiveUnit.code!==null&&(v.code!==effectiveUnit.code||v.customLabel!==effectiveUnit.customLabel))setQuantidade("");setUnitDraft(v);setUnitReviewed(true);setUnitChoiceKey(unitKey);setAlertMessage(null);}} disabled={isSubmitting||setupBusy}/>
                 <AdministrationStockSetup key={unitKey} review={review} draft={effectiveUnit} reviewed={effectiveReviewed} disabled={isSubmitting} onBusy={setSetupBusy}/>
                 <label className="block text-xs font-medium text-ink-muted">Motivo ou observações (opcional)<textarea rows={2} value={observacoes} onChange={e=>setObservacoes(e.target.value)} placeholder="Contexto deste registro" className="mt-1 w-full resize-none rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm text-ink-primary"/></label>

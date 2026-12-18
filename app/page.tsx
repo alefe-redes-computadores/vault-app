@@ -1153,7 +1153,7 @@ export default function HomePage() {
       }
 
       doseResolutionLockRef.current = true;
-      setProcessandoDoseId(
+      if (feedbackMode !== "collective") setProcessandoDoseId(
         processingKey
       );
 
@@ -1201,7 +1201,7 @@ export default function HomePage() {
         throw error;
       } finally {
         doseResolutionLockRef.current = false;
-        setProcessandoDoseId(
+        if (feedbackMode !== "collective") setProcessandoDoseId(
           null
         );
       }

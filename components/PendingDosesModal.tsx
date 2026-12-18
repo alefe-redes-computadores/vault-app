@@ -16,7 +16,8 @@ import { nextPendingDose, pendingDoseKey } from "@/lib/pending-dose-review";
 import { summarizePendingTimeGroups } from "@/lib/health-intelligence/pending-dose-brief";
 import { DoseHistoricalUnitField } from "@/components/hoje/DoseHistoricalUnitField";
 import { declareDoseUnit, describeHistoricalDose, historicalDoseUnitLabel, readDoseUnit } from "@/lib/dose-premium/historical-unit";
-import { assertHomeReviewScope, homeReviewKey, homeDoseDefaultKey, homeReviewConfigurationKey, applySelectedHomeQuantities, homeStockReviewIssue, initialHomeDoseDraft, preferredHomeDoseDraft, prepareHomeDoseConfirmation, readHomeDoseDefault, canonicalHomeDoseDefault, retireAcknowledgedHomeDoseDefault, type HomeDoseDraft, type HomeDoseReview, type HomeDoseConfirmation } from "@/lib/dose-premium/home-review";
+import { assertHomeReviewScope, rememberConfirmedAdministrationUnit, resolveRecognizedAdministrationUnit, homeReviewKey, homeDoseDefaultKey, homeReviewConfigurationKey, applySelectedHomeQuantities, homeStockReviewIssue, initialHomeDoseDraft, preferredHomeDoseDraft, prepareHomeDoseConfirmation, readHomeDoseDefault, canonicalHomeDoseDefault, retireAcknowledgedHomeDoseDefault, type HomeDoseDraft, type HomeDoseReview, type HomeDoseConfirmation } from "@/lib/dose-premium/home-review";
+import { RecognizedUnitCard } from "@/components/hoje/RecognizedUnitCard";
 import {medicamentosRepository} from "@/lib/repositories/medicamentos";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { PendingReviewPathsR3,ReviewTimeFieldsR3,ReviewActualDateTimeR3 } from "@/components/hoje/PendingReviewPathsR3";
@@ -55,7 +56,7 @@ import {db} from "@/lib/db";
 import {useLiveQuery} from "dexie-react-hooks";
 import { getLocalTodayISO } from "@/lib/health-utils";
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
-import { doseLogsRepository, runCollectiveStatusWaves, prepareCheckedCollectiveStatusWave, type SetDoseStatusInput, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
+import { doseLogsRepository, MAX_COLLECTIVE_WAVE, runCollectiveStatusWaves, prepareCheckedCollectiveStatusWave, type SetDoseStatusInput, type CollectiveDosePreparation } from "@/lib/repositories/doseLogs";
 import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
 import {readMedicationQueueRowsMany} from "@/lib/sync/medication-chain";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
@@ -202,10 +203,18 @@ function PremiumPendingDosesModal({
   const [batchDetails,setBatchDetails]=useState<string[]>([]);
   const listScroll=useRef(0);
   const [defaultNotice,setDefaultNotice]=useState("");
-  const plannedDraft=(dose:PendingDose):HomeDoseDraft=>({
-    ...preferredHomeDoseDraft(dose.review,typeof window==='undefined'?undefined:window.localStorage),
-    quantity:dose.review.suggestedQuantity?.toString()??'',
-  });
+  const plannedDraft=(dose:PendingDose):HomeDoseDraft=>{
+    const storage=typeof window==='undefined'?undefined:window.localStorage;
+    const base=preferredHomeDoseDraft(dose.review,storage);
+    const recognized=!base.unitReviewed?resolveRecognizedAdministrationUnit(dose.review,storage):null;
+    const unitFields=recognized?.unit;
+    return {
+      ...base,
+      ...(unitFields?.unidade_dose?{code:unitFields.unidade_dose,customLabel:unitFields.unidade_dose_rotulo??'',unitReviewed:true}:{}),
+      quantity:dose.review.suggestedQuantity?.toString()??'',
+    };
+  };
+  const [editingUnitKeys,setEditingUnitKeys]=useState<Record<string,boolean>>({});
   const canUsePlanned=(dose:PendingDose)=>!dose.review.blocked&&
     dose.review.suggestedQuantity!==null&&plannedDraft(dose).unitReviewed;
   // Preview the same explicit proposal that the existing writer will validate; never label it a past fact.
@@ -285,10 +294,14 @@ function PremiumPendingDosesModal({
   };
   const reviewFields=(dose:PendingDose,bulk=false)=>{
     const draft=draftFor(dose),known=readDoseUnit(dose.review.expected??{});
-    const preference=canonicalHomeDoseDefault(dose.review)??(dose.review.habitual===undefined&&typeof window!=='undefined'?readHomeDoseDefault(dose.review,window.localStorage):null);
+    const storage=typeof window!=='undefined'?window.localStorage:undefined;
+    const recognized=known.state!=='known'?resolveRecognizedAdministrationUnit(dose.review,storage):null;
+    const preference=recognized?.unit??null;
+    const rowKey=homeReviewKey(dose.review);
+    const showUnitSelector=Boolean(editingUnitKeys[rowKey])||!recognized||(recognized.unit.unidade_dose!==draft.code||(recognized.unit.unidade_dose==='custom'&&(recognized.unit.unidade_dose_rotulo??'')!==draft.customLabel));
     const updateDefault=async(remove:boolean)=>{
       try{
-        const live=doses.find(row=>homeReviewKey(row.review)===homeReviewKey(dose.review));
+        const live=doses.find(row=>homeReviewKey(row.review)===rowKey);
         if(!live)throw Error('A pendência mudou.');
         const fields=remove?null:known.state==='known'?known.fields:draft.unitReviewed&&draft.code?declareDoseUnit(draft.code,'declared',draft.code==='custom'?draft.customLabel:undefined):null;
         if(!remove&&!fields)throw Error('Confira a unidade antes de salvar.');
@@ -302,9 +315,12 @@ function PremiumPendingDosesModal({
     return <div className="min-w-0 space-y-3 rounded-2xl border border-surface-border bg-void/25 p-3">
       <label className="block space-y-1 text-sm font-medium text-ink-primary">Quantidade realmente administrada<input inputMode="decimal" type="text" value={draft.quantity} onChange={e=>patchDraft(dose,{quantity:e.target.value})} disabled={existeProcessamento} className="block min-h-11 w-full rounded-xl border border-surface-border bg-surface px-3 text-base text-ink-primary" /></label>
       {dose.review.suggestedQuantity!==null&&<div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-ink-muted">Planejada: {dose.review.suggestedQuantity.toLocaleString('pt-BR')} · confira a tomada real.</p><button type="button" disabled={existeProcessamento} onClick={()=>patchDraft(dose,{quantity:String(dose.review.suggestedQuantity)})} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs font-semibold text-ice">Usar quantidade planejada</button></div>}
-      {known.state==='known'?<p className="text-xs text-emerald-300">Unidade do registro: {historicalDoseUnitLabel({...known.fields,quantidade:Number(draft.quantity.replace(',','.'))})}</p>:<DoseHistoricalUnitField value={{code:draft.code,customLabel:draft.customLabel}} onChange={v=>patchDraft(dose,{...v,unitReviewed:true})} disabled={existeProcessamento}/>}
+      {known.state==='known'?<p className="text-xs text-emerald-300">Unidade do registro: {historicalDoseUnitLabel({...known.fields,quantidade:Number(draft.quantity.replace(',','.'))})}</p>:<>
+        {recognized&&!showUnitSelector&&<RecognizedUnitCard unit={recognized.unit} source={recognized.source} disabled={existeProcessamento} onChangeRequest={()=>setEditingUnitKeys(old=>({...old,[rowKey]:true}))}/>}
+        {showUnitSelector&&<DoseHistoricalUnitField value={{code:draft.code,customLabel:draft.customLabel}} onChange={v=>patchDraft(dose,{...v,unitReviewed:true})} disabled={existeProcessamento}/>}
+      </>}
       {!bulk&&<div className="flex flex-wrap gap-2">
-        {known.state!=='known'&&preference?.unidade_dose&&(draft.code!==preference.unidade_dose||draft.customLabel!==(preference.unidade_dose_rotulo??''))&&<button type="button" disabled={existeProcessamento} onClick={()=>patchDraft(dose,{code:preference.unidade_dose,customLabel:preference.unidade_dose_rotulo??'',unitReviewed:true})} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Usar padrão · {historicalDoseUnitLabel(preference)}</button>}
+        {known.state!=='known'&&preference?.unidade_dose&&(draft.code!==preference.unidade_dose||draft.customLabel!==(preference.unidade_dose_rotulo??''))&&<button type="button" disabled={existeProcessamento} onClick={()=>{patchDraft(dose,{code:preference.unidade_dose,customLabel:preference.unidade_dose_rotulo??'',unitReviewed:true});setEditingUnitKeys(old=>({...old,[rowKey]:false}));}} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Usar padrão · {historicalDoseUnitLabel(preference)}</button>}
         {(known.state==='known'||(draft.unitReviewed&&draft.code))&&(!preference||draft.code!==preference.unidade_dose||draft.customLabel!==(preference.unidade_dose_rotulo??''))&&<button type="button" disabled={existeProcessamento} onClick={()=>updateDefault(false)} className="min-h-11 rounded-xl border border-surface-border px-3 text-xs text-ice">Salvar unidade habitual no cadastro</button>}
         {defaultNotice&&<p role="status" className="w-full text-xs text-ink-muted">{defaultNotice}</p>}
       </div>}
@@ -622,8 +638,8 @@ function PremiumPendingDosesModal({
         await onResolveDose(live,{kind:'ignored',motivo:'sem_estoque',requireKnownEmptyStock:true,collectivePreparation:ticket},'collective');
         resolvedKeysRef.current.add(pendingDoseKey(live));
         successful.add(homeReviewKey(live.review));
-        setResolvedInSession(value=>value+1);
       },(dose,error)=>{const message=operationFeedback(error,'Não foi possível confirmar o registro');errors[homeReviewKey(dose.review)]=message;failures.push(`${dose.nome} · ${dose.horario}: ${message}`);});
+      if(successful.size>0)setResolvedInSession(value=>value+successful.size);
       reportBatch(successful.size, targets.length);
       setStockTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
       setStockSelected(keys=>keys.filter(key=>!successful.has(key)));
@@ -725,8 +741,11 @@ function PremiumPendingDosesModal({
         assertHomeReviewScope(current.review,reviewScope,current);
         await onResolveDose(current,{...resolution,collectivePreparation:ticket},'collective');
         successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));
-        setResolvedInSession(value=>value+1);
+        if(resolution.kind!=='ignored'&&resolution.confirmation?.unit&&current.review.stockRow){
+          try{rememberConfirmedAdministrationUnit(current.review.stockRow,reviewScope,resolution.confirmation.unit,window.localStorage);}catch{/* optional memory */}
+        }
       },({dose},error)=>fail(dose,error));
+      if(successful.size>0)setResolvedInSession(value=>value+successful.size);
     }finally{resolutionLock.current=false;setIsProcessingAll(false);}
     setBulkTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
     setBatchSelected(keys=>keys.filter(key=>!successful.has(key)));setBatchIgnored(keys=>keys.filter(key=>!successful.has(key)));
@@ -775,8 +794,8 @@ function PremiumPendingDosesModal({
       const checkStock=()=>doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
         medicationId:dose.medicamentoId,actualAt,quantity:confirmation.quantity,unit:confirmation.unit,
       })),confirmedAt,id=>{stockIssue=id;});
-      for(let offset=0;offset<proposals.length;offset+=4){
-        const wave=proposals.slice(offset,offset+4);
+      for(let offset=0;offset<proposals.length;offset+=MAX_COLLECTIVE_WAVE){
+        const wave=proposals.slice(offset,offset+MAX_COLLECTIVE_WAVE);
         const inputs: SetDoseStatusInput[]=wave.map(({dose,confirmation,actualAt})=>({
           personId:reviewScope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:'taken',
           tomadoEm:actualAt,quantidade:confirmation.quantity,unit:confirmation.unit,expected:dose.review.expected,
@@ -787,6 +806,7 @@ function PremiumPendingDosesModal({
           :await doseLogsRepository.prepareCollectiveStatusWave(reviewScope,inputs);
         try{
         if(offset===0)setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing"});
+        let waveSaved=0;
         for(const [index,{key,dose,confirmation,resolution}] of wave.entries()){
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
@@ -794,7 +814,8 @@ function PremiumPendingDosesModal({
           assertHomeReviewScope(current.review,reviewScope,current);
           attempted++;
           await onResolveDose(current,{...resolution,confirmedAt,confirmation,requireRegisteredStock:true,collectivePreparation:tickets[index]},"collective");
-          successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));setResolvedInSession(count=>count+1);
+          successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));waveSaved++;
+          try{if(current.review.stockRow)rememberConfirmedAdministrationUnit(current.review.stockRow,reviewScope,confirmation.unit,window.localStorage);}catch{/* optional memory */}
         }catch(error){
           const message=operationFeedback(error,"Não foi possível confirmar o registro");
           failures.push(doseLabel(dose)+": "+message);
@@ -802,6 +823,7 @@ function PremiumPendingDosesModal({
         }
         setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing"});
         }
+        if(waveSaved>0)setResolvedInSession(count=>count+waveSaved);
         }finally{doseLogsRepository.releaseCollectiveStatusWave(tickets);}
       }
       if(failures.length)setCollectiveError(failures.join("\n"));
@@ -902,6 +924,7 @@ function PremiumPendingDosesModal({
           }
           // Only the transaction can confirm the current stock basis and balance.
           await onResolveDose(liveDose,{...resolution,confirmation,requireRegisteredStock:false});
+          try{if(reviewOwner?.id&&liveDose.review.stockRow)rememberConfirmedAdministrationUnit(liveDose.review.stockRow,reviewScope,confirmation.unit,window.localStorage);}catch{/* optional memory */}
         }
       }catch(e) {
         setBatchDetails([operationFeedback(e,"Não foi possível confirmar o registro")]);
@@ -1321,7 +1344,8 @@ function PremiumPendingDosesModal({
             </div>}
             {bulkResolutionOpen&&bulkTargets.length>0&&(()=>{
               const first=liveDosesRef.current.find(d=>homeReviewKey(d.review)===homeReviewKey(bulkTargets[0].review))??bulkTargets[0],draft=batchDraft(first),known=readDoseUnit(first.review.expected??{}),row=first.review.stockRow;
-              const habit=canonicalHomeDoseDefault(first.review)??(first.review.habitual===undefined&&typeof window!=='undefined'?readHomeDoseDefault(first.review,window.localStorage):null);
+              const recognizedHabit=resolveRecognizedAdministrationUnit(first.review,typeof window!=='undefined'?window.localStorage:undefined);
+              const habit=recognizedHabit?.unit??null;
               const quantities=[...new Set(bulkTargets.map(d=>d.review.suggestedQuantity))],chosen=batchSelected.length+batchIgnored.length;
               const singleOccurrence=remainingDoses.length===1&&bulkTargets.length===1;
               const nextMedication=remainingDoses.some(d=>!d.stockUnavailable&&guidedOrder.slice(guidedIndex+1).includes(medGroupKey(d)));

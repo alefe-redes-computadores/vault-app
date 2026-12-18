@@ -10,6 +10,12 @@ function authTransportUnavailable(error:unknown):boolean{
  const {name,status}=error as {name?:unknown;status?:unknown};
  return name==='AuthRetryableFetchError'||status===0||status===429||(typeof status==='number'&&status>=500&&status<=599);
 }
+// HF01: a stalled mobile link must fail closed (unavailable), never hang a local write.
+const DEADLINE_MS=4000;
+function withDeadline<T>(work:PromiseLike<T>):Promise<T>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ return Promise.race([Promise.resolve(work),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('M02_R5_ENROLLMENT_UNAVAILABLE')),DEADLINE_MS);})]).finally(()=>{if(timer)clearTimeout(timer);});
+}
 type InFlight={promise:Promise<EnrollmentResult>};
 const pending=new Map<string,InFlight>();
 
@@ -39,7 +45,7 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
    if(before.error||session?.user.id!==uid||!token)throw Error('M02_R5_AUTH');
    // Pin Authorization on this request only. Do not mutate the shared client,
    // publish the token, use a new writer, or accept another account's response.
-   const {data,error}=await supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token);
+   const {data,error}=await withDeadline(supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token));
    if(invalid)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    if(error){
     // Explicit rejection of the request-specific bearer is negative
@@ -47,7 +53,7 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
     if(error.code==='PGRST301'||error.code==='PGRST302'||error.code==='42501')throw Error('M02_R5_AUTH');
     throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    }
-   const after=await supabase.auth.getUser(token);
+   const after=await withDeadline(supabase.auth.getUser(token));
    if(invalid)throw Error('M02_R5_ACCOUNT_CHANGED');
    if(after.error&&authTransportUnavailable(after.error))throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    if(after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');
