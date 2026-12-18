@@ -401,7 +401,7 @@ def guardian_declared_controlled(browser,width,authority,after,evidence,key):
         raise
     finally:ctx.close()
 
-FAB_MATRIX=[('Treino', 'sky'), ('Refeição', 'emerald'), ('Medicamento', 'emerald'), ('Tratamento', 'violet'), ('Renovação', 'violet'), ('Médico', 'sky'), ('Farmácia', 'emerald'), ('Hospital', 'emerald'), ('Posto / Local', 'emerald'), ('Exame', 'cyan'), ('Consulta', 'sky'), ('Cirurgia', 'violet'), ('CID', 'violet'), ('Sintoma / Medição', 'rose'), ('Vacinação', 'teal'), ('Procedimento', 'teal'), ('Hidratação', 'cyan'), ('Lembrete', 'amber'), ('Documento / Receita', 'violet'), ('Retirada', 'emerald'), ('Alergia / Reação', 'rose'), ('Dose rápida', 'emerald')]
+FAB_MATRIX=[('Treino', 'sky'), ('Refeição', 'emerald'), ('Medicamento', 'amber'), ('Tratamento', 'emerald'), ('Renovação', 'neutral'), ('Médico', 'sky'), ('Farmácia', 'emerald'), ('Hospital', 'emerald'), ('Posto / Local', 'emerald'), ('Exame', 'cyan'), ('Consulta', 'sky'), ('Cirurgia', 'rose'), ('CID', 'neutral'), ('Sintoma / Medição', 'rose'), ('Vacinação', 'emerald'), ('Procedimento', 'emerald'), ('Hidratação', 'cyan'), ('Lembrete', 'amber'), ('Documento / Receita', 'neutral'), ('Retirada', 'emerald'), ('Alergia / Reação', 'rose'), ('Dose rápida', 'amber')]
 def guardian_fab(p,after,evidence,key,navigate=True):
     if navigate:p.goto(q.ORIGIN+'/');q.wait_nav(p)
     # Navigation can mount under the real splash. Require its exit from DOM;
@@ -461,7 +461,8 @@ def guardian_fab(p,after,evidence,key,navigate=True):
     for row,(_,tone) in zip(data,FAB_MATRIX):
         require(row['icon'] and 'rounded-full' in row['classes'] and 'border' in row['classes'],'FAB icon/ring missing '+row['label'])
         if after:
-            require(all(x in row['classes'].split() for x in (f'bg-{tone}-400/10',f'text-{tone}-300',f'border-{tone}-400/25')),'FAB wrong semantic tone '+row['label'])
+            expected_classes=('border-surface-border','bg-surface-raised','text-ink-primary') if tone=='neutral' else (f'bg-{tone}-400/10',f'text-{tone}-300',f'border-{tone}-400/25')
+            require(all(x in row['classes'].split() for x in expected_classes),'FAB wrong semantic tone '+row['label'])
             require(row['background'] not in ('transparent','rgba(0, 0, 0, 0)') and row['border'] not in ('transparent','rgba(0, 0, 0, 0)'),'FAB computed color missing '+row['label'])
             require(row['radius'] and row['color'],'FAB computed icon missing '+row['label'])
     scroller=sheet.locator('.scrollbar-hide');scroller.evaluate('e=>e.scrollTop=0');p.screenshot(path=str(evidence/f'{key}-fab-top.png'),animations='disabled')
