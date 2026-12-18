@@ -476,6 +476,12 @@ def assert_sheet_full_detail(p, dialog, expected_title, expected_desc, expected_
     dialog.get_by_role('button', name='Conferir documento existente', exact=True).click()
     detail = dialog.locator('[data-vault-similar-existing-detail]')
     expect(detail).to_be_visible(timeout=15000)
+    expect(detail).to_contain_text('Anexos', timeout=15000)
+    if dialog.get_by_text(expected_title, exact=True).count() == 0:
+        dialog.get_by_role('button', name='Voltar à lista', exact=True).click()
+        dialog.get_by_role('button', name=re.compile(re.escape(expected_title))).first.click()
+        expect(detail).to_be_visible(timeout=15000)
+        expect(detail).to_contain_text('Anexos', timeout=15000)
     expect(detail).to_contain_text(expected_desc, timeout=15000)
     expect(detail).to_contain_text(expected_meta)
     expect(detail).to_contain_text(expected_att)
