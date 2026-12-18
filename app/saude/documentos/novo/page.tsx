@@ -252,8 +252,10 @@ export default function NovoDocumentoSaudePage() {
 
   const {
     activePersonId,
+    persons,
   } =
     useActivePersonId();
+  const activePerson = persons.find((p) => p.id === activePersonId);
 
   const {
     createDocument,
@@ -3588,9 +3590,11 @@ export default function NovoDocumentoSaudePage() {
                       </p>
 
                       <p className="mt-1 break-words text-sm font-semibold leading-snug text-ink-primary">
-                        {activePersonId
-                          ? "Perfil clínico selecionado"
-                          : "Nenhuma pessoa ativa"}
+                        {activePerson?.name
+                          ? activePerson.name
+                          : activePersonId
+                            ? "Perfil selecionado"
+                            : "Nenhuma pessoa selecionada"}
                       </p>
 
                       <p className="mt-1 text-xs leading-5 text-ink-muted">

@@ -628,8 +628,10 @@ function DocumentoSaudeDetalhesContent() {
 
   const {
     activePersonId,
+    persons,
   } =
     useActivePersonId();
+  const activePerson = persons.find((p) => p.id === (document?.person_id || activePersonId));
 
   const document =
     useDocument(
@@ -2511,7 +2513,7 @@ function DocumentoSaudeDetalhesContent() {
                   UserRound
                 }
                 label="Proprietário clínico"
-                value="Pessoa ativa"
+                value={activePerson?.name || "Não identificado"}
               />
 
               {createdAt && (

@@ -1,6 +1,7 @@
 // VAULT M6 — ações contextuais puras da navegação inferior.
 // Opções, ícones e tons sem estado de UI, consulta remota ou operações clínicas.
 import { Plus, Pill, HeartPulse, RefreshCw, Stethoscope, Hospital, MapPin, FlaskConical, CalendarCheck, Scissors, FileText, Activity, Syringe, ClipboardList, Droplets, Bell, PackageCheck, Dumbbell, Utensils, type LucideIcon } from "lucide-react";
+import { SEMANTIC_DOMAIN_PALETTE } from "@/lib/ui/semantic-palette";
 
 export interface ComposeOption {
   id: string;
@@ -388,62 +389,53 @@ export function getComposeOptions(
 
 /** P2: icon/surface semantics never conflate entity identity with warning status. */
 export function getOptionColorClass(id: string): string {
-  if(id==="vital-treino")return "bg-sky-400/10 text-sky-300 border-sky-400/25";
-  if(id==="vital-refeicao")return "bg-emerald-400/10 text-emerald-300 border-emerald-400/25";
-  if (["medicamento","novo-medicamento","farmacia","nova-farmacia","hospital","novo-hospital","local","novo-local","nova-retirada","novo-fornecimento","dose-unica"].includes(id))
-    return "bg-emerald-400/10 text-emerald-300 border-emerald-400/25";
+  if(id==="vital-treino")return SEMANTIC_DOMAIN_PALETTE.consultas.badge;
+  if(id==="vital-refeicao")return SEMANTIC_DOMAIN_PALETTE.farmacias.badge;
+  if (["medicamento","novo-medicamento","dose-unica","dose-rapida"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.medicamentos.badge;
+  if (["farmacia","nova-farmacia","hospital","novo-hospital","local","novo-local","retirada","nova-retirada","fornecimento","novo-fornecimento","tratamento","novo-tratamento","vacina","procedimento","conta"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.farmacias.badge;
   if (["medico","novo-medico","consulta","nova-consulta"].includes(id))
-    return "bg-sky-400/10 text-sky-300 border-sky-400/25";
-  if (["exame","novo-exame"].includes(id))
-    return "bg-cyan-400/10 text-cyan-300 border-cyan-400/25";
-  if (["tratamento","novo-tratamento","cirurgia","nova-cirurgia"].includes(id))
-    return "bg-violet-400/10 text-violet-300 border-violet-400/25";
-  if (["renovacao","nova-renovacao","novo-documento","novo-documento-saude"].includes(id))
-    return "bg-violet-400/10 text-violet-300 border-violet-400/25";
-  if (["sintoma","novo-registro"].includes(id))
-    return "bg-rose-400/10 text-rose-300 border-rose-400/25";
-  // GUARDIAN FAB: reuse the canonical entity colors; keep every existing destination.
-  if (["cid","documento"].includes(id)) return "bg-violet-400/10 text-violet-300 border-violet-400/25";
-  if (["vacina","procedimento"].includes(id)) return "bg-teal-400/10 text-teal-300 border-teal-400/25";
-  if (id === "hidratacao") return "bg-cyan-400/10 text-cyan-300 border-cyan-400/25";
-  if (id === "lembrete") return "bg-amber-400/10 text-amber-300 border-amber-400/25";
-  if (["retirada","dose-rapida"].includes(id)) return "bg-emerald-400/10 text-emerald-300 border-emerald-400/25";
-  if (id === "alergia") return "bg-rose-400/10 text-rose-300 border-rose-400/25";
-  if (id === "cartao") return "bg-rose-400/10 text-rose-300 border-rose-400/25";
-  if (id === "conta") return "bg-emerald-400/10 text-emerald-300 border-emerald-400/25";
+    return SEMANTIC_DOMAIN_PALETTE.consultas.badge;
+  if (["exame","novo-exame","hidratacao"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.exames.badge;
+  if (["cirurgia","nova-cirurgia","sintoma","novo-registro","alergia","cartao"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.registros.badge;
+  if (["renovacao","nova-renovacao","novo-documento","novo-documento-saude","cid","documento"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.documentos.badge;
+  if (id === "lembrete") return SEMANTIC_DOMAIN_PALETTE.medicamentos.badge;
   return "bg-surface-raised/55 text-ink-secondary border-surface-border/50";
 }
 
-/** IA 2.0 P2: shared creation accent for FAB and contextual header CTA.
- * Amber is deliberately NOT the normal action color for medicines. */
 export function getIa20CreateAccent(id: string): string {
   if (["medico","novo-medico","consulta","nova-consulta"].includes(id))
-    return "border-sky-200/50 bg-sky-300 text-slate-950 shadow-sky-950/25";
-  if (["medicamento","novo-medicamento","farmacia","nova-farmacia","hospital","novo-hospital","local","novo-local","nova-retirada","novo-fornecimento","dose-unica"].includes(id))
-    return "border-emerald-200/50 bg-emerald-300 text-slate-950 shadow-emerald-950/25";
-  if (["tratamento","novo-tratamento","cirurgia","nova-cirurgia"].includes(id))
-    return "border-violet-200/50 bg-violet-300 text-slate-950 shadow-violet-950/25";
+    return SEMANTIC_DOMAIN_PALETTE.consultas.accentButton;
+  if (["medicamento","novo-medicamento","dose-unica"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.medicamentos.accentButton;
+  if (["farmacia","nova-farmacia","hospital","novo-hospital","local","novo-local","nova-retirada","novo-fornecimento","tratamento","novo-tratamento"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.farmacias.accentButton;
   if (["exame","novo-exame"].includes(id))
-    return "border-cyan-200/50 bg-cyan-300 text-slate-950 shadow-cyan-950/25";
+    return SEMANTIC_DOMAIN_PALETTE.exames.accentButton;
   if (["renovacao","nova-renovacao","novo-documento","novo-documento-saude"].includes(id))
-    return "border-violet-200/50 bg-violet-300 text-slate-950 shadow-violet-950/25";
-  if (["novo-registro","sintoma"].includes(id))
-    return "border-rose-200/50 bg-rose-300 text-slate-950 shadow-rose-950/25";
+    return SEMANTIC_DOMAIN_PALETTE.documentos.accentButton;
+  if (["novo-registro","sintoma","cirurgia","nova-cirurgia","cartao"].includes(id))
+    return SEMANTIC_DOMAIN_PALETTE.registros.accentButton;
   if (["nova-senha","novo-cofre"].includes(id))
-    return "border-slate-200/50 bg-slate-300 text-slate-950 shadow-slate-950/25";
-  if (id==="cartao") return "border-rose-200/50 bg-rose-300 text-slate-950 shadow-rose-950/25";
-  return "border-emerald-200/50 bg-emerald-300 text-slate-950 shadow-emerald-950/25";
+    return SEMANTIC_DOMAIN_PALETTE.seguranca.accentButton;
+  return SEMANTIC_DOMAIN_PALETTE.saude.accentButton;
 }
 
 /** Shared colors for Saúde quick access and the same Compose visual language. */
 export function getIa20ShortcutTone(href: string): {surface:string;icon:string} {
-  if (href==="/saude/medicamentos" || href==="/saude/retiradas" || href==="/saude/fornecimento")
-    return {surface:"border-emerald-300/25 bg-emerald-300/[.07] focus-visible:outline-emerald-300",icon:"text-emerald-300"};
+  if (href==="/saude/medicamentos")
+    return {surface:SEMANTIC_DOMAIN_PALETTE.medicamentos.surface,icon:SEMANTIC_DOMAIN_PALETTE.medicamentos.icon};
+  if (href==="/saude/retiradas" || href==="/saude/fornecimento")
+    return {surface:SEMANTIC_DOMAIN_PALETTE.farmacias.surface,icon:SEMANTIC_DOMAIN_PALETTE.farmacias.icon};
   if (href==="/saude/consultas" || href==="/saude/rede")
-    return {surface:"border-sky-300/25 bg-sky-300/[.07] focus-visible:outline-sky-300",icon:"text-sky-300"};
+    return {surface:SEMANTIC_DOMAIN_PALETTE.consultas.surface,icon:SEMANTIC_DOMAIN_PALETTE.consultas.icon};
   if (href==="/saude/exames" || href==="/saude/careflow/pressao")
-    return {surface:"border-cyan-300/25 bg-cyan-300/[.07] focus-visible:outline-cyan-300",icon:"text-cyan-300"};
+    return {surface:SEMANTIC_DOMAIN_PALETTE.exames.surface,icon:SEMANTIC_DOMAIN_PALETTE.exames.icon};
   if (href==="/saude/careflow/sintomas")
-    return {surface:"border-rose-300/25 bg-rose-300/[.07] focus-visible:outline-rose-300",icon:"text-rose-300"};
+    return {surface:SEMANTIC_DOMAIN_PALETTE.registros.surface,icon:SEMANTIC_DOMAIN_PALETTE.registros.icon};
   return {surface:"border-surface-border/70 bg-surface/75 focus-visible:outline-white",icon:"text-ink-secondary"};
 }

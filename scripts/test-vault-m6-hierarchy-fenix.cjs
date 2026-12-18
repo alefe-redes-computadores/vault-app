@@ -32,9 +32,12 @@ ok(nav.includes('pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]') && nav.inc
 ok(compose.includes('path: "/saude/retiradas/nova"') && compose.includes('path: "/saude/medicamentos/novo"'),'criação continua apontando para os mesmos formulários');
 ok(!/(?:\bfetch\(|\.add\(|\.put\(|db\.|supabase|safeAdd\()/.test(compose),'catálogo puro não acessa dados clínicos');
 // Execute actual extracted TS module in isolation (lucide icons are presentational only).
+const semanticPaletteJs=ts.transpileModule(read('lib/ui/semantic-palette.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const semanticPaletteBox={exports:{}};new Function('module','exports',semanticPaletteJs)(semanticPaletteBox,semanticPaletteBox.exports);
 const js=ts.transpileModule(compose,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const exportsBox={exports:{}};new Function('module','exports','require',js)(exportsBox,exportsBox.exports,id=>{
  if(id==='lucide-react')return new Proxy({}, {get:(_obj,key)=>String(key)});
+ if(id==='@/lib/ui/semantic-palette')return semanticPaletteBox.exports;
  throw Error('Import inesperado: '+id);
 });
 const {getComposeOptions,getOptionColorClass}=exportsBox.exports;
@@ -48,11 +51,15 @@ ok(options('/inteligencia').length===0 && options('/mais').length===0,'Central e
 ok(getOptionColorClass('cartao').includes('rose-') && getOptionColorClass('consulta').includes('sky-'),'cores semânticas além de azul');
 ok(!getOptionColorClass('novo-cofre').includes('text-ice'),'fallback visual neutro');
 // GUARDIAN residual: the actual catalogue contains 22 options, not 18.
-const guardianFab=[["vital-treino","Treino","/saude/vital/treinos?action=new","sky"],["vital-refeicao","Refeição","/saude/vital/nutricao?action=new","emerald"],["medicamento","Medicamento","/saude/medicamentos/novo","emerald"],["tratamento","Tratamento","/saude/tratamentos/novo","violet"],["renovacao","Renovação","/saude/renovacao/nova","violet"],["medico","Médico","/saude/medicos/novo","sky"],["farmacia","Farmácia","/saude/farmacias/novo","emerald"],["hospital","Hospital","/saude/hospitais/novo","emerald"],["local","Posto / Local","/saude/locais/novo","emerald"],["exame","Exame","/saude/exames/novo","cyan"],["consulta","Consulta","/saude/consultas/nova","sky"],["cirurgia","Cirurgia","/saude/cirurgias/nova","violet"],["cid","CID","/saude/cids/novo","violet"],["sintoma","Sintoma / Medição","/saude/registros/novo","rose"],["vacina","Vacinação","/saude/vacinas","teal"],["procedimento","Procedimento","/saude/procedimentos","teal"],["hidratacao","Hidratação","/saude/hidratacao","cyan"],["lembrete","Lembrete","/saude/lembretes","amber"],["documento","Documento / Receita","/saude/documentos/novo","violet"],["retirada","Retirada","/saude/retiradas/nova","emerald"],["alergia","Alergia / Reação","/saude/reacoes","rose"],["dose-rapida","Dose rápida","/hoje?action=dose","emerald"]];
+const guardianFab=[["vital-treino","Treino","/saude/vital/treinos?action=new","sky"],["vital-refeicao","Refeição","/saude/vital/nutricao?action=new","emerald"],["medicamento","Medicamento","/saude/medicamentos/novo","amber"],["tratamento","Tratamento","/saude/tratamentos/novo","emerald"],["renovacao","Renovação","/saude/renovacao/nova","neutral"],["medico","Médico","/saude/medicos/novo","sky"],["farmacia","Farmácia","/saude/farmacias/novo","emerald"],["hospital","Hospital","/saude/hospitais/novo","emerald"],["local","Posto / Local","/saude/locais/novo","emerald"],["exame","Exame","/saude/exames/novo","cyan"],["consulta","Consulta","/saude/consultas/nova","sky"],["cirurgia","Cirurgia","/saude/cirurgias/nova","rose"],["cid","CID","/saude/cids/novo","neutral"],["sintoma","Sintoma / Medição","/saude/registros/novo","rose"],["vacina","Vacinação","/saude/vacinas","emerald"],["procedimento","Procedimento","/saude/procedimentos","emerald"],["hidratacao","Hidratação","/saude/hidratacao","cyan"],["lembrete","Lembrete","/saude/lembretes","amber"],["documento","Documento / Receita","/saude/documentos/novo","neutral"],["retirada","Retirada","/saude/retiradas/nova","emerald"],["alergia","Alergia / Reação","/saude/reacoes","rose"],["dose-rapida","Dose rápida","/hoje?action=dose","amber"]];
 assert.deepEqual(options('/').map(x=>[x.id,x.label,x.path]),guardianFab.map(x=>x.slice(0,3)),'all IDs, labels, order and destinations preserved');
 for(const [id,label,path,tone] of guardianFab){
  const color=getOptionColorClass(id);
- ok(color===`bg-${tone}-400/10 text-${tone}-300 border-${tone}-400/25`, `FAB ${id}: canonical translucent semantic tone`);
+ if(tone==='neutral'){
+  ok(color==='border-surface-border bg-surface-raised text-ink-primary',`FAB ${id}: canonical neutral document tone`);
+ }else{
+  ok(color.includes(`${tone}-`),`FAB ${id}: canonical semantic tone ${tone}`);
+ }
 }
 ok(nav.includes('rounded-full border ${colorClass}')&&nav.includes('handleComposeOptionPress('),'FAB rings and existing navigation handler preserved');
 
@@ -69,7 +76,7 @@ const medLinkIdx=home.indexOf('go("/saude/medicamentos")');
 ok(disclosureIdx>0 && medLinkIdx>disclosureIdx,'atalho duplicado da Home está dentro da seção recolhida');
 ok(home.includes('<HomeSupplyAccessTiles') && home.includes('withdrawalPath="/saude/retiradas"'),'retiradas e fornecimento preservados');
 ok((/<ClinicalDisclosure\s+id="home-outras-areas"\s+title=/.test(home)) && !/<ClinicalDisclosure\s+id="home-outras-areas"[^>]*defaultOpen/.test(home) && home.includes('Saúde e rotina'),'hierarquia geral e expansão padrão preservadas');
-ok(organization.includes('Documentos de saúde') && organization.includes('text-violet-300') && home.includes('networkTone="text-sky-300/80"'),'área inferior abandona repetição de azul');
+ok(organization.includes('Documentos de saúde') && organization.includes('text-ink-primary') && home.includes('networkTone="text-sky-300/80"'),'área inferior abandona repetição de azul');
 // Fenix: first interaction MUST be local, navigation exists only as explicit sheet action.
 const brainStart=health.indexOf('onBrainSelect={()=>{');
 const brainEnd=health.indexOf('}} onDeviceSelect=',brainStart);

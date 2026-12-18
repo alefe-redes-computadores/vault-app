@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FilterSheet } from "@/components/ui/FilterSheet";
 import { Button } from "@/components/ui/Button";
 import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR03";
+import { VaultEntityAvatar } from "@/components/ui/VaultEntityAvatar";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {withReturnTarget} from "@/lib/navigation/return-context";
 import {useHapticFeedback} from "@/lib/haptics";
@@ -76,21 +77,22 @@ function resultIdentity(item: VaultBrainCommandItem) {
     if(item.id==="navigate:more:backup")return {Icon:HardDrive,label:item.categoryGroup,tone:"text-amber-300"};
     return {Icon:Settings,label:item.categoryGroup,tone:"text-violet-300"};
   }
-  if(item.kind==="dose")return {Icon:Pill,label:"Registro de dose",tone:"text-emerald-300"};
+  if(item.kind==="dose")return {Icon:Pill,label:"Registro de dose",tone:"text-amber-300"};
   if(item.kind==="cid"||item.kind==="record")return {Icon:Activity,label:item.kind==="cid"?"Diagnóstico":"Registro",tone:"text-sky-300"};
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
   if (item.href.startsWith("/hoje")) return { Icon: CalendarDays, label: "Rotina", tone: "text-emerald-300" };
-  if (item.href.startsWith("/saude/farmacias")) return { Icon: Store, label: "Farmácia", tone: "text-emerald-300" };
-  if (item.kind === "treatment") return { Icon: Activity, label: "Tratamento", tone: "text-violet-300" };
+  if (item.href.startsWith("/saude/farmacias") || item.id.startsWith("provider:farmacia:")) return { Icon: Store, label: "Farmácia", tone: "text-emerald-300" };
+  if (item.id.startsWith("provider:medico:")) return { Icon: CalendarCheck, label: "Médico", tone: "text-sky-300" };
+  if (item.kind === "treatment") return { Icon: Activity, label: "Tratamento", tone: "text-emerald-300" };
   if (item.kind === "appointment") return { Icon: CalendarCheck, label: "Consulta", tone: "text-sky-300" };
-  if (item.kind === "exam") return { Icon: FlaskConical, label: "Exame", tone: "text-ice" };
-  if (item.kind === "medication" || item.href.startsWith("/saude/medicamentos")) return { Icon: Pill, label: "Medicamento", tone: "text-ice" };
-  if (item.kind === "provider") return { Icon: Hospital, label: "Rede de saúde", tone: "text-ice" };
-  if (item.kind === "credential") return { Icon: KeyRound, label: "Pessoal", tone: "text-violet-300" };
+  if (item.kind === "exam") return { Icon: FlaskConical, label: "Exame", tone: "text-cyan-300" };
+  if (item.kind === "medication" || item.href.startsWith("/saude/medicamentos")) return { Icon: Pill, label: "Medicamento", tone: "text-amber-300" };
+  if (item.kind === "provider") return { Icon: Hospital, label: "Rede de saúde", tone: "text-emerald-300" };
+  if (item.kind === "credential") return { Icon: KeyRound, label: "Pessoal", tone: "text-ink-secondary" };
   if (item.kind === "card") return { Icon: CreditCard, label: "Financeiro", tone: "text-emerald-300" };
-  if (item.kind === "vault") return { Icon: LockKeyhole, label: "Cofre", tone: "text-ice" };
-  if (item.kind === "surgery" || item.kind === "withdrawal" || item.kind === "supply") return { Icon: HeartPulse, label: item.kind === "surgery" ? "Cirurgia" : item.kind === "withdrawal" ? "Retirada" : "Fornecimento", tone: "text-coral" };
-  return { Icon: FileText, label: item.kind === "prescription" ? "Receita" : item.kind === "document" ? "Documento" : item.section ?? "Saúde", tone: "text-ice" };
+  if (item.kind === "vault") return { Icon: LockKeyhole, label: "Cofre", tone: "text-ink-secondary" };
+  if (item.kind === "surgery" || item.kind === "withdrawal" || item.kind === "supply") return { Icon: HeartPulse, label: item.kind === "surgery" ? "Cirurgia" : item.kind === "withdrawal" ? "Retirada" : "Fornecimento", tone: item.kind === "surgery" ? "text-rose-300" : "text-emerald-300" };
+  return { Icon: FileText, label: item.kind === "prescription" ? "Receita" : item.kind === "document" ? "Documento" : item.section ?? "Saúde", tone: "text-ink-primary" };
 }
 
 /** M44: one discreet entry in the Home header; no second floating assistant. */
@@ -240,8 +242,8 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
             <SlidersHorizontal size={18} aria-hidden="true" />
           </button>
         </div>
-        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />{session?.personLabel&&!isPrivate?"Pessoa ativa: "+session.personLabel:"Pesquisa no contexto da pessoa ativa"}</p>
-        {initialScope!=="global"&&<div className="px-4 pt-2"><span className="rounded-full border border-violet-300/25 bg-violet-300/10 px-3 py-1 text-xs text-violet-200">Escopo: {VAULT_SEARCH_SCOPE[searchScope].label}</span></div>}
+        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />{session?.personLabel&&!isPrivate?session.personLabel:"Pesquisa no contexto da pessoa selecionada"}</p>
+        {initialScope!=="global"&&<div className="px-4 pt-2"><span className={`rounded-full border px-3 py-1 text-xs ${searchScope==="brain"?"border-violet-300/25 bg-violet-300/10 text-violet-200":"border-surface-border bg-surface-raised text-ink-secondary"}`}>Escopo: {VAULT_SEARCH_SCOPE[searchScope].label}</span></div>}
         {query&&<div className="flex justify-end px-4"><button type="button" onClick={()=>{setQuery("");setSelected(0);inputRef.current?.focus({preventScroll:true});}} className="min-h-11 rounded-xl px-3 text-xs text-ink-secondary">Limpar consulta</button></div>}
         <div className="flex gap-2 overflow-x-auto px-4 py-3" role="group" aria-label="Categorias da busca">
           {filters.map(({label}, index) => <button key={label} type="button" aria-pressed={filter === index}
@@ -262,9 +264,13 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
               return <li key={item.id} data-vault-search-result-id={item.id} className="overflow-hidden rounded-2xl border border-surface-border bg-surface">
                 <button type="button" disabled={queryBusy} onMouseEnter={() => setSelected(index)} onClick={() => navigate(item.href)}
                   className={`flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${selected === index ? "bg-surface-raised" : "hover:bg-surface-raised"}`}>
-                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`} aria-hidden="true">
-                    {item.treatment ? <TreatmentIdentityIconR03 entity={item.treatment} size={20} /> : <Icon size={20} />}
-                  </span>
+                  {item.entity ? (
+                    <VaultEntityAvatar entity={item.entity} size="md" />
+                  ) : (
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`} aria-hidden="true">
+                      {item.treatment ? <TreatmentIdentityIconR03 entity={item.treatment} size={20} /> : <Icon size={20} />}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 break-words">
                     {(!shortcut||item.categoryLabel) && <span className={`block text-xs ${tone}`}>{item.categoryLabel ?? label}</span>}
                     <strong className="block text-sm font-medium text-ink-primary">{masked ? "Item protegido" : item.title}</strong>

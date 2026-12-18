@@ -13,7 +13,7 @@ import {useNotifications} from "@/hooks/useNotifications";
 import {useNotificationPreference} from "@/hooks/useNotificationPreference";
 const labels:Record<InboxCategory,string>={doses:"Rotina",consultas:"Consultas",exames:"Exames",retiradas:"Retiradas",renovacoes:"Renovações",documentos:"Documentos",lembretes_saude:"Lembretes de saúde",insights:"Brain"};
 const icons={doses:Pill,consultas:Stethoscope,exames:FlaskConical,retiradas:Package,renovacoes:FileClock,documentos:FileText,lembretes_saude:HeartPulse,insights:BrainCircuit};
-const tones:Record<InboxCategory,string>={doses:"text-ice",consultas:"text-sky-300",exames:"text-sky-300",retiradas:"text-emerald-300",renovacoes:"text-amber-300",documentos:"text-violet-300",lembretes_saude:"text-ice",insights:"text-violet-300"};
+const tones:Record<InboxCategory,string>={doses:"text-amber-300",consultas:"text-sky-300",exames:"text-cyan-300",retiradas:"text-emerald-300",renovacoes:"text-amber-300",documentos:"text-ink-primary",lembretes_saude:"text-emerald-300",insights:"text-violet-300"};
 const statusLabels={entrega_confirmada:"Entrega confirmada pelo aplicativo",entrega_desconhecida:"Entrega não confirmada",agendada:"Agendada",produzida:"Comunicação produzida",criada:"Criada",cancelada:"Agendamento cancelado"};
 const normalized=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR");
 const localDay=(s:string)=>new Date(s).toLocaleDateString("sv-SE");

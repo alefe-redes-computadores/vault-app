@@ -57,7 +57,7 @@ export const FEATURE_CAPABILITY_REGISTRY=(()=>{
  return Object.freeze([...mapped,...extensions]);
 })();
 export type DiscoveryTone="routine"|"supply"|"document"|"record"|"brain";
-export type FeatureOpportunity={id:string;label:string;reason:string;href:string;tone:DiscoveryTone;signature:string};
+export type FeatureOpportunity={id:string;label:string;reason:string;href:string;tone:DiscoveryTone;signature:string;entityName?:string};
 type Scope={user_id:string;person_id:string};
 type Owned={id?:string;user_id?:string;person_id?:string;deleted_at?:string|null};
 const civil=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
@@ -81,7 +81,7 @@ const target=(path:string,id:string)=>path+"?id="+encodeURIComponent(id);
 export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:Scope):FeatureOpportunity[]{
  if(!ctx||!scope.user_id||!scope.person_id||ctx.userId!==scope.user_id||ctx.personId!==scope.person_id||!civil(ctx.hoje))return [];
  const day=ctx.hoje, result:FeatureOpportunity[]=[];
- const add=(id:string,label:string,reason:string,href:string,tone:DiscoveryTone,material:readonly unknown[])=>result.push({id,label,reason,href,tone,signature:JSON.stringify([scope.user_id,scope.person_id,id,...material])});
+ const add=(id:string,label:string,reason:string,href:string,tone:DiscoveryTone,material:readonly unknown[],entityName?:string)=>result.push({id,label,reason,href,tone,signature:JSON.stringify([scope.user_id,scope.person_id,id,...material]),...(entityName?{entityName}:{})});
  const meds=new Map(owned(ctx.medicamentos,scope).map(row=>[row.id,row]));
  const docs=owned(ctx.documentos,scope);
  const docMap=new Map(docs.map(row=>[row.id,row]));
@@ -90,7 +90,7 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  const linked=newest(acquisitions.filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.type==="receita"&&docMap.get(row.document_id)?.category_id==="saude"&&meds.has(row.medicamento_id)),row=>row.data);
  if(linked&&linked.document_id){
   const doc=docMap.get(linked.document_id)!;
-  if(doc.category_id==="saude")add("linked-prescription","Receita vinculada ao histórico","Há uma receita ligada por cadastro ao histórico deste medicamento. Você pode consultar o documento original.",target("/saude/documentos/detalhes",doc.id),"document",[linked.id,linked.medicamento_id,doc.id,linked.data]);
+  if(doc.category_id==="saude")add("linked-prescription","Receita vinculada ao histórico","Há uma receita ligada por cadastro ao histórico deste medicamento. Você pode consultar o documento original.",target("/saude/documentos/detalhes",doc.id),"document",[linked.id,linked.medicamento_id,doc.id,linked.data],meds.get(linked.medicamento_id)?.nome);
  }
  // An explicit historical prescription link is documentary evidence,
  // not evidence of treatment change, acquisition or actual administration.
@@ -115,7 +115,7 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
  const independent=newest(acquisitions.filter(row=>row.tipo_aquisicao==="comprado"&&
   civil(row.data_aquisicao)&&row.data_aquisicao<=day&&!isFutureAcquisition(row,day)&&
   meds.has(row.medicamento_id)&&hasIndependentAcquisitionDecision(row.observacoes)),row=>row.data_aquisicao??"");
- if(independent)add("independent-supply-history","Consultar histórico de fornecimento","O registro informa que o fornecimento habitual foi mantido naquela aquisição. Consulte o acontecimento registrado; ele não confirma outro compromisso.",target("/saude/renovacao/detalhes",independent.id),"supply",[independent.id,independent.medicamento_id,independent.data_aquisicao,independent.tipo_aquisicao,independent.farmacia_id??null,independent.updated_at??null]);
+ if(independent)add("independent-supply-history","Consultar histórico de fornecimento","O registro informa que o fornecimento habitual foi mantido naquela aquisição. Consulte o acontecimento registrado; ele não confirma outro compromisso.",target("/saude/renovacao/detalhes",independent.id),"supply",[independent.id,independent.medicamento_id,independent.data_aquisicao,independent.tipo_aquisicao,independent.farmacia_id??null,independent.updated_at??null],meds.get(independent.medicamento_id)?.nome);
  const visits=owned(ctx.consultas,scope);
  // Reuse scoped canonical order identities; the link is not a clinical result.
  if(ctx.canonicalExams){
@@ -127,21 +127,21 @@ export function projectFeatureOpportunities(ctx:HealthInsightContext|null,scope:
   if(related)add("consultation-exam-order","Consultar pedido de exames vinculado","Uma consulta realizada e um pedido de exames possuem vínculo explícito. Isso não comprova coleta ou resultado.",canonicalExamRoute(related.order_id),"record",[related.id,related.consultation_id,related.order_id,related.role,related.updated_at]);
  }
  const visit=newest(visits.filter(row=>row.status==="realizada"&&civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
- if(visit&&visit.document_id)add("visit-document","Documento de consulta disponível","Uma consulta registrada possui um documento de saúde vinculado.",target("/saude/documentos/detalhes",visit.document_id),"document",[visit.id,visit.document_id,visit.data]);
+ if(visit&&visit.document_id)add("visit-document","Documento de consulta disponível","Uma consulta registrada possui um documento de saúde vinculado.",target("/saude/documentos/detalhes",visit.document_id),"document",[visit.id,visit.document_id,visit.data],visit.especialidade);
  // Only a future open commitment is a discovery opportunity here. Current and
  // overdue commitments remain with the existing care-plan/notification authority.
  const withdrawal=owned(ctx.retiradas,scope).filter(row=>row.status==="agendada"&&!row.realizada_em&&!row.renovacao_realizada_id&&civil(row.data)&&row.data>day&&meds.has(row.medicamento_id)).sort((a,b)=>a.data.localeCompare(b.data)||a.id.localeCompare(b.id))[0];
- if(withdrawal)add("future-withdrawal","Consultar retirada planejada","Existe uma retirada futura registrada. O detalhe reúne as informações do planejamento.",target("/saude/retiradas/detalhes",withdrawal.id),"supply",[withdrawal.id,withdrawal.medicamento_id,withdrawal.data,withdrawal.horario??null]);
+ if(withdrawal)add("future-withdrawal","Consultar retirada planejada","Existe uma retirada futura registrada. O detalhe reúne as informações do planejamento.",target("/saude/retiradas/detalhes",withdrawal.id),"supply",[withdrawal.id,withdrawal.medicamento_id,withdrawal.data,withdrawal.horario??null],meds.get(withdrawal.medicamento_id)?.nome);
  const treatment=newest(owned(ctx.tratamentos,scope).filter(row=>row.status==="ativo"&&civil(row.data_inicio)&&row.data_inicio<=day&&Date.parse(day+"T12:00:00Z")-Date.parse(row.data_inicio+"T12:00:00Z")<=14*86400000),row=>row.data_inicio??"");
- if(treatment)add("treatment-context","Conheça os vínculos do tratamento","Há um tratamento ativo com data de início registrada nas últimas duas semanas. Consulte os detalhes existentes, se desejar.",target("/saude/tratamentos/detalhes",treatment.id),"routine",[treatment.id,treatment.data_inicio]);
+ if(treatment)add("treatment-context","Conheça os vínculos do tratamento","Há um tratamento ativo com data de início registrada nas últimas duas semanas. Consulte os detalhes existentes, se desejar.",target("/saude/tratamentos/detalhes",treatment.id),"routine",[treatment.id,treatment.data_inicio],treatment.nome);
  // The import bridge verifies the Samsung origin, not the physical sensor.
  // Do not infer Watch/Ring identity from a configured metric device.
  const sleep=newest(owned(ctx.registrosSaude,scope).filter(row=>row.tipo==="sono"&&row.source==="health_connect"&&typeof row.source_record_id==="string"&&row.source_record_id.startsWith("com.sec.android.app.shealth:sono:")&&civil(row.data)&&row.data<=day),row=>row.data+" "+row.horario);
  if(sleep)add("imported-sleep","Consultar registro de sono","Há um registro de sono importado do Samsung Health. O aparelho de origem não está identificado por esta informação.",target("/saude/registros/detalhes",sleep.id),"record",[sleep.id,sleep.source_record_id,sleep.data,sleep.horario]);
  const exam=newest(owned(ctx.exames??[],scope).filter(row=>civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
- if(exam&&exam.document_id)add("exam-document","Consultar documento de exame","Um exame registrado possui um documento de saúde vinculado. Consulte o arquivo original, sem presumir resultado.",target("/saude/documentos/detalhes",exam.document_id),"document",[exam.id,exam.document_id,exam.data]);
+ if(exam&&exam.document_id)add("exam-document","Consultar documento de exame","Um exame registrado possui um documento de saúde vinculado. Consulte o arquivo original, sem presumir resultado.",target("/saude/documentos/detalhes",exam.document_id),"document",[exam.id,exam.document_id,exam.data],exam.nome);
  const surgery=newest(owned(ctx.cirurgias??[],scope).filter(row=>row.status==="realizada"&&civil(row.data)&&row.data<=day&&validId(row.document_id)&&docMap.get(row.document_id)?.category_id==="saude"),row=>row.data);
- if(surgery&&surgery.document_id)add("surgery-document","Consultar documento de procedimento","Há um procedimento registrado como realizado com documento de saúde relacionado.",target("/saude/documentos/detalhes",surgery.document_id),"document",[surgery.id,surgery.document_id,surgery.data]);
+ if(surgery&&surgery.document_id)add("surgery-document","Consultar documento de procedimento","Há um procedimento registrado como realizado com documento de saúde relacionado.",target("/saude/documentos/detalhes",surgery.document_id),"document",[surgery.id,surgery.document_id,surgery.data],surgery.procedimento);
  const registered=newest(owned(ctx.registrosSaude,scope).filter(row=>row.tipo!=="sono"&&row.source==="health_connect"&&typeof row.source_record_id==="string"&&row.source_record_id.startsWith("com.sec.android.app.shealth:"+row.tipo+":")&&civil(row.data)&&row.data<=day),row=>row.data+" "+row.horario);
  if(registered)add("imported-record","Consultar registro recebido","Há um registro importado do Samsung Health. O aparelho físico não é identificado por esta origem.",target("/saude/registros/detalhes",registered.id),"record",[registered.id,registered.source_record_id,registered.data,registered.horario]);
  // Do not present two cards for the same destination even when independent

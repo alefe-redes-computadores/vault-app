@@ -237,7 +237,7 @@ export function HomeCommandCenter({
               title="Outras áreas de saúde"
               description="Consultas, exames, registros, hidratação e segurança"
               icon={<Layers3 size={18} />}
-              iconClassName="text-violet-300"
+              iconClassName="text-emerald-300"
             >
               {() => (
                 <div className="grid min-w-0 grid-cols-2 gap-2.5">
@@ -247,7 +247,7 @@ export function HomeCommandCenter({
                     description="Vacinas e histórico"
                     path="/saude/central-m144?return_to=%2F"
                     Icon={Syringe}
-                    tone="border-violet-400/20 bg-violet-400/[0.06] text-violet-300"
+                    tone="border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300"
                     onNavigate={(path) =>
                       onOpenOccurrences ? onOpenOccurrences() : go(path)
                     }
@@ -268,7 +268,7 @@ export function HomeCommandCenter({
                     description="Procedimentos"
                     path="/saude/cirurgias"
                     Icon={Syringe}
-                    tone="border-violet-400/20 bg-violet-400/[0.06] text-violet-300"
+                    tone="border-rose-400/20 bg-rose-400/[0.06] text-rose-300"
                     onNavigate={go}
                   />
                 </div>

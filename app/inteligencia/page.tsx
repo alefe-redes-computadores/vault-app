@@ -127,7 +127,7 @@ export default function VaultIntelligencePage() {
   return <PageTransition><main className="min-h-screen bg-void px-5 pb-32 pt-5 header-safe-top text-ink-primary vault-adaptive-tail">
     <header id="brain-overview" className="mx-auto flex max-w-2xl scroll-mt-24 items-start gap-3">
       <button type="button" onClick={() => router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface text-ink-muted" aria-label="Voltar"><ChevronLeft size={20}/></button>
-      <div className="min-w-0"><p className="font-mono text-xs uppercase tracking-[0.16em] text-violet-300">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Um próximo passo em destaque. Evidências, plano e histórico disponíveis sob demanda, sem presumir que algo foi realizado.</p></div>
+      <div className="min-w-0 flex-1"><p className="font-mono text-xs uppercase tracking-[0.16em] text-violet-300">VAULT Brain</p><h1 className="font-display text-2xl font-bold tracking-tight text-ink-primary">Central do Brain</h1></div>
       <button type="button" aria-label="Pesquisar no Brain" aria-haspopup="dialog" onClick={()=>requestVaultContextSearch()} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"><ContextSearchIcon size={17} aria-hidden="true"/></button>
     </header>
 
@@ -146,7 +146,7 @@ export default function VaultIntelligencePage() {
     <BrainAttentionOverview userId={user?.id} personId={activePersonId} contextReady={!health.isLoading&&!health.error&&health.context?.userId===user?.id&&health.context?.personId===activePersonId} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#brain-attention"))}/>
     <BrainFeatureDiscovery context={health.context} ready={!health.isLoading&&!health.error} onNavigate={href=>router.push(withReturnTarget(href,"/inteligencia#insight-explore"))}/>
 
-    <details className="group mx-auto mt-4 max-w-2xl overflow-hidden rounded-[22px] border border-surface-border/70 bg-gradient-to-br from-emerald-400/[0.06] via-surface to-violet-400/[0.05]">
+    <details className="group mx-auto mt-4 max-w-2xl overflow-hidden rounded-[20px] border border-surface-border bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3"><div className="rounded-xl bg-emerald-400/10 p-2.5 text-emerald-300"><ShieldCheck size={19}/></div><div className="min-w-0 flex-1"><h2 className="text-sm font-bold">Leitura local e explicável</h2><p className="mt-0.5 truncate text-xs text-ink-muted">{coverage?.total || 0} itens analisados sem abrir dados sensíveis</p></div><ChevronRight size={15} className="text-ink-muted transition group-open:rotate-90"/></summary>
       <div className="border-t border-surface-border/50 px-4 py-3"><p className="text-xs leading-relaxed text-ink-muted">O motor cruza apenas metadados da pessoa ativa. Não abre senhas, número completo de cartão ou CVV e não promete segurança absoluta.</p><div className="mt-3 flex gap-2 overflow-x-auto pb-1">{counters.map(({ label, value, icon: Icon, tone }) => <div key={label} className="flex min-w-fit items-center gap-2 rounded-full border border-surface-border/50 bg-surface/70 px-3 py-2"><Icon size={13} className={tone}/><strong className="text-xs">{value}</strong><span className="text-[8px] uppercase text-ink-faint">{label}</span></div>)}</div></div>
     </details>
@@ -165,7 +165,7 @@ export default function VaultIntelligencePage() {
         <BrainNextStep decision={health.careCommand.decision} onOpen={href => router.push(preserveReturn(href))} />
       ) : null}
       {/* O mapa do cuidado fica disponível na seção Cuidado conectado, sem duplicar na tela inicial. */}
-      <button type="button" onClick={() => router.push(preserveReturn("/inteligencia/alertas"))} className="flex min-h-[72px] w-full items-center gap-3 rounded-[20px] border border-violet-400/20 bg-gradient-to-r from-violet-400/[0.07] to-surface p-3.5 text-left active:scale-[0.985]">
+      <button type="button" onClick={() => router.push(preserveReturn("/inteligencia/alertas"))} className="flex min-h-[68px] w-full items-center gap-3 rounded-[20px] border border-surface-border bg-surface p-3.5 text-left active:scale-[0.985]">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-400/10 text-violet-300"><BrainCircuit size={19}/></div>
         <div className="min-w-0 flex-1"><p className="text-sm font-bold">{BRAIN_NAME}</p><p className="mt-1 text-xs text-ink-muted">Atenção agora, segurança, padrões, qualidade dos dados e histórico persistente.</p></div>
         <ChevronRight size={17} className="text-ink-faint"/>

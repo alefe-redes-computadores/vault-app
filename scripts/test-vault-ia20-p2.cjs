@@ -18,7 +18,8 @@ function moduleTs(file,deps={}){
  return box.exports;
 }
 const icons=new Proxy({}, {get:(o,key)=>key==='__esModule'?true:()=>null});
-const compose=moduleTs('lib/navigation/bottom-nav-compose.ts',{'lucide-react':icons});
+const semanticPalette=moduleTs('lib/ui/semantic-palette.ts');
+const compose=moduleTs('lib/navigation/bottom-nav-compose.ts',{'lucide-react':icons,'@/lib/ui/semantic-palette':semanticPalette});
 const own=moduleTs('lib/navigation/ia20-p2-create.ts');
 const dir=moduleTs('lib/navigation/clinical-directory-m150.ts');
 const tones=moduleTs('lib/navigation/clinical-map-tones-m150-p3.ts');
@@ -90,15 +91,15 @@ ok(!/(?:\.insert\(|\.put\(|db\.|supabase|\.delete\()/.test(button),'CTA nao grav
 ok(bottom.includes('ia20P2HeaderOwnsCreate(pathname, composeOptions.length, searchParams)'),'FAB oculto somente sob CTA de cabecalho comprovado');
 ok(bottom.includes('showCompose && (')&&bottom.includes('withReturnTarget(option.path, composeReturnTo)'),'fallback global multiacao preservado');
 ok(bottom.includes('id: "saude", icon: HeartPulse'),'quinta aba Saúde preservada');
-ok(compose.getIa20CreateAccent('novo-medicamento').includes('emerald-'),'medicamentos esmeralda');
+ok(compose.getIa20CreateAccent('novo-medicamento').includes('amber-'),'medicamentos ambar');
 ok(compose.getIa20CreateAccent('nova-consulta').includes('sky-'),'consulta azul');
 ok(compose.getIa20CreateAccent('nova-farmacia').includes('emerald-'),'farmacia verde');
-ok(compose.getIa20CreateAccent('nova-cirurgia').includes('violet-'),'procedimento violeta');
+ok(compose.getIa20CreateAccent('nova-cirurgia').includes('rose-'),'procedimento rosa');
 ok(compose.getIa20CreateAccent('novo-exame').includes('cyan-'),'exame ciano');
-ok(compose.getIa20CreateAccent('nova-renovacao').includes('violet-'),'receita violeta');
+ok(compose.getIa20CreateAccent('nova-renovacao').includes('slate-'),'receita/documento neutro');
 ok(compose.getOptionColorClass('nova-consulta').includes('sky-'),'sheet consulta azul');
-ok(compose.getOptionColorClass('novo-medicamento').includes('emerald-'),'sheet medicamento verde');
-for(const [href,shade] of [['/saude/medicamentos','emerald-'],['/saude/consultas','sky-'],['/saude/careflow/pressao','cyan-'],['/saude/exames','cyan-'],['/saude/careflow/sintomas','rose-'],['/saude/rede','sky-']]){
+ok(compose.getOptionColorClass('novo-medicamento').includes('amber-'),'sheet medicamento ambar');
+for(const [href,shade] of [['/saude/medicamentos','amber-'],['/saude/consultas','sky-'],['/saude/careflow/pressao','cyan-'],['/saude/exames','cyan-'],['/saude/careflow/sintomas','rose-'],['/saude/rede','sky-']]){
  const cl=compose.getIa20ShortcutTone(href);
  ok(cl.surface.includes(shade)&&cl.icon.includes(shade),'atalho Saúde em '+shade+': '+href);
 }
@@ -119,9 +120,9 @@ ok(homeCenter.includes('border-emerald-300/25 bg-emerald-300/[.06]')&&homeCenter
 ok(homeCenter.includes('tone: "border-sky-400/20 bg-sky-400/[0.06] text-sky-300"'),'Home consultas azul');
 ok(homeCenter.includes('tone: "border-cyan-400/20 bg-cyan-400/[0.06] text-cyan-300"'),'Home exames ciano');
 ok(homeCenter.includes('networkTone="text-sky-300/80"'),'Home profissionais azul');
-ok(/Icon=\{Syringe\}\s+tone="border-violet-400\/20/.test(homeCenter),'Home procedimentos com iconografia Lucide e violeta');
-ok(!homeSupply.includes('amber-300')&&!homeSupply.includes('violet-300')&&homeSupply.includes('emerald-300'),'Home retiradas/fornecimento ambos esmeralda');
-ok(homeCare.includes('text-violet-300')&&homeCare.includes('Profissionais e locais'),'Home documentos violeta e Rede humana');
+ok(/Icon=\{Syringe\}\s+tone="border-emerald-400\/20/.test(homeCenter),'Home ocorrencias com iconografia Lucide e esmeralda');
+ok(!homeSupply.includes('violet-200')&&!homeSupply.includes('violet-300')&&homeSupply.includes('emerald-300'),'Home retiradas/fornecimento sem violeta');
+ok(homeCare.includes('text-ink-primary')&&homeCare.includes('Profissionais e locais'),'Home documentos neutro claro e Rede humana');
 ok(homePage.includes('bg-cyan-400/10 text-cyan-300'),'compromisso de exame ciano sem alterar dados');
 ok(returns.safeReturnTarget('//outside.example','/')==='/','protecao contra URL externa');
 const report=process.env.VAULT_IA20_P2_AUDIT;

@@ -1174,14 +1174,14 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 
-/* BR07-B: semantic surfaces, compiled independently of utility scanning. */
-.vault-br07-priority-4 { --br07-fill: #2b1922; --br07-border: #9c5263; --br07-ink: #f39aa9; --br07-tile: #482632; }
+/* BR07-B: semantic surfaces, neutral dark base with localized semantic border/accent. */
+.vault-br07-priority-4 { --br07-fill: #131820; --br07-border: #9c5263; --br07-ink: #f39aa9; --br07-tile: #2b1922; }
 html.light .vault-br07-priority-4 { --br07-fill: #fae9ef; --br07-border: #b66b7f; --br07-ink: #8b304a; --br07-tile: #f0d0db; }
-.vault-br07-priority-3 { --br07-fill: #251c25; --br07-border: #77505a; --br07-ink: #f4a58e; --br07-tile: #3a282f; }
+.vault-br07-priority-3 { --br07-fill: #131820; --br07-border: #8a563b; --br07-ink: #f4a58e; --br07-tile: #2a1d17; }
 html.light .vault-br07-priority-3 { --br07-fill: #faeee9; --br07-border: #b88170; --br07-ink: #914a32; --br07-tile: #f4d9ce; }
-.vault-br07-priority-2 { --br07-fill: #242119; --br07-border: #635432; --br07-ink: #e3bf77; --br07-tile: #382f20; }
+.vault-br07-priority-2 { --br07-fill: #131820; --br07-border: #7a6433; --br07-ink: #e3bf77; --br07-tile: #262115; }
 html.light .vault-br07-priority-2 { --br07-fill: #f8f1df; --br07-border: #a28a4f; --br07-ink: #77520d; --br07-tile: #eee2bb; }
-.vault-br07-priority-1 { --br07-fill: #1d1c29; --br07-border: #4a405f; --br07-ink: #b4a0ec; --br07-tile: #30283f; }
+.vault-br07-priority-1 { --br07-fill: #131820; --br07-border: #5a4b7d; --br07-ink: #c4b5fd; --br07-tile: #221d33; }
 html.light .vault-br07-priority-1 { --br07-fill: #f1edf9; --br07-border: #9786bb; --br07-ink: #594087; --br07-tile: #e4dbf4; }
 .vault-br07-card { background-color: var(--br07-fill); border-color: var(--br07-border); }
 .vault-br07-ink { color: var(--br07-ink); }

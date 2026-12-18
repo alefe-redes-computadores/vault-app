@@ -1917,7 +1917,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
           {isHoje && !retroReviewMode && (
             <section
               aria-label="Diário rápido do dia"
-              className="group scroll-mt-24 rounded-[20px] border border-violet-400/15 bg-gradient-to-r from-violet-400/[.065] to-surface px-3 py-3"
+              className="group scroll-mt-24 rounded-[20px] border border-surface-border/60 bg-surface px-3 py-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1928,7 +1928,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                     Registro opcional de humor e sintomas.
                   </p>
                 </div>
-                <Calendar size={15} className="shrink-0 text-violet-300" />
+                <Calendar size={15} className="shrink-0 text-sky-300" />
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
@@ -1939,7 +1939,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                       "/saude/registros/novo?preset=humor&return_to=%2Fhoje"
                     );
                   }}
-                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-violet-400/20 bg-violet-400/[.07] px-2 text-xs font-semibold text-violet-200"
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/20 bg-emerald-400/[.07] px-2 text-xs font-semibold text-emerald-200"
                 >
                   <SmilePlus size={15} aria-hidden="true" />
                   Registrar humor
@@ -1963,7 +1963,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                 onClick={() =>
                   router.push("/saude/registros/relatorio?return_to=%2Fhoje")
                 }
-                className="mt-2 min-h-10 w-full rounded-xl text-xs font-semibold text-violet-300"
+                className="mt-2 min-h-10 w-full rounded-xl text-xs font-semibold text-sky-300"
               >
                 Ver resumo longitudinal
               </button>
@@ -2001,7 +2001,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                   openTodayArea("hoje-diario")
                     ?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
-                className="flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-violet-400/20 bg-violet-400/[.055] px-1.5 text-[11px] font-semibold text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
+                className="flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-sky-400/20 bg-sky-400/[.055] px-1.5 text-[11px] font-semibold text-sky-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
               >
                 <Activity size={14} className="shrink-0" aria-hidden="true" />
                 <span className="break-words">Check-in</span>
