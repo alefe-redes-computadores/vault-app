@@ -11,7 +11,7 @@ const SEMANTIC_DOMAIN_PALETTE = {
   },
   documentos: {
     icon: "text-slate-200",
-    badge: "border-slate-300/25 bg-slate-200/10 text-slate-100",
+    badge: "border-surface-border bg-surface-raised text-ink-primary",
     surface: "border-slate-300/25 bg-slate-200/[0.06] focus-visible:outline-slate-200",
     accentButton: "border-slate-200/60 bg-slate-100 text-slate-950 shadow-black/25",
   },

@@ -7,7 +7,6 @@ import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5"
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useReturnContext } from "@/hooks/useReturnContext";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardCheck, Info, PackageCheck, ShieldCheck } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
@@ -83,7 +82,6 @@ function RetroBatchReviewContent() {
   useEffect(() => {setQuantityText("");},[identity]);
   useEffect(() => { setSelected([]); setConfirmReal(false); setResult(null); }, [from, to, attestSchedule]);
 
-  const { goBack: goContextualBack } = useReturnContext("/saude/medicamentos");
   const savedSnapshot = useLiveQuery(async () => {
     if (!user?.id || !activePersonId || !medId) return null;
     const rows = await db.doseLogs.where("[user_id+person_id]").equals([user.id, activePersonId]).toArray();
@@ -115,7 +113,7 @@ function RetroBatchReviewContent() {
   function goBack() {
     if (saving) return;
     if (retroReviewExitAction(stockMode, search.get("origem")) === "back") {
-      goContextualBack();
+      router.back();
     } else {
       router.replace(returnTo);
     }
@@ -154,7 +152,7 @@ function RetroBatchReviewContent() {
           const latest = medLogs.filter(log => log.data === slot.date && log.horario.slice(0, 5) === slot.time);
           if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em))) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
           if (attestSchedule && !(latestMed.estoque_horarios ?? []).includes(slot.time) && latest.length === 0) throw new Error("A rotina mudou. Reabra a revisão.");
-          const actualAt = civilDoseInstant(slot.date, slot.time, new Date().toISOString());
+          const actualAt = civilDoseInstant(slot.date,slot.time, new Date().toISOString());
           work.push({
             value: slot,
             input: {
@@ -162,7 +160,7 @@ function RetroBatchReviewContent() {
               data: slot.date, horario: slot.time, status: "taken", tomadoEm: actualAt,
               quantidade: quantity, unit,
               expected: latest[0]?.id && latest[0].person_id ? { ...latest[0], id: latest[0].id, person_id: latest[0].person_id } : null,
-              onlyIfPending: true, adjustStock: true, automaticStock: true, requireRegisteredStock: false,
+              onlyIfPending: true, adjustStock: true, automaticStock:true, requireRegisteredStock:false,
             },
           });
         } catch (err) {

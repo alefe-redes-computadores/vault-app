@@ -4,10 +4,12 @@
 import { ReactNode } from "react";
 import {
   usePathname,
+  useRouter,
   useSearchParams,
 } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
+import { safeReturnTarget } from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
 import { getComposeOptions } from "@/lib/navigation/bottom-nav-compose";
 import { ia20P2HeaderOwnsCreate, ia20P2Route } from "@/lib/navigation/ia20-p2-create";
@@ -97,15 +99,21 @@ export function ListPageHeader({
   className = "",
 }: ListPageHeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { trigger } = useHapticFeedback();
-  const { goBack } = useReturnContext(backUrl || getCanonicalBackUrl(pathname));
+  const { backTarget, goBack } = useReturnContext(backUrl || getCanonicalBackUrl(pathname));
   // Android Capacitor export uses trailingSlash: true. Normalize BEFORE resolving creation.
   const p2Options = getComposeOptions(ia20P2Route(pathname), searchParams);
   const p2CreateVisible = !suppressCreate && ia20P2HeaderOwnsCreate(pathname, p2Options.length, searchParams);
 
   const handleBack = () => {
     trigger("vibrate");
+    const explicitReturn = searchParams.get("return_to");
+    if (explicitReturn) {
+      router.replace(safeReturnTarget(explicitReturn, backTarget));
+      return;
+    }
     goBack();
   };
 

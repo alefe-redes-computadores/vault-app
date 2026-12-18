@@ -820,7 +820,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       assert(await processing.getByText('Nenhum registro salvo nesta revisão.',{exact:true}).isVisible());
       assert.equal(await processing.getByRole('progressbar',{name:'Registros processados'}).count(),0);
       assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
-      assert.equal(await region.isVisible(),true);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+      assert.equal(await processing.isVisible(),true);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
       await page.screenshot({path:path.join(evidence,'dp01-r5-processing-held-proof.png')});
       await page.evaluate(()=>window.qa.openReceiptGate());
     }
