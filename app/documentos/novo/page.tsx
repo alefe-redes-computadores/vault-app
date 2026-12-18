@@ -2898,8 +2898,7 @@ export default function NovoDocumentoPage() {
             )}
           </div>
         </div>
-        <SimilarDocumentReviewSheet
-          candidates={similarity.candidates}
+        <SimilarDocumentReviewSheet candidates={similarity.candidates}
           onDecision={similarity.decide}
           loadExisting={(candidateId) => loadScopedSimilarDocument(candidateId, user?.id, activePersonId)}
           onOpenExisting={(candidateId) =>

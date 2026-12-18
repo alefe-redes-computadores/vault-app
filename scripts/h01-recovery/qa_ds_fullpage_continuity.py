@@ -210,7 +210,7 @@ def make_ds02_fixtures():
     day_hist = (now_sp.date() - timedelta(days=2)).isoformat()
 
     med_a = q.med(q.MED_A, q.PERSON_A, q.MEDNAME_A)
-    med_a.update(estoque_quantidade=14, estoque_unidade_medida='comprimidos', tipo_uso='continuo', updated_at=t_hist)
+    med_a.update(estoque_quantidade=14, estoque_unidade_medida='comprimidos', tipo_uso='continuo', status='ativo', estoque_horarios=['20:00'], updated_at=t_hist)
     med_other = q.med(MED_OTHER, q.PERSON_A, MEDNAME_OTHER)
     med_other.update(estoque_quantidade=9, estoque_unidade_medida='comprimidos', tipo_uso='continuo', updated_at=t_hist)
     med_b = q.med(q.MED_B, q.PERSON_B, q.MEDNAME_B)
@@ -264,6 +264,7 @@ def make_ds02_fixtures():
     ]
 
     q.TABLES['medicamentos'] = meds
+    q.TABLES['doseLogs'] = logs
     q.TABLES['dose_logs'] = logs
     q.TABLES['documents'] = []
     return {'medicamentos': meds, 'doseLogs': logs, 'documents': []}
@@ -283,7 +284,7 @@ def verify_ds02_reconciliation(browser, out_dir: Path, ref_meta: dict):
 
         for width in (360, 430):
             p.set_viewport_size({'width': width, 'height': 844})
-            p.goto(q.ORIGIN + '/hoje')
+            p.goto(q.ORIGIN + ('/hoje?focus=doses' if width == 360 else '/hoje'))
             q.wait_nav(p)
             review_btn = p.get_by_role('button', name=re.compile(r'Conferência de movimentações'))
             expect(review_btn).to_be_visible(timeout=45000)
@@ -297,8 +298,8 @@ def verify_ds02_reconciliation(browser, out_dir: Path, ref_meta: dict):
             panel = p.locator('section[aria-label="Conciliação de estoque"]')
             expect(panel).to_be_visible(timeout=45000)
             expect(panel).to_contain_text('3 registros para conferir em 2 grupos')
-            expect(panel.get_by_text(q.MEDNAME_A, exact=True)).to_be_visible()
-            expect(panel.get_by_text(MEDNAME_OTHER, exact=True)).to_be_visible()
+            expect(panel.get_by_text(q.MEDNAME_A, exact=True).first).to_be_visible()
+            expect(panel.get_by_text(MEDNAME_OTHER, exact=True).first).to_be_visible()
             expect(panel.get_by_text(q.MEDNAME_B, exact=True)).to_have_count(0)
             require(p.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'), f'DS02 /saude/medicamentos/historico overflow width {width}')
             hist_shot = f'DS02-historico-{width}.png'
@@ -568,7 +569,7 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         p.get_by_label('Número do CPF *').fill('55566677788')
         p.get_by_role('button', name='Salvar alterações', exact=True).click()
         # Cross-scope foreign PERSON_B CPF (55566677788) must NOT trigger review dialog or expose foreign record
-        q.path_is(p, '/documentos')
+        q.path_is(p, '/documentos/detalhes')
         require(dialog.count() == 0, 'DS03 foreign PERSON_B CPF triggered false duplicate sheet')
         snap = read_store_snapshot(p)
         edited = next(d for d in snap['docs'] if d['id'] == DOC_PERSONAL_EDITABLE)
@@ -644,7 +645,7 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         p.get_by_role('button', name='Próximo', exact=True).click()
         expect(p.get_by_text('sus-edit-anexo.pdf').first).to_be_visible()
         p.get_by_role('button', name='Salvar alterações', exact=True).click()
-        q.path_is(p, '/saude/documentos')
+        q.path_is(p, '/saude/documentos/detalhes')
         require(dialog.count() == 0, 'DS03 foreign PERSON_B clinical protocol triggered false duplicate sheet')
         snap = read_store_snapshot(p)
         edited_s = next(d for d in snap['docs'] if d['id'] == DOC_SAUDE_EDITABLE)
