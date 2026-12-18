@@ -20,6 +20,7 @@ import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter,useSearchParams } from "next/navigation";
 import { useReturnContext } from "@/hooks/useReturnContext";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -82,7 +83,7 @@ function nextLabel(value: Date | null, now: Date) {
 }
 
 export default function HealthRemindersPage() {
-  const {backTarget,preserveReturn} = useReturnContext("/saude/registros");
+  const {goBack,preserveReturn} = useReturnContext("/saude/registros");
   const {user: reminderOwner} = useAuth();
   const {activePersonId: reminderPerson} = useActivePersonId();
   const router = useRouter();
@@ -248,7 +249,7 @@ export default function HealthRemindersPage() {
   return (
     <main className="min-h-screen bg-void px-4 pb-28 pt-6 text-ink-primary">
       <header className="mx-auto flex max-w-xl items-center gap-3">
-        <button onClick={() => router.replace(backTarget)} className="flex h-11 w-11 items-center justify-center rounded-xl border border-surface-border bg-surface" aria-label="Voltar">
+        <button onClick={goBack} className="flex h-11 w-11 items-center justify-center rounded-xl border border-surface-border bg-surface" aria-label="Voltar">
           <ArrowLeft size={20} />
         </button>
         <div className="min-w-0 flex-1">
@@ -258,7 +259,7 @@ export default function HealthRemindersPage() {
         {!preferencesView&&<button type="button" onClick={() => { reset(); setFormOpen(true); }} className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400 text-void" aria-label="Criar lembrete"><Plus size={20} /></button>}
       </header>
 
-      {!preferencesView&&<div className="mx-auto mt-3 max-w-xl space-y-2"><button type="button" onClick={()=>router.push("/saude/notificacoes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Central de notificações</span><ChevronRight size={15}/></button><button type="button" onClick={()=>router.push("/saude/lembretes?view=preferences&return_to=%2Fsaude%2Flembretes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Preferências e permissões</span><SlidersHorizontal size={15}/></button></div>}
+      {!preferencesView&&<div className="mx-auto mt-3 max-w-xl space-y-2"><button type="button" onClick={()=>router.push(withReturnTarget("/saude/notificacoes","/saude/lembretes"))} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Central de notificações</span><ChevronRight size={15}/></button><button type="button" onClick={()=>router.push("/saude/lembretes?view=preferences&return_to=%2Fsaude%2Flembretes")} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-surface-border bg-surface px-3 text-xs"><span>Preferências e permissões</span><SlidersHorizontal size={15}/></button></div>}
       {preferencesView&&<>
       <div id="vault-notification-settings" className="mx-auto mt-4 max-w-xl">
         <NotificationPreferencesPanel devicePermissions={<div id="notification-device-permissions"><section className="mx-auto mt-3 max-w-xl rounded-2xl border border-surface-border bg-surface p-3">

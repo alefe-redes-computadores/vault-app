@@ -1,6 +1,7 @@
 // app/hoje/page.tsx
 "use client";
 import { useDocuments } from "@/hooks/useDocuments";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import { Search as ContextSearchIcon } from "lucide-react";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
@@ -1027,10 +1028,16 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     }else showToast('O contexto da notificação não está mais disponível. Confira a pessoa e as doses.','info');
     router.replace(consumeTodayActionM120(searchParams,dataSelecionada,hoje));
   },[nativeReviewToken,premiumView.ready,doseIdentityContext,isDoseModalOpen,doses,dataSelecionada,router,searchParams,hoje]);
+  useRouteContinuityState("/hoje");
+  const todayScopeKey = user?.id && activePersonId ? `${user.id}:${activePersonId}` : "";
+  const settledTodayScopeRef = useRef<string | null>(null);
   const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
+  if (!isLoading && todayScopeKey) {
+    settledTodayScopeRef.current = todayScopeKey;
+  }
   useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:premiumView.ready,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:premiumView.groups.overdue.length+premiumView.groups.due_now.length+premiumView.groups.upcoming.length+premiumView.groups.confirmed.length+premiumView.groups.ignored.length+premiumView.groups.planned.length+premiumView.groups.conflict.length+premiumView.groups.unconfirmed.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
-  if (isLoading) {
+  if (isLoading && settledTodayScopeRef.current !== todayScopeKey) {
     return <CardListSkeleton />;
   }
 

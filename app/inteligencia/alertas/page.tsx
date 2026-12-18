@@ -13,6 +13,7 @@ import { CareCrossCorrelationPreview } from "@/components/vault-intelligence/Car
 import { PatternAndSafetyM113 } from "@/components/vault-intelligence/PatternAndSafetyM113";
 import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useReturnContext } from "@/hooks/useReturnContext";
+import { registerOverlayCloseHandler, useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import { useBrainV5Alerts } from "@/hooks/useBrainV5Alerts";
 import { brainV5IsSnoozed, brainV5JourneyKey, brainV5Lane, brainV5Presentation, brainV5PriorityReason, brainV5RequiresAttention, brainV5ProtectsCondition, brainExactAnalysisHref } from "@/lib/health-intelligence/brain-v5";
 import type { BrainV5Alert,BrainV5Family,BrainV5State } from "@/lib/health-intelligence/brain-v5";
@@ -40,8 +41,10 @@ const laneMeta:Record<BrainDecisionLane,{label:string;description:string;icon:ty
 let brainReturnSearch:{scope:string;key:string;at:number;q:string}|null=null;
 export default function BrainV5Central(){
  const router=useRouter(),brain=useBrainV5Alerts();
- const {backTarget,preserveReturn}=useReturnContext("/inteligencia");
+ const {goBack,preserveReturn}=useReturnContext("/inteligencia");
+ useRouteContinuityState("/inteligencia/alertas");
  const [q,setQ]=useState(""),[lane,setLane]=useState<BrainDecisionLane|"all">("all"),[family,setFamily]=useState<BrainV5Family|"all">("all"),[state,setState]=useState<BrainV5State|"open"|"snoozed"|"all">("open"),[severity,setSeverity]=useState<"all"|"attention">("all"),[period,setPeriod]=useState<"all"|"7"|"30">("all"),[selectedKey,setSelectedKey]=useState<string|null>(null),[filtersOpen,setFiltersOpen]=useState(false);
+ useEffect(()=>{if(!filtersOpen)return;return registerOverlayCloseHandler(()=>setFiltersOpen(false));},[filtersOpen]);
  const openedInsight=useRef<string|null>(null);
  const [selectedScope,setSelectedScope]=useState<string|null>(null);
  const deepLinkScope=useRef<string|null>(null);
@@ -97,7 +100,7 @@ export default function BrainV5Central(){
  const severityTone=(x:BrainV5Alert)=>brainV5Presentation(x).tone;
  const iconTone=(x:BrainV5Alert)=>brainV5Presentation(x).tone;
  return <PageTransition><main className="min-h-screen bg-void px-4 pb-32 pt-5 header-safe-top text-ink-primary vault-adaptive-tail">
-  <header className="mx-auto flex max-w-2xl items-start gap-3"><button aria-label="Voltar" onClick={()=>router.replace(backTarget)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ChevronLeft size={20}/></button><div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-violet-300">VAULT Brain</p><h1 className="break-words text-2xl font-bold">Alertas e evidências</h1></div><BrainCircuit aria-hidden="true" size={26} className="ml-auto shrink-0 self-center text-violet-300"/></header>
+  <header className="mx-auto flex max-w-2xl items-start gap-3"><button aria-label="Voltar" onClick={goBack} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ChevronLeft size={20}/></button><div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-violet-300">VAULT Brain</p><h1 className="break-words text-2xl font-bold">Alertas e evidências</h1></div><BrainCircuit aria-hidden="true" size={26} className="ml-auto shrink-0 self-center text-violet-300"/></header>
   {brain.error && <p role="alert" className="mx-auto mt-3 max-w-2xl rounded-xl border border-coral/30 p-3 text-xs text-coral">{brain.error}</p>}
   {exactLinkUnavailable&&<p role="status" className="mx-auto mt-3 max-w-2xl rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-muted">A análise indicada não está disponível neste contexto ou episódio. Consulte as observações atuais; isso não comprova que uma condição tenha sido resolvida.</p>}
   {/* VAULT_INTELLIGENCE_EXPERIENCE_V97_R1 */}

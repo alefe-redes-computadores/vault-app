@@ -13,6 +13,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Home, LayoutGrid, Plus, Clock, FolderOpen, HeartPulse } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useState, useEffect, useRef } from "react";
+import { registerOverlayCloseHandler } from "@/hooks/useVaultContinuity";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface NavItem {
@@ -138,6 +139,10 @@ export function BottomNav() {
   // M53: the action sheet is a true keyboard-accessible dialog.
   useEffect(() => {
     if (!isComposeMenuOpen) {setComposeGroup(null);return;}
+    const unregisterOverlay = registerOverlayCloseHandler(() => {
+      setIsComposeMenuOpen(false);
+      composeButtonRef.current?.focus();
+    });
     const frame = requestAnimationFrame(() => {
       composeMenuRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
     });
@@ -149,6 +154,7 @@ export function BottomNav() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      unregisterOverlay();
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
     };

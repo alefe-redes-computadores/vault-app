@@ -29,7 +29,7 @@ export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true,c
   const group=GROUPS.find(g=>g.id===groupOf(item))!,Icon=item.category==="rotina"?Pill:item.category==="monitoramento"?HeartPulse:item.category==="reabilitação"?Activity:group.Icon;
   return <li key={item.key}><Link href={withReturnTarget(item.href,origin)} onClick={event=>{
     if(event.defaultPrevented||event.button!==0||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
-    setOpen(false);if(onNavigate){event.preventDefault();onNavigate(item.href);}
+    setOpen(false);if(onNavigate){event.preventDefault();onNavigate(withReturnTarget(item.href,origin));}
   }} className="flex min-h-[68px] min-w-0 items-center gap-3 border-b border-surface-border/70 py-3 text-left last:border-b-0 focus-visible:ring-2 focus-visible:ring-ice">
     <ExperienceEntityIcon item={item} fallbackIcon={Icon} fallbackTone={group.tone}/>
     <span className="min-w-0 flex-1 break-words"><strong className="block text-sm font-medium text-ink-primary">{item.label}</strong><span className="mt-1 block text-xs text-ink-muted">{item.provenance}</span>{item.state!=="atual"&&<span className="mt-1 block text-xs text-ink-muted">{stateLabel[item.state]}</span>}</span>

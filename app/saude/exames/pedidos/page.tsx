@@ -2,6 +2,7 @@
 /** M2 — canonical exam orders, sessions, partial collection and explicit consultation relationships. */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useReturnContext } from '@/hooks/useReturnContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Stethoscope, ChevronRight, ClipboardList, FlaskConical, CalendarCheck, Plus, CheckCircle2, RotateCcw, FileCheck2, XCircle, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
 import { db } from '@/lib/db';
@@ -29,6 +30,7 @@ const uuid=()=>crypto.randomUUID();
 
 function OrdersPage(){
   const router=useRouter(),params=useSearchParams();
+  const {goBack}=useReturnContext('/saude/exames');
   const {user}=useAuth(); const {activePersonId}=useActivePersonId();
   const uid=user?.id||'',pid=activePersonId||'';
   const [newOpen,setNewOpen]=useState(params.has('novo'));
@@ -157,7 +159,7 @@ function OrdersPage(){
   return <main className="min-h-screen bg-void px-3 pb-[calc(8rem+env(safe-area-inset-bottom,0px))] pt-5 header-safe-top text-ink-primary">
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <header className="flex items-start gap-3">
-        <button type="button" className={button} onClick={()=>router.push('/saude/exames')} aria-label="Voltar para exames"><ArrowLeft size={18}/></button>
+        <button type="button" className={button} onClick={goBack} aria-label="Voltar para exames"><ArrowLeft size={18}/></button>
         <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-widest text-sky-300">VAULT · Exames</p>
           <h1 className="text-xl font-bold">Pedidos, sessões e resultados</h1>
           <p className="mt-1 text-xs text-ink-muted">Cada exame tem situação própria. Somente horários confirmados aparecem na agenda.</p></div>

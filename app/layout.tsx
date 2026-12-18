@@ -17,6 +17,7 @@ import {
 } from "next/font/google";
 
 import "./globals.css";
+import { isVaultNative } from "@/lib/native-runtime";
 import { RecoveryDeepLinkBridge } from "@/components/auth/RecoveryDeepLinkBridge";
 
 import {
@@ -121,7 +122,7 @@ export default function RootLayout({
 
   useEffect(
     () => {
-      if ("serviceWorker" in navigator) {
+      if (!isVaultNative() && "serviceWorker" in navigator) {
         void navigator.serviceWorker
           .register("/sw.js", { scope: "/" })
           .catch((error) => {

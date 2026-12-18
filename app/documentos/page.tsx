@@ -10,9 +10,8 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  useRouter,
-} from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import {
   Calendar,
   FileText,
@@ -392,6 +391,7 @@ function isGeneralCategory(
 export default function DocumentsPage() {
   const router =
     useRouter();
+  useRouteContinuityState("/documentos");
 
   const {
     trigger,

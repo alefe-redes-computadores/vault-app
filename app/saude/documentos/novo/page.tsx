@@ -75,9 +75,8 @@ import {
 import {
 } from "@/lib/notifications";
 
-import {
-  useAuth,
-} from "@/hooks/useAuth";
+import { useAuth } from "@/hooks/useAuth";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 
 import {
   useActivePersonId,
@@ -472,6 +471,40 @@ export default function NovoDocumentoSaudePage() {
       entidade_id:
         undefined,
     });
+
+  const { readSaved: readDraftContinuity, savePatch: saveDraftContinuity } =
+    useRouteContinuityState("/saude/documentos/novo");
+  const draftRestoredRef = useRef(false);
+
+  useEffect(() => {
+    if (!activePersonId || draftRestoredRef.current) return;
+    draftRestoredRef.current = true;
+    const saved = readDraftContinuity();
+    const f = saved?.filters;
+    if (!f) return;
+    const stepNum = Number(f.step);
+    if (Number.isInteger(stepNum) && stepNum >= 1 && stepNum <= 3) {
+      setCurrentStep(stepNum);
+    }
+    if (f.title || f.type) {
+      setFormData((prev) => ({
+        ...prev,
+        title: prev.title || f.title || "",
+        type: (f.type as DocumentType) || prev.type,
+      }));
+    }
+  }, [activePersonId, readDraftContinuity]);
+
+  useEffect(() => {
+    if (!activePersonId || !draftRestoredRef.current) return;
+    saveDraftContinuity({
+      filters: {
+        step: String(currentStep),
+        title: formData.title,
+        type: formData.type,
+      },
+    });
+  }, [activePersonId, currentStep, formData.title, formData.type, saveDraftContinuity]);
 
   const supplyContextRef=useRef<{cycleId:string;personId:string;retiradaId:string|null;tipo:SupplyDocumentKind;returnTo:string}|null>(null);
   const supplyInitRef=useRef(false);

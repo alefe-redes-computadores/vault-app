@@ -21,7 +21,15 @@ function useAuthState() {
         receivedSessionChange = true;
       }
       if (session?.user) {
-        setUser(session.user);
+        const nextUser = session.user;
+        setUser((prev) =>
+          prev &&
+          prev.id === nextUser.id &&
+          prev.email === nextUser.email &&
+          prev.updated_at === nextUser.updated_at
+            ? prev
+            : nextUser
+        );
       } else if (event === "SIGNED_OUT" || event === "INITIAL_SESSION") {
         setUser(null);
       }

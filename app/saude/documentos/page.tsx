@@ -14,9 +14,9 @@ import {
   useState,
 } from "react";
 
-import {
-  useRouter,
-} from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useReturnContext } from "@/hooks/useReturnContext";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 
 import {
   AnimatePresence,
@@ -173,6 +173,7 @@ export default function DocumentsPage() {
   const { user } = useAuth();
   const router =
     useRouter();
+  const { goBack: goContextualBack } = useReturnContext("/saude/rede");
 
   const {
     trigger,
@@ -244,6 +245,12 @@ export default function DocumentsPage() {
     useRegistrosSaude();
 
   const contextLoading = documentsLoading || medicationsLoading || treatmentsLoading || cidsLoading || consultationsLoading || examsLoading || surgeriesLoading || doctorsLoading || renewalsLoading || recordsLoading;
+  useRouteContinuityState("/saude/documentos");
+  const docScopeKey = user?.id && activePersonId ? `${user.id}:${activePersonId}` : "";
+  const settledDocScopeRef = useRef<string | null>(null);
+  if (!contextLoading && docScopeKey) {
+    settledDocScopeRef.current = docScopeKey;
+  }
 
   // ==========================================================
   // STATE
@@ -3569,7 +3576,7 @@ export default function DocumentsPage() {
   // RENDER
   // ==========================================================
 
-  if (contextLoading) {
+  if (contextLoading && settledDocScopeRef.current !== docScopeKey) {
     return (
       <main className="min-h-screen bg-void px-5 pb-28 pt-6" aria-busy="true" aria-label="Carregando acervo clínico">
         <p role="status" className="sr-only">Carregando documentos e relações clínicas da pessoa selecionada.</p>
@@ -3641,7 +3648,7 @@ export default function DocumentsPage() {
                       "vibrate"
                     );
 
-                    router.replace("/saude/rede");
+                    goContextualBack();
                   }
                 }
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised active:scale-95"

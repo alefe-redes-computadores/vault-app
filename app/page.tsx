@@ -1,7 +1,8 @@
 // app/page.tsx
 "use client";
 import {CareContinuity} from "@/components/care-continuity/CareContinuity";
-import {HomeFeatureOpportunity} from "@/components/health-intelligence/BrainFeatureDiscovery";
+import { HomeFeatureOpportunity } from "@/components/health-intelligence/BrainFeatureDiscovery";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import {administrationFeedback} from "@/lib/user-operation-feedback";
 import {HomeBrainPriorityCards} from "@/components/home/HomeBrainPriorityCards";
 import {HomeBrainLedgerDetail} from "@/components/home/HomeBrainLedgerDetail";
@@ -205,6 +206,7 @@ export default function HomePage() {
  const supplyOverview=useSupplyOverview();
  const sourceNotesById=useMemo(() => new Map((supplyOverview?.renewals||[]).filter(r=>r.id).map(r=>[r.id!,r])),[supplyOverview?.renewals]);
   const router = useRouter();
+  useRouteContinuityState("/");
 
   const {
     trigger,
@@ -1548,7 +1550,7 @@ export default function HomePage() {
                   onMarkChecked={async insight => { await healthIntelligence.sendExperienceFeedback(insight, "already_knew"); }}
                   onNavigate={href => { trigger("vibrate"); router.push(href); }}
                 />
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/inteligencia/alertas");}} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-violet-300/20 bg-violet-300/[.055] px-3 text-xs font-semibold text-violet-200"><Activity size={14}/>Explorar observações no VAULT Brain</button>
+                <button type="button" onClick={()=>{trigger("vibrate");router.push(withReturnTarget("/inteligencia/alertas","/"));}} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-violet-300/20 bg-violet-300/[.055] px-3 text-xs font-semibold text-violet-200"><Activity size={14}/>Explorar observações no VAULT Brain</button>
               </div>
             </details>
           )}

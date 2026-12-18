@@ -7,6 +7,7 @@ import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5"
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useReturnContext } from "@/hooks/useReturnContext";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardCheck, Info, PackageCheck, ShieldCheck } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
@@ -82,6 +83,7 @@ function RetroBatchReviewContent() {
   useEffect(() => {setQuantityText("");},[identity]);
   useEffect(() => { setSelected([]); setConfirmReal(false); setResult(null); }, [from, to, attestSchedule]);
 
+  const { goBack: goContextualBack } = useReturnContext("/saude/medicamentos");
   const savedSnapshot = useLiveQuery(async () => {
     if (!user?.id || !activePersonId || !medId) return null;
     const rows = await db.doseLogs.where("[user_id+person_id]").equals([user.id, activePersonId]).toArray();
@@ -113,7 +115,7 @@ function RetroBatchReviewContent() {
   function goBack() {
     if (saving) return;
     if (retroReviewExitAction(stockMode, search.get("origem")) === "back") {
-      router.back();
+      goContextualBack();
     } else {
       router.replace(returnTo);
     }

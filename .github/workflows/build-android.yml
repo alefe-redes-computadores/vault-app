@@ -202,6 +202,8 @@ jobs:
 
       - name: Aplicar edge-to-edge nativo
         run: node scripts/patch-android-edge-to-edge-v28.mjs
+      - name: Aplicar continuidade AndroidManifest (HF10)
+        run: node scripts/patch-android-continuity.mjs
       - name: Configurar Health Connect e validar ferramentas Android
         run: node scripts/patch-android-health-connect-v113.mjs
 

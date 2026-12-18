@@ -3,7 +3,10 @@ const INTERNAL_ORIGIN = "https://vault.local";
 
 /** Only local, non-API routes can become navigation targets; nested origins are stripped. */
 export function safeReturnTarget(value: string | null | undefined, fallback: string): string {
-  const candidate = String(value || "").trim();
+  let candidate = String(value || "").trim();
+  if (candidate === "/index.html" || candidate === "index.html") candidate = "/";
+  else if (candidate.startsWith("/index.html?")) candidate = "/" + candidate.slice("/index.html".length);
+  else if (candidate.startsWith("/index.html#")) candidate = "/" + candidate.slice("/index.html".length);
   if (!candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\") ||
       /[\u0000-\u001f\u007f<>]/.test(candidate) || candidate.length > 2048) return fallback;
   try {

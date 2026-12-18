@@ -7,6 +7,11 @@ import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-re
 import { Button } from "@/components/ui/Button";
 import { triggerHaptic } from "@/lib/haptics";
 import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20-root-navigation";
+import { getCanonicalBackUrl } from "@/lib/navigation/return-context";
+import { requestTopModalDismiss } from "@/hooks/useModalGuard";
+import { closeTopContinuityOverlay, runTopRouteBackGuard } from "@/hooks/useVaultContinuity";
+import { normalizeVaultHref, popContextualBack, readContinuityResumeTarget, recordRouteTransition } from "@/lib/navigation/vault-continuity";
+import { subscribeVaultForeground } from "@/lib/ui/vault-lifecycle";
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
 const ContextualHelp = dynamic(() => import("@/components/help/ContextualHelp").then(module => module.ContextualHelp));
@@ -364,6 +369,14 @@ export function Providers({
   const [profileGateReady, setProfileGateReady] = useState(false);
   const [profileGateOpen, setProfileGateOpen] = useState(false);
   const [profileGateBusy, setProfileGateBusy] = useState<string | null>(null);
+  const settledUserRef = useRef<string | null>(null);
+  const continuityScope = user?.id ? `${user.id}:${activePersonId ?? "default"}` : "";
+  const prevHrefRef = useRef<string | null>(null);
+  const bootResumedRef = useRef<string | null>(null);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const continuityScopeRef = useRef(continuityScope);
+  continuityScopeRef.current = continuityScope;
 
   // VAULT_NOTIFICATION_IDLE_MOUNT_V91
   const [notificationReconcilersReady, setNotificationReconcilersReady] = useState(false);
@@ -382,14 +395,22 @@ export function Providers({
   }, [user?.id, activePersonId]);
 
   useEffect(() => {
-    if (!user?.id || activePersonLoading || ownedPersonCount === undefined) {
+    if (!user?.id) {
+      settledUserRef.current = null;
       setProfileGateReady(false);
+      return;
+    }
+    if (activePersonLoading || ownedPersonCount === undefined) {
+      if (settledUserRef.current !== user.id) {
+        setProfileGateReady(false);
+      }
       return;
     }
 
     const selectable = persons.filter((person) => Boolean(person.id));
     if (ownedPersonCount <= 1 || selectable.length <= 1) {
       setProfileGateOpen(false);
+      settledUserRef.current = user.id;
       setProfileGateReady(true);
       return;
     }
@@ -403,8 +424,67 @@ export function Providers({
         sessionStorage.getItem(key) === "1";
     } catch {}
     setProfileGateOpen(!selected);
+    settledUserRef.current = user.id;
     setProfileGateReady(true);
   }, [user?.id, activePersonLoading, ownedPersonCount, persons]);
+
+  useEffect(() => {
+    if (!continuityScope || typeof window === "undefined") return;
+    const currentHref = normalizeVaultHref(`${pathname}${window.location.search || ""}`);
+    recordRouteTransition(continuityScope, prevHrefRef.current, currentHref);
+    prevHrefRef.current = currentHref;
+  }, [continuityScope, pathname]);
+
+  useEffect(() => {
+    if (!user?.id || settledUserRef.current !== user.id || profileGateOpen || !ownedPersonCount || isOnboarding || isAuthEntry || pathname !== "/") return;
+    if (bootResumedRef.current === continuityScope) return;
+    bootResumedRef.current = continuityScope;
+    const resumeTarget = readContinuityResumeTarget(continuityScope, "/");
+    if (resumeTarget && resumeTarget !== "/") {
+      router.replace(resumeTarget);
+    }
+  }, [user?.id, profileGateOpen, ownedPersonCount, isOnboarding, isAuthEntry, pathname, continuityScope, router]);
+
+  useEffect(() => {
+    const unsubscribeForeground = subscribeVaultForeground(() => {
+      if (typeof window !== "undefined" && continuityScopeRef.current) {
+        const currentHref = normalizeVaultHref(`${pathnameRef.current || "/"}${window.location.search || ""}`);
+        recordRouteTransition(continuityScopeRef.current, currentHref, currentHref);
+      }
+    });
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+      return unsubscribeForeground;
+    }
+    let disposed = false;
+    let backHandle: { remove: () => Promise<void> } | undefined;
+    void App.addListener("backButton", () => {
+      if (requestTopModalDismiss() || closeTopContinuityOverlay()) return;
+      if (runTopRouteBackGuard()) return;
+      const path = pathnameRef.current || "/";
+      const search = typeof window !== "undefined" ? window.location.search || "" : "";
+      const currentHref = normalizeVaultHref(`${path}${search}`);
+      if (path === "/" || path === "/index.html") {
+        void App.minimizeApp();
+        return;
+      }
+      const explicitReturnTo = typeof window !== "undefined" ? new URLSearchParams(search).get("return_to") : null;
+      const target = popContextualBack(
+        continuityScopeRef.current,
+        currentHref,
+        explicitReturnTo,
+        getCanonicalBackUrl(path)
+      );
+      router.replace(target);
+    }).then((listener) => {
+      if (disposed) void listener.remove();
+      else backHandle = listener;
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+      unsubscribeForeground();
+      if (backHandle) void backHandle.remove();
+    };
+  }, [router]);
 
   const selectOpeningProfile = async (personId: string) => {
     if (!user?.id || profileGateBusy) return;
@@ -1297,7 +1377,7 @@ export function Providers({
     return <VaultStartupState phase="profile"/>;
   }
 
-  if (user && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
+  if (user && settledUserRef.current !== user.id && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
     return <VaultStartupState phase="profile"/>;
   }
 

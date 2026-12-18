@@ -24,6 +24,7 @@ import type { HealthInsight } from "@/lib/health-insights";
 import { useVaultIntelligence } from "@/hooks/useVaultIntelligence";
 import type { VaultGeneralInsight, VaultInsightKind } from "@/lib/vault-intelligence/types";
 import { useReturnContext } from "@/hooks/useReturnContext";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
 import { CareForecastAgenda } from "@/components/saude/CareForecastAgenda";
@@ -55,6 +56,7 @@ export default function VaultIntelligencePage() {
   const router = useRouter();
   const {user}=useAuth(),{activePersonId}=useActivePersonId();
   const { backTarget, preserveReturn } = useReturnContext("/mais");
+  useRouteContinuityState("/inteligencia");
   const intelligence = useVaultIntelligence();
   const health = useHealthIntelligence({ includeAudit: false });
   const [selected, setSelected] = useState<VaultGeneralInsight | null>(null);

@@ -57,6 +57,7 @@ import {
 } from "@/lib/supabase/storage";
 
 import { useAuth } from "@/hooks/useAuth";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import { useGeneralDocumentFormDossier } from "@/hooks/useGeneralDocumentFormDossier";
 import {
   useDocumentActions,
@@ -627,6 +628,42 @@ export default function NovoDocumentoPage() {
     vault_id:
       undefined,
   });
+
+  const { readSaved: readDraftContinuity, savePatch: saveDraftContinuity } =
+    useRouteContinuityState("/documentos/novo");
+  const draftRestoredRef = useRef(false);
+
+  useEffect(() => {
+    if (!activePersonId || draftRestoredRef.current) return;
+    draftRestoredRef.current = true;
+    const saved = readDraftContinuity();
+    const f = saved?.filters;
+    if (!f) return;
+    const stepNum = Number(f.step);
+    if (Number.isInteger(stepNum) && stepNum >= 1 && stepNum <= 3) {
+      setCurrentStep(stepNum);
+    }
+    if (f.title || f.type || f.category_id) {
+      setFormData((prev) => ({
+        ...prev,
+        title: prev.title || f.title || "",
+        type: (f.type as DocumentType) || prev.type,
+        category_id: (f.category_id as CategoryId) || prev.category_id,
+      }));
+    }
+  }, [activePersonId, readDraftContinuity]);
+
+  useEffect(() => {
+    if (!activePersonId || !draftRestoredRef.current) return;
+    saveDraftContinuity({
+      filters: {
+        step: String(currentStep),
+        title: formData.title,
+        type: formData.type,
+        category_id: formData.category_id,
+      },
+    });
+  }, [activePersonId, currentStep, formData.title, formData.type, formData.category_id, saveDraftContinuity]);
 
   // ==========================================================
   // PESSOA ATIVA
