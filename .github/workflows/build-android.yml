@@ -25,7 +25,7 @@ concurrency:
 #    workflow_dispatch em build-android.yml (ref main) sobre o SHA certificado; promote-android-run.yml segue em HOLD separado.
 jobs:
   certify-gate:
-    # Fail-closed before any job exposes keystore secrets or runs assembleDebug.
+    # Fail-closed before any job exposes keystore secrets or compiles the APK binary.
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'vault-lab/one-vault-gold-b2254-fix' && github.event.pull_request.base.ref == 'vault-lab/one-vault-gold-b2254-ci-base')
     name: Gate pré-assinatura DC15 por SHA
     runs-on: ubuntu-latest

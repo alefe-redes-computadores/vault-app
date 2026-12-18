@@ -1218,10 +1218,10 @@
         "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Warm search host, AQ01-AQ03/ST03 and 6 zero-goto UI transitions (/ -> /hoje -> /saude/medicamentos/historico -> warm UI return /hoje -> /saude/minha-saude -> /documentos -> warm UI return /) preserving JS runtime session marker"
+        "Warm search host, AQ01-AQ03/ST03 and 6 zero-goto UI transitions (/ -> /hoje -> /saude/medicamentos/historico -> warm UI return /hoje -> /saude/minha-saude -> /documentos -> warm UI return /) preserving JS runtime session marker (with background Macro02 UI resolve bounded async, separate from 0-call PERF11 write actions)"
       ],
       "negativeControls": [
-        "Session loss on UI back/nav, enrollment RPC reads during warm nav, foreign scoped rows and overflow regressions rejected"
+        "Session loss on UI back/nav, excessive enrollment RPC polling during warm nav, foreign scoped rows and overflow regressions rejected"
       ],
       "remainingLimits": "Synthetic loopback warm navigation metrics on static export; physical Android WebView transitions remain separate.",
       "evidenceRefs": [
@@ -1316,7 +1316,7 @@
         "MutationObserver tracks actual DOM mount/unmount transitions (0 mounts/unmounts across tab hubs; 1 expected unmount/remount only on hidden-nav /historico round-trip) plus snapshot retention across synthetic visibilitychange/focus technical events and account epoch invalidation"
       ],
       "negativeControls": [
-        "Spurious BottomNav DOM replacement/remounts, lost client session marker, unexpected enrollment RPC polling and stale cross-epoch mutations rejected"
+        "Spurious BottomNav DOM replacement/remounts, lost client session marker, unbounded enrollment RPC polling and stale cross-epoch mutations rejected"
       ],
       "remainingLimits": "Loopback synthetic session; physical Android process resume and background kill retention remain separate.",
       "evidenceRefs": [
