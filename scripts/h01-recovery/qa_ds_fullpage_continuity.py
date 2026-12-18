@@ -542,7 +542,7 @@ def assert_in_context_full_viewer_and_return(p, dialog, expected_title, expected
     expect(internal_btn).to_be_visible()
     internal_btn.click()
     expect(p.get_by_text('Visualização protegida dentro do VAULT')).to_be_visible(timeout=10000)
-    p.get_by_role('button', name='Fechar').click()
+    p.get_by_role('button', name='Fechar visualizador', exact=True).click()
 
     # Return directly from full viewer back to mounted form without losing state
     p.locator('[data-vault-similar-return-form]').click()
