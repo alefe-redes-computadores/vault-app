@@ -22,14 +22,14 @@ const docEntity = (doc: { id?: string; title?: string; type?: string }): Canonic
   kind: "documento",
   name: doc.title?.trim() || "Documento",
   semanticDomain: "documentos",
-  avatar: { type: "icon", iconName: "FileText" },
+  avatar: { type: "document" },
 });
 const treatmentEntity = (t: Tratamento): CanonicalEntityIdentity => ({
   id: t.id ?? "",
   kind: "tratamento",
   name: t.nome?.trim() || "Tratamento",
   semanticDomain: "saude",
-  avatar: { type: "treatment", color: t.cor ?? undefined },
+  avatar: { type: "treatment", cor: t.cor ?? undefined, icone: t.icone ?? undefined },
 });
 const doctorEntity = (d: Medico): CanonicalEntityIdentity => ({
   id: d.id ?? "",
@@ -37,14 +37,14 @@ const doctorEntity = (d: Medico): CanonicalEntityIdentity => ({
   name: d.nome?.trim() || "Profissional",
   subtitle: d.especialidade?.trim() || undefined,
   semanticDomain: "consultas",
-  avatar: { type: "doctor", photoUrl: d.foto_url ?? undefined },
+  avatar: { type: "doctor" },
 });
 const pharmacyEntity = (f: Farmacia): CanonicalEntityIdentity => ({
   id: f.id ?? "",
   kind: "farmacia",
   name: f.nome?.trim() || "Farmácia",
   semanticDomain: "farmacias",
-  avatar: { type: "icon", iconName: "Store" },
+  avatar: { type: "pharmacy" },
 });
 
 export type VaultBrainCommandItem = {

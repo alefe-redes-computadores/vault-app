@@ -157,7 +157,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
             const observer=new MutationObserver(()=>{
               if(document.querySelector('#remaining')?.textContent!=='0')return;
               window.qaPerf.remainingDomAt??=performance.now();
-              const found=count===1?Array.from(document.querySelectorAll('div')).some(node=>node.textContent?.trim()==='Tudo em dia'):!!document.querySelector('[aria-label="Resultado da revisão"]');
+              const found=count===1?Array.from(document.querySelectorAll('div')).some(node=>node.textContent?.trim()==='Tudo em dia'):window.qaToastCount>=1;
               if(found){window.qaPerf.resultDomAt=performance.now();observer.disconnect();}
             });
             observer.observe(document.getElementById('root'),{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class']});
@@ -166,7 +166,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
         const began=performance.now();await button.click();const clickReturned=performance.now()-began;
         await page.waitForFunction(()=>document.querySelector('#remaining')?.textContent==='0');
         const remainingObserved=performance.now()-began;
-        if(count===1)await page.getByText('Tudo em dia',{exact:true}).waitFor({state:'visible'});else await page.getByRole('region',{name:'Resultado da revisão'}).waitFor({state:'visible'});
+        if(count===1)await page.getByText('Tudo em dia',{exact:true}).waitFor({state:'visible'});else await page.waitForFunction(()=>window.qaToastCount>=1);
         const elapsed=performance.now()-began, snapshot=await page.evaluate(async()=>{window.qaStopPerfTasks?.();return {observedAt:performance.now(),timing:window.qaPerf,state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt};});
         assert.equal(snapshot.state.logs.length,count);assert.equal(snapshot.state.queue.length,count);
         assert.deepEqual(snapshot.state.meds.map(m=>m.estoque_quantidade),count===1?[15,16,0]:[14,15,0]);
@@ -916,7 +916,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
             el.addEventListener('click',()=>{window.qaActionAt=performance.now();window.qaPerf09.clickAt=window.qaActionAt;window.qaPerf09.clickRect=rectSnapshot();window.qa.openReceiptGate();},{capture:true,once:true});
           });
           await page.evaluate(()=>{window.qaBeforeClick=performance.now()});
-          const start=performance.now();await save.click();await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
+          const start=performance.now();await save.click();await page.waitForFunction(()=>window.qaToastCount>=1);
           const actionToVisibleMs=performance.now()-start;
           const clickTiming=await page.evaluate(()=>{
             window.qaStopPerf09Tasks?.();
