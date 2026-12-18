@@ -75,7 +75,12 @@ def run(browser,width,meds,rows,out):
         expect(result.get_by_role('button',name='Revisar aparência',exact=True)).to_be_visible()
         result.get_by_role('button',name='Revisar aparência',exact=True).click()
         q.path_is(p,'/saude/medicamentos/editar')
-        panel=p.locator('#acquisition-appearance');expect(panel).to_be_visible(timeout=45000)
+        panel=p.locator('#acquisition-appearance')
+        try:
+            expect(panel).to_be_visible(timeout=45000)
+        except Exception:
+            print('AQ03_DIAG', json.dumps({'url': p.url, 'errors': errors, 'body': p.locator('body').inner_text()[:400]}, ensure_ascii=False))
+            raise
         expect(panel.get_by_label('Laboratório na etiqueta (opcional)')).to_have_value('EMS')
         expect(p.get_by_text('Posologia & Uso',exact=True)).to_have_count(0)
         expect(p.get_by_role('button',name='Salvar aparência')).to_be_disabled()
