@@ -370,7 +370,8 @@ export function Providers({
   const [profileGateOpen, setProfileGateOpen] = useState(false);
   const [profileGateBusy, setProfileGateBusy] = useState<string | null>(null);
   const settledUserRef = useRef<string | null>(null);
-  const continuityScope = user?.id ? `${user.id}:${activePersonId ?? "default"}` : "";
+  const continuityScopeKey = user?.id ? `${user.id}:${activePersonId ?? "default"}` : "";
+  const continuityScope = { userId: user?.id, personId: activePersonId ?? undefined };
   const prevHrefRef = useRef<string | null>(null);
   const bootResumedRef = useRef<string | null>(null);
   const pathnameRef = useRef(pathname);
@@ -429,25 +430,25 @@ export function Providers({
   }, [user?.id, activePersonLoading, ownedPersonCount, persons]);
 
   useEffect(() => {
-    if (!continuityScope || typeof window === "undefined") return;
+    if (!continuityScopeKey || typeof window === "undefined") return;
     const currentHref = normalizeVaultHref(`${pathname}${window.location.search || ""}`);
-    recordRouteTransition(continuityScope, prevHrefRef.current, currentHref);
+    recordRouteTransition(continuityScopeRef.current, prevHrefRef.current, currentHref);
     prevHrefRef.current = currentHref;
-  }, [continuityScope, pathname]);
+  }, [continuityScopeKey, pathname]);
 
   useEffect(() => {
     if (!user?.id || settledUserRef.current !== user.id || profileGateOpen || !ownedPersonCount || isOnboarding || isAuthEntry || pathname !== "/") return;
-    if (bootResumedRef.current === continuityScope) return;
-    bootResumedRef.current = continuityScope;
-    const resumeTarget = readContinuityResumeTarget(continuityScope, "/");
+    if (bootResumedRef.current === continuityScopeKey) return;
+    bootResumedRef.current = continuityScopeKey;
+    const resumeTarget = readContinuityResumeTarget(continuityScopeRef.current, "/");
     if (resumeTarget && resumeTarget !== "/") {
       router.replace(resumeTarget);
     }
-  }, [user?.id, profileGateOpen, ownedPersonCount, isOnboarding, isAuthEntry, pathname, continuityScope, router]);
+  }, [user?.id, profileGateOpen, ownedPersonCount, isOnboarding, isAuthEntry, pathname, continuityScopeKey, router]);
 
   useEffect(() => {
     const unsubscribeForeground = subscribeVaultForeground(() => {
-      if (typeof window !== "undefined" && continuityScopeRef.current) {
+      if (typeof window !== "undefined" && continuityScopeRef.current.userId) {
         const currentHref = normalizeVaultHref(`${pathnameRef.current || "/"}${window.location.search || ""}`);
         recordRouteTransition(continuityScopeRef.current, currentHref, currentHref);
       }
