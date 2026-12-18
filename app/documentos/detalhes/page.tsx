@@ -3,6 +3,7 @@
 "use client";
 import {operationFeedback} from "@/lib/user-operation-feedback";
 import {clinicalAttachmentDisplayName} from "@/lib/health-documents/attachment-presentation-names";
+import {safeReturnTarget} from "@/lib/navigation/return-context";
 
 import {
   useCallback,
@@ -618,6 +619,11 @@ export default function DocumentDetailPage() {
 
   const searchParams =
     useSearchParams();
+
+  const returnTarget = safeReturnTarget(
+    searchParams.get("return_to"),
+    "/documentos"
+  );
 
   const mounted =
     useMounted();
@@ -1694,7 +1700,7 @@ export default function DocumentDetailPage() {
                 );
 
                 // VAULT_RELIABLE_PARENT_NAV_V72: /documentos
-                router.replace("/documentos");
+                router.replace(returnTarget);
               }}
               aria-label="Voltar"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised transition-all active:scale-95"

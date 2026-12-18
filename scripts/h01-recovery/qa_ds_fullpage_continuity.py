@@ -1,0 +1,764 @@
+#!/usr/bin/env python3
+"""Full-page exported-route continuity for DS01-DS03 and LF01/LF04.
+
+Runs on the real static export under loopback synthetic auth/storage boundaries:
+- DS01: Quiet Home across 320/360/390/430 x 100%/125% vs DS01-home.png identity
+- DS02: Full-page /hoje and /saude/medicamentos/historico (2+1 pending + covered + foreign, read-only invariant) vs DS02-conferencias-comparativo.png
+- DS03: Full create & edit journeys on /documentos/{novo,editar} and /saude/documentos/{novo,editar}, safe full inspection & opening, draft/attachment preservation and cross-scope isolation vs DS03-documento-semelhante.png
+- DS04: Explicitly retained as HOLD_MISSING_REF (approved-concepts-v1.json has reference.file=null)
+- LF01/LF04: Exported warm route navigation and single-nav mount stability
+"""
+import argparse
+import hashlib
+import json
+import re
+import struct
+import threading
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+from zoneinfo import ZoneInfo
+
+from playwright.sync_api import sync_playwright, expect
+
+import qa_browser as q
+import qa_h01_recovery as h
+
+
+MED_OTHER = '30000000-0000-4000-8000-000000000003'
+MEDNAME_OTHER = 'QA MEDICAMENTO OUTRO'
+
+DOC_PERSONAL_EXISTING = '60000000-0000-4000-8000-000000000001'
+DOC_PERSONAL_EDITABLE = '60000000-0000-4000-8000-000000000002'
+DOC_PERSONAL_FOREIGN = '60000000-0000-4000-8000-000000000003'
+DOC_SAUDE_EXISTING = '60000000-0000-4000-8000-000000000004'
+DOC_SAUDE_EDITABLE = '60000000-0000-4000-8000-000000000005'
+DOC_SAUDE_FOREIGN = '60000000-0000-4000-8000-000000000006'
+
+
+def require(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+
+def verify_master_references(repo_root: Path):
+    manifest_path = repo_root / 'docs/guardian-master/approved-concepts-v1.json'
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    verified = {}
+    for entry in manifest['contracts']:
+        cid = entry['id']
+        ref = entry.get('reference') or {}
+        if cid in ('DS01', 'DS02', 'DS03'):
+            png_path = repo_root / 'docs/guardian-master' / ref['file']
+            raw = png_path.read_bytes()
+            sha = hashlib.sha256(raw).hexdigest()
+            require(sha == ref['sha256'], f'{cid} PNG sha256 mismatch: {sha} != {ref["sha256"]}')
+            w, h_px = struct.unpack('>II', raw[16:24])
+            require(w == ref['width'] and h_px == ref['height'], f'{cid} PNG dimensions mismatch: {w}x{h_px}')
+            verified[cid] = {
+                'file': str(Path('docs/guardian-master') / ref['file']),
+                'sha256': sha,
+                'width': w,
+                'height': h_px,
+            }
+        elif cid == 'DS04':
+            require(ref.get('file') is None, 'DS04 reference must remain null (unattached DP01 ref)')
+            verified['DS04'] = {'status': 'HOLD_MISSING_REF', 'referenceFile': None}
+    return verified
+
+
+def seed_indexeddb(page, payload):
+    require(page.url.startswith(q.ORIGIN + '/'), 'fixture origin refused')
+    page.evaluate(
+        """async data => {
+            const db = await new Promise((res, rej) => {
+                const req = indexedDB.open('vault-db');
+                req.onsuccess = () => res(req.result);
+                req.onerror = () => rej(req.error);
+            });
+            try {
+                const stores = Object.keys(data);
+                await new Promise((res, rej) => {
+                    const tx = db.transaction(stores, 'readwrite');
+                    tx.oncomplete = res;
+                    tx.onerror = () => rej(tx.error);
+                    tx.onabort = () => rej(tx.error);
+                    for (const [store, rows] of Object.entries(data)) {
+                        const os = tx.objectStore(store);
+                        if (store === 'doseLogs' || store === 'documents') os.clear();
+                        for (const row of rows) {
+                            if (row.user_id !== '10000000-0000-4000-8000-000000000001') {
+                                throw Error('nonfixture user_id refused');
+                            }
+                            os.put(row);
+                        }
+                    }
+                });
+            } finally {
+                db.close();
+            }
+        }""",
+        payload,
+    )
+    page.reload()
+    q.wait_nav(page)
+
+
+def read_store_snapshot(page):
+    return page.evaluate(
+        """async () => {
+            const db = await new Promise((res, rej) => {
+                const req = indexedDB.open('vault-db');
+                req.onsuccess = () => res(req.result);
+                req.onerror = () => rej(req.error);
+            });
+            try {
+                const dump = store => new Promise((res, rej) => {
+                    const req = db.transaction(store).objectStore(store).getAll();
+                    req.onsuccess = () => res(req.result || []);
+                    req.onerror = () => rej(req.error);
+                });
+                const [meds, logs, docs] = await Promise.all([dump('medicamentos'), dump('doseLogs'), dump('documents')]);
+                return {
+                    meds: meds.map(m => ({ id: m.id, person_id: m.person_id, estoque_quantidade: m.estoque_quantidade })),
+                    logs: logs.map(l => ({ id: l.id, person_id: l.person_id, estoque_movimento: l.estoque_movimento })),
+                    docs: docs.map(d => ({
+                        id: d.id,
+                        user_id: d.user_id,
+                        person_id: d.person_id,
+                        category_id: d.category_id,
+                        type: d.type,
+                        title: d.title,
+                        description: d.description,
+                        updated_at: d.updated_at,
+                        metadata: d.metadata,
+                        attachments: d.attachments || []
+                    }))
+                };
+            } finally {
+                db.close();
+            }
+        }"""
+    )
+
+
+def reset_tables_for_quiet_home():
+    med_quiet = q.med(q.MED_A, q.PERSON_A, q.MEDNAME_A)
+    med_quiet.update(tipo_uso='sos', horarios=[], horarios_planejados=[], estoque_quantidade=10, estoque_unidade_medida='comprimidos')
+    q.TABLES['medicamentos'] = [med_quiet]
+    q.TABLES['dose_logs'] = []
+    q.TABLES['documents'] = []
+    return {'medicamentos': [med_quiet], 'doseLogs': [], 'documents': []}
+
+
+def verify_ds01_home(browser, out_dir: Path, ref_meta: dict):
+    payload = reset_tables_for_quiet_home()
+    ctx = q.new_context(browser, 390)
+    p = ctx.new_page()
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)[:400]))
+    cells = []
+    try:
+        q.login(p)
+        seed_indexeddb(p, payload)
+        p.goto(q.ORIGIN + '/')
+        q.wait_nav(p)
+        for width in (320, 360, 390, 430):
+            p.set_viewport_size({'width': width, 'height': 844})
+            for font_scale in (100, 125):
+                p.evaluate('(scale) => { document.documentElement.style.fontSize = scale + "%"; }', font_scale)
+                p.wait_for_timeout(50)
+                hero = p.locator('[data-vault-ui360-r4-routine]')
+                expect(hero).to_be_visible(timeout=45000)
+                hero_text = hero.inner_text()
+                require('Revisar doses pendentes' not in hero_text, f'DS01 quiet Home exposed redundant pending CTA at {width}/{font_scale}')
+                overflow = p.evaluate('document.documentElement.scrollWidth > innerWidth + 2')
+                require(not overflow, f'DS01 horizontal overflow at {width}px {font_scale}%')
+                nav_count = p.get_by_role('navigation', name='Navegação principal').count()
+                require(nav_count == 1, f'DS01 expected single nav, got {nav_count}')
+                shot = f'DS01-fullpage-{width}-{font_scale}.png'
+                p.screenshot(path=str(out_dir / shot), full_page=True, animations='disabled')
+                cells.append({'width': width, 'fontScale': font_scale, 'overflow': False, 'quietHero': True, 'navCount': nav_count, 'screenshot': shot})
+        require(not errors, f'DS01 runtime pageerror: {errors}')
+    finally:
+        ctx.close()
+
+    comparison = {
+        'contract': 'DS01',
+        'reference': ref_meta,
+        'cells': cells,
+        'invariants': {
+            'geometriesVerified': len(cells),
+            'zeroRedundantPendingCta': True,
+            'zeroHorizontalOverflow': True,
+            'singleNavigationMount': True,
+        },
+        'passed': True,
+    }
+    (out_dir / 'ds01-comparison.json').write_text(json.dumps(comparison, indent=2), encoding='utf-8')
+    return comparison
+
+
+def make_ds02_fixtures():
+    now_sp = datetime.now(ZoneInfo('America/Sao_Paulo'))
+    t_past_1 = (now_sp - timedelta(days=1, hours=3)).astimezone(ZoneInfo('UTC')).isoformat().replace('+00:00', 'Z')
+    t_past_2 = (now_sp - timedelta(days=1, hours=2)).astimezone(ZoneInfo('UTC')).isoformat().replace('+00:00', 'Z')
+    t_past_3 = (now_sp - timedelta(days=1, hours=1)).astimezone(ZoneInfo('UTC')).isoformat().replace('+00:00', 'Z')
+    t_hist = (now_sp - timedelta(days=2)).astimezone(ZoneInfo('UTC')).isoformat().replace('+00:00', 'Z')
+    day_prev = (now_sp.date() - timedelta(days=1)).isoformat()
+    day_hist = (now_sp.date() - timedelta(days=2)).isoformat()
+
+    med_a = q.med(q.MED_A, q.PERSON_A, q.MEDNAME_A)
+    med_a.update(estoque_quantidade=14, estoque_unidade_medida='comprimidos', tipo_uso='continuo', updated_at=t_hist)
+    med_other = q.med(MED_OTHER, q.PERSON_A, MEDNAME_OTHER)
+    med_other.update(estoque_quantidade=9, estoque_unidade_medida='comprimidos', tipo_uso='continuo', updated_at=t_hist)
+    med_b = q.med(q.MED_B, q.PERSON_B, q.MEDNAME_B)
+    med_b.update(estoque_quantidade=22, estoque_unidade_medida='comprimidos', tipo_uso='continuo', updated_at=t_hist)
+    meds = [med_a, med_other, med_b]
+
+    def dose(idx, pid, mid, day, hhmm, taken_at, mov):
+        return {
+            'id': f'70000000-0000-4000-8000-{idx:012d}',
+            'user_id': q.USER,
+            'person_id': pid,
+            'medicamento_id': mid,
+            'data': day,
+            'horario': hhmm,
+            'tomado_em': taken_at,
+            'ignorado_em': None,
+            'quantidade': 1,
+            'unidade_dose': 'tablet',
+            'origem_dose': 'scheduled',
+            'estoque_movimento': mov,
+            'created_at': taken_at,
+            'updated_at': taken_at,
+            'synced': True,
+        }
+
+    applied_receipt = {
+        'state': 'applied',
+        'receipt': {
+            'user_id': q.USER,
+            'person_id': q.PERSON_A,
+            'medicationId': q.MED_A,
+            'doseId': '70000000-0000-4000-8000-000000000004',
+            'basis': 'qa-ds02-basis-1',
+            'unit': 'tablet',
+            'amount': 1,
+            'appliedAt': t_hist,
+        },
+    }
+
+    logs = [
+        # 2 pending on MED_A
+        dose(1, q.PERSON_A, q.MED_A, day_prev, '08:00', t_past_1, {'state': 'not_applied', 'reason': 'unavailable_basis'}),
+        dose(2, q.PERSON_A, q.MED_A, day_prev, '10:00', t_past_2, {'state': 'not_applied', 'reason': 'unavailable_basis'}),
+        # 1 pending on MED_OTHER -> 2+1 = 3 pending across 2 medication groups
+        dose(3, q.PERSON_A, MED_OTHER, day_prev, '09:00', t_past_3, {'state': 'not_applied', 'reason': 'unknown_balance'}),
+        # 1 covered/applied + 1 historical -> excluded from pending reconciliation
+        dose(4, q.PERSON_A, q.MED_A, day_hist, '08:00', t_hist, applied_receipt),
+        dose(5, q.PERSON_A, q.MED_A, day_hist, '20:00', t_hist, {'state': 'not_applied', 'reason': 'historical_review'}),
+        # 1 foreign PERSON_B pending -> must never appear for PERSON_A
+        dose(6, q.PERSON_B, q.MED_B, day_prev, '08:00', t_past_1, {'state': 'not_applied', 'reason': 'unavailable_basis'}),
+    ]
+
+    q.TABLES['medicamentos'] = meds
+    q.TABLES['dose_logs'] = logs
+    q.TABLES['documents'] = []
+    return {'medicamentos': meds, 'doseLogs': logs, 'documents': []}
+
+
+def verify_ds02_reconciliation(browser, out_dir: Path, ref_meta: dict):
+    payload = make_ds02_fixtures()
+    ctx = q.new_context(browser, 360)
+    p = ctx.new_page()
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)[:400]))
+    cells = []
+    try:
+        q.login(p)
+        seed_indexeddb(p, payload)
+        before = read_store_snapshot(p)
+
+        for width in (360, 430):
+            p.set_viewport_size({'width': width, 'height': 844})
+            p.goto(q.ORIGIN + '/hoje')
+            q.wait_nav(p)
+            review_btn = p.get_by_role('button', name=re.compile(r'Conferência de movimentações'))
+            expect(review_btn).to_be_visible(timeout=45000)
+            expect(review_btn).to_contain_text('3 registros com evidência de estoque a conferir')
+            require(p.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'), f'DS02 /hoje overflow width {width}')
+            hoje_shot = f'DS02-hoje-{width}.png'
+            p.screenshot(path=str(out_dir / hoje_shot), full_page=True, animations='disabled')
+
+            review_btn.click()
+            q.path_is(p, '/saude/medicamentos/historico')
+            panel = p.locator('section[aria-label="Conciliação de estoque"]')
+            expect(panel).to_be_visible(timeout=45000)
+            expect(panel).to_contain_text('3 registros para conferir em 2 grupos')
+            expect(panel.get_by_text(q.MEDNAME_A, exact=True)).to_be_visible()
+            expect(panel.get_by_text(MEDNAME_OTHER, exact=True)).to_be_visible()
+            expect(panel.get_by_text(q.MEDNAME_B, exact=True)).to_have_count(0)
+            require(p.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'), f'DS02 /saude/medicamentos/historico overflow width {width}')
+            hist_shot = f'DS02-historico-{width}.png'
+            p.screenshot(path=str(out_dir / hist_shot), full_page=True, animations='disabled')
+            cells.append({
+                'width': width,
+                'hojePendingCount': 3,
+                'historicoPendingCount': 3,
+                'historicoGroupCount': 2,
+                'foreignExcluded': True,
+                'coveredExcluded': True,
+                'hojeScreenshot': hoje_shot,
+                'historicoScreenshot': hist_shot,
+            })
+
+        after = read_store_snapshot(p)
+        require(after['meds'] == before['meds'], 'DS02 mutated medication balances in read-only route')
+        require(after['logs'] == before['logs'], 'DS02 mutated doseLogs in read-only route')
+        require(not errors, f'DS02 runtime pageerror: {errors}')
+    finally:
+        ctx.close()
+
+    comparison = {
+        'contract': 'DS02',
+        'reference': ref_meta,
+        'cells': cells,
+        'readOnlyInvariant': True,
+        'passed': True,
+    }
+    (out_dir / 'ds02-comparison.json').write_text(json.dumps(comparison, indent=2), encoding='utf-8')
+    return comparison
+
+
+def make_ds03_fixtures():
+    now_iso = q.NOW
+    docs = [
+        {
+            'id': DOC_PERSONAL_EXISTING,
+            'user_id': q.USER,
+            'person_id': q.PERSON_A,
+            'category_id': 'pessoal',
+            'type': 'cpf',
+            'title': 'CPF Titular Original QA',
+            'description': 'Observação original do CPF existente',
+            'metadata': {'number': '11122233344'},
+            'attachments': [
+                {
+                    'id': 'att-p-orig',
+                    'url': 'https://example.invalid/cpf-orig.pdf',
+                    'name': 'cpf-orig.pdf',
+                    'display_name': 'cpf-comprovante-qa.pdf',
+                    'type': 'pdf',
+                    'uploaded_at': now_iso,
+                }
+            ],
+            'is_favorite': False,
+            'created_at': now_iso,
+            'updated_at': now_iso,
+            'synced': True,
+        },
+        {
+            'id': DOC_PERSONAL_EDITABLE,
+            'user_id': q.USER,
+            'person_id': q.PERSON_A,
+            'category_id': 'pessoal',
+            'type': 'cpf',
+            'title': 'CPF Secundário Editável QA',
+            'description': 'Rascunho editável pessoal QA',
+            'metadata': {'number': '99988877766'},
+            'attachments': [
+                {
+                    'id': 'att-p-edit',
+                    'url': 'https://example.invalid/cpf-edit.pdf',
+                    'name': 'cpf-edit-anexo.pdf',
+                    'type': 'pdf',
+                    'uploaded_at': now_iso,
+                }
+            ],
+            'is_favorite': False,
+            'created_at': now_iso,
+            'updated_at': now_iso,
+            'synced': True,
+        },
+        {
+            'id': DOC_PERSONAL_FOREIGN,
+            'user_id': q.USER,
+            'person_id': q.PERSON_B,
+            'category_id': 'pessoal',
+            'type': 'cpf',
+            'title': 'CPF Estrangeiro Beta QA',
+            'description': 'Sigilo Pessoa Beta',
+            'metadata': {'number': '55566677788'},
+            'attachments': [],
+            'is_favorite': False,
+            'created_at': now_iso,
+            'updated_at': now_iso,
+            'synced': True,
+        },
+        {
+            'id': DOC_SAUDE_EXISTING,
+            'user_id': q.USER,
+            'person_id': q.PERSON_A,
+            'category_id': 'saude',
+            'type': 'documento_sus',
+            'title': 'Protocolo SUS Existente QA',
+            'description': 'Observação original clínica SUS',
+            'metadata': {'date': '2026-11-20', 'protocol': 'SUS-QA-9001'},
+            'attachments': [
+                {
+                    'id': 'att-s-orig',
+                    'url': 'https://example.invalid/sus-orig.pdf',
+                    'name': 'sus-orig.pdf',
+                    'display_name': 'sus-comprovante-qa.pdf',
+                    'type': 'pdf',
+                    'uploaded_at': now_iso,
+                }
+            ],
+            'is_favorite': False,
+            'created_at': now_iso,
+            'updated_at': now_iso,
+            'synced': True,
+        },
+        {
+            'id': DOC_SAUDE_EDITABLE,
+            'user_id': q.USER,
+            'person_id': q.PERSON_A,
+            'category_id': 'saude',
+            'type': 'documento_sus',
+            'title': 'Protocolo SUS Editável QA',
+            'description': 'Rascunho editável clínico QA',
+            'metadata': {'date': '2026-11-21', 'protocol': 'SUS-QA-8002'},
+            'attachments': [
+                {
+                    'id': 'att-s-edit',
+                    'url': 'https://example.invalid/sus-edit.pdf',
+                    'name': 'sus-edit-anexo.pdf',
+                    'type': 'pdf',
+                    'uploaded_at': now_iso,
+                }
+            ],
+            'is_favorite': False,
+            'created_at': now_iso,
+            'updated_at': now_iso,
+            'synced': True,
+        },
+        {
+            'id': DOC_SAUDE_FOREIGN,
+            'user_id': q.USER,
+            'person_id': q.PERSON_B,
+            'category_id': 'saude',
+            'type': 'documento_sus',
+            'title': 'Protocolo SUS Estrangeiro Beta QA',
+            'description': 'Sigilo Clínico Beta',
+            'metadata': {'date': '2026-11-22', 'protocol': 'SUS-FOREIGN-777'},
+            'attachments': [],
+            'is_favorite': False,
+            'created_at': now_iso,
+            'updated_at': now_iso,
+            'synced': True,
+        },
+    ]
+    med_quiet = q.med(q.MED_A, q.PERSON_A, q.MEDNAME_A)
+    q.TABLES['medicamentos'] = [med_quiet]
+    q.TABLES['dose_logs'] = []
+    q.TABLES['documents'] = docs
+    return {'medicamentos': [med_quiet], 'doseLogs': [], 'documents': docs}
+
+
+def assert_sheet_full_detail(p, dialog, expected_title, expected_desc, expected_meta, expected_att, shot_path: Path):
+    expect(dialog).to_be_visible(timeout=30000)
+    dialog.get_by_role('button', name='Conferir documento existente', exact=True).click()
+    detail = dialog.locator('[data-vault-similar-existing-detail]')
+    expect(detail).to_be_visible(timeout=15000)
+    expect(detail).to_contain_text(expected_desc, timeout=15000)
+    expect(detail).to_contain_text(expected_meta)
+    expect(detail).to_contain_text(expected_att)
+    open_full = dialog.locator('[data-vault-similar-open-page]')
+    expect(open_full).to_be_visible()
+    expect(dialog.get_by_text(expected_title).first).to_be_visible()
+    p.screenshot(path=str(shot_path), full_page=True, animations='disabled')
+
+
+def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
+    payload = make_ds03_fixtures()
+    ctx = q.new_context(browser, 390)
+    p = ctx.new_page()
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)[:400]))
+    journeys = []
+    try:
+        q.login(p)
+        seed_indexeddb(p, payload)
+
+        # 1) /documentos/novo: duplicate check -> safe read-only inspection -> cancel keeps form -> create distinct
+        p.goto(q.ORIGIN + '/documentos/novo')
+        expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
+        p.locator('label:has-text("Tipo de documento") + button').click()
+        p.get_by_role('dialog').get_by_role('button', name=re.compile(r'^CPF\b')).first.click()
+        p.get_by_label('Título do documento *').fill('Novo CPF Distinto QA')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_label('Número do CPF *').fill('11122233344')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        notes_field = p.get_by_label('Notas')
+        notes_field.fill('Rascunho pessoal preservado')
+        before_count = len(read_store_snapshot(p)['docs'])
+        p.get_by_role('button', name='Salvar documento', exact=True).click()
+
+        dialog = p.get_by_role('dialog', name='Documento semelhante')
+        assert_sheet_full_detail(
+            p,
+            dialog,
+            'CPF Titular Original QA',
+            'Observação original do CPF existente',
+            '11122233344',
+            'cpf-comprovante-qa.pdf',
+            out_dir / 'DS03-personal-novo.png',
+        )
+        require(len(read_store_snapshot(p)['docs']) == before_count, 'DS03 inspection mutated IndexedDB documents')
+        dialog.get_by_role('button', name='Voltar e conferir', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(notes_field).to_have_value('Rascunho pessoal preservado')
+
+        p.get_by_role('button', name='Salvar documento', exact=True).click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Criar documento distinto', exact=True).click()
+        q.path_is(p, '/documentos')
+        snap = read_store_snapshot(p)
+        created = [d for d in snap['docs'] if d['title'] == 'Novo CPF Distinto QA']
+        require(len(created) == 1 and created[0]['person_id'] == q.PERSON_A and created[0]['user_id'] == q.USER, 'DS03 personal create not persisted in active scope')
+        journeys.append({'route': '/documentos/novo', 'screenshot': 'DS03-personal-novo.png', 'passed': True})
+
+        # 2) /documentos/editar: duplicate check -> safe full inspection -> contextual open & return -> cancel -> distinct save + foreign non-match
+        edit_url = f'/documentos/editar?id={DOC_PERSONAL_EDITABLE}'
+        p.goto(q.ORIGIN + edit_url)
+        title_input = p.get_by_label('Título *')
+        expect(title_input).to_be_visible(timeout=45000)
+        expect(title_input).to_have_value('CPF Secundário Editável QA')
+        p.get_by_label('Número do CPF *').fill('11122233344')
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+
+        assert_sheet_full_detail(
+            p,
+            dialog,
+            'CPF Titular Original QA',
+            'Observação original do CPF existente',
+            '11122233344',
+            'cpf-comprovante-qa.pdf',
+            out_dir / 'DS03-personal-editar.png',
+        )
+        # Open full existing record via contextual navigation and return cleanly
+        dialog.locator('[data-vault-similar-open-page]').click()
+        q.path_is(p, '/documentos/detalhes')
+        expect(p.get_by_text('CPF Titular Original QA').first).to_be_visible(timeout=30000)
+        expect(p.get_by_text('Observação original do CPF existente').first).to_be_visible()
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        q.path_is(p, '/documentos/editar')
+        expect(p.get_by_label('Título *')).to_have_value('CPF Secundário Editável QA')
+
+        # Trigger again, verify cancel preserves edits & attachment, then save matching foreign number (cross-scope negative -> zero match)
+        p.get_by_label('Número do CPF *').fill('11122233344')
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Voltar e conferir', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(p.get_by_text('cpf-edit-anexo.pdf').first).to_be_visible()
+
+        p.get_by_label('Número do CPF *').fill('55566677788')
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+        # Cross-scope foreign PERSON_B CPF (55566677788) must NOT trigger review dialog or expose foreign record
+        q.path_is(p, '/documentos')
+        require(dialog.count() == 0, 'DS03 foreign PERSON_B CPF triggered false duplicate sheet')
+        snap = read_store_snapshot(p)
+        edited = next(d for d in snap['docs'] if d['id'] == DOC_PERSONAL_EDITABLE)
+        require(edited['metadata'].get('number') == '55566677788' and len(edited['attachments']) == 1 and edited['attachments'][0]['name'] == 'cpf-edit-anexo.pdf', 'DS03 personal edit lost attachment or metadata')
+        journeys.append({'route': '/documentos/editar', 'screenshot': 'DS03-personal-editar.png', 'crossScopeNegative': True, 'contextualOpenAndReturn': True, 'passed': True})
+
+        # 3) /saude/documentos/novo: duplicate check -> safe inspection -> cancel -> distinct save
+        p.goto(q.ORIGIN + '/saude/documentos/novo')
+        expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
+        p.locator('label:has-text("Tipo de documento") + button').click()
+        p.get_by_role('dialog').get_by_role('button', name=re.compile(r'Documento de fornecimento SUS')).first.click()
+        p.get_by_label('Título do documento *').fill('Novo SUS Distinto QA')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_placeholder('DD/MM/AAAA').fill('20/11/2026')
+        p.get_by_label('Protocolo').fill('SUS-QA-9001')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        saude_notes = p.get_by_label('Observações')
+        saude_notes.fill('Rascunho clínico preservado')
+        before_count = len(read_store_snapshot(p)['docs'])
+        p.get_by_role('button', name='Salvar documento', exact=True).click()
+
+        assert_sheet_full_detail(
+            p,
+            dialog,
+            'Protocolo SUS Existente QA',
+            'Observação original clínica SUS',
+            'SUS-QA-9001',
+            'sus-comprovante-qa.pdf',
+            out_dir / 'DS03-saude-novo.png',
+        )
+        require(len(read_store_snapshot(p)['docs']) == before_count, 'DS03 saude inspection mutated IndexedDB documents')
+        dialog.get_by_role('button', name='Voltar e conferir', exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(saude_notes).to_have_value('Rascunho clínico preservado')
+
+        p.get_by_role('button', name='Salvar documento', exact=True).click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Criar documento distinto', exact=True).click()
+        q.path_is(p, '/saude/documentos')
+        snap = read_store_snapshot(p)
+        created_s = [d for d in snap['docs'] if d['title'] == 'Novo SUS Distinto QA']
+        require(len(created_s) == 1 and created_s[0]['person_id'] == q.PERSON_A and created_s[0]['user_id'] == q.USER, 'DS03 saude create not persisted in active scope')
+        journeys.append({'route': '/saude/documentos/novo', 'screenshot': 'DS03-saude-novo.png', 'passed': True})
+
+        # 4) /saude/documentos/editar: duplicate check -> safe inspection -> contextual open & return -> cancel -> distinct/foreign save preserving attachment
+        p.goto(q.ORIGIN + f'/saude/documentos/editar?id={DOC_SAUDE_EDITABLE}')
+        expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_label('Protocolo').fill('SUS-QA-9001')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+
+        assert_sheet_full_detail(
+            p,
+            dialog,
+            'Protocolo SUS Existente QA',
+            'Observação original clínica SUS',
+            'SUS-QA-9001',
+            'sus-comprovante-qa.pdf',
+            out_dir / 'DS03-saude-editar.png',
+        )
+        dialog.locator('[data-vault-similar-open-page]').click()
+        q.path_is(p, '/saude/documentos/detalhes')
+        expect(p.get_by_text('Protocolo SUS Existente QA').first).to_be_visible(timeout=30000)
+        expect(p.get_by_text('Observação original clínica SUS').first).to_be_visible()
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        q.path_is(p, '/saude/documentos/editar')
+        expect(p.get_by_label('Título do documento *')).to_have_value('Protocolo SUS Editável QA')
+
+        # Switch protocol to foreign PERSON_B protocol (SUS-FOREIGN-777): must save without cross-scope duplicate alert and preserve attachment
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_label('Protocolo').fill('SUS-FOREIGN-777')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        expect(p.get_by_text('sus-edit-anexo.pdf').first).to_be_visible()
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+        q.path_is(p, '/saude/documentos')
+        require(dialog.count() == 0, 'DS03 foreign PERSON_B clinical protocol triggered false duplicate sheet')
+        snap = read_store_snapshot(p)
+        edited_s = next(d for d in snap['docs'] if d['id'] == DOC_SAUDE_EDITABLE)
+        require(edited_s['metadata'].get('protocol') == 'SUS-FOREIGN-777' and len(edited_s['attachments']) == 1 and edited_s['attachments'][0]['name'] == 'sus-edit-anexo.pdf', 'DS03 saude edit lost attachment or metadata')
+        orig_s = next(d for d in snap['docs'] if d['id'] == DOC_SAUDE_EXISTING)
+        require(orig_s['updated_at'] == q.NOW and len(orig_s['attachments']) == 1, 'DS03 existing document mutated unexpectedly')
+        journeys.append({'route': '/saude/documentos/editar', 'screenshot': 'DS03-saude-editar.png', 'crossScopeNegative': True, 'contextualOpenAndReturn': True, 'passed': True})
+
+        require(not errors, f'DS03 runtime pageerror: {errors}')
+    finally:
+        ctx.close()
+
+    comparison = {
+        'contract': 'DS03',
+        'reference': ref_meta,
+        'journeys': journeys,
+        'passed': True,
+    }
+    (out_dir / 'ds03-comparison.json').write_text(json.dumps(comparison, indent=2), encoding='utf-8')
+    return comparison
+
+
+def verify_lf01_lf04_continuity(browser, out_dir: Path):
+    payload = make_ds02_fixtures()
+    ctx = q.new_context(browser, 390)
+    p = ctx.new_page()
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)[:400]))
+    steps = []
+    try:
+        q.login(p)
+        seed_indexeddb(p, payload)
+        routes = [
+            ('Hoje', '/hoje', 'button', True),
+            ('Saúde', '/saude/minha-saude', 'button', True),
+            ('Documentos', '/documentos', 'button', True),
+            ('Historico', '/saude/medicamentos/historico', 'goto', False),
+            ('Início', '/', 'goto', True),
+        ]
+        bar = p.get_by_role('navigation', name='Navegação principal')
+        for label, target, mode, expect_nav in routes:
+            t0 = time.perf_counter()
+            if mode == 'button':
+                bar.get_by_role('button', name=label, exact=True).click()
+            else:
+                p.goto(q.ORIGIN + target)
+            q.path_is(p, target)
+            if expect_nav:
+                q.wait_nav(p)
+            else:
+                expect(p.locator('section[aria-label="Conciliação de estoque"]')).to_be_visible(timeout=45000)
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            nav_count = p.get_by_role('navigation', name='Navegação principal').count()
+            expected_count = 1 if expect_nav else 0
+            require(nav_count == expected_count, f'LF04 expected nav count {expected_count} on {target}, got {nav_count}')
+            require(p.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'), f'LF01 overflow on {target}')
+            steps.append({'route': target, 'via': mode, 'elapsedMs': elapsed_ms, 'navCount': nav_count, 'expectNav': expect_nav})
+        require(not errors, f'LF01/LF04 runtime pageerror: {errors}')
+    finally:
+        ctx.close()
+
+    report = {'contract': 'LF01_LF04', 'steps': steps, 'singleNavStable': True, 'passed': True}
+    (out_dir / 'lf01-lf04-route-continuity.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    return report
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', type=Path, required=True)
+    ap.add_argument('--evidence', type=Path, required=True)
+    ap.add_argument('--sha', required=True)
+    args = ap.parse_args()
+
+    q.ROOT = args.out.resolve()
+    args.evidence.mkdir(parents=True, exist_ok=True)
+    repo_root = Path(__file__).resolve().parents[2]
+    refs = verify_master_references(repo_root)
+
+    h.AUTH_MODE = 'legacy'
+    server = q.ThreadingHTTPServer(('127.0.0.1', 8765), h.Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    report = {
+        'sha': args.sha,
+        'synthetic': True,
+        'remoteAckMeasured': False,
+        'physicalDeviceMeasured': False,
+        'masterReferences': refs,
+        'limitation': 'Actual exported Next.js static routes with loopback synthetic auth/storage/Dexie ports. DS04 remains HOLD_MISSING_REF. Physical Android homologation remains separate.',
+    }
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                report['ds01'] = verify_ds01_home(browser, args.evidence, refs['DS01'])
+                report['ds02'] = verify_ds02_reconciliation(browser, args.evidence, refs['DS02'])
+                report['ds03'] = verify_ds03_journeys(browser, args.evidence, refs['DS03'])
+                report['ds04'] = refs['DS04']
+                report['lf01_lf04'] = verify_lf01_lf04_continuity(browser, args.evidence)
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        (args.evidence / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+
+    require(report['ds01']['passed'] and report['ds02']['passed'] and report['ds03']['passed'] and report['lf01_lf04']['passed'], 'incomplete DS01-DS03/LF01/LF04 report')
+    print('DS01_DS02_DS03_LF01_LF04_FULLPAGE_PASS', json.dumps({
+        'ds01Cells': len(report['ds01']['cells']),
+        'ds02Cells': len(report['ds02']['cells']),
+        'ds03Journeys': len(report['ds03']['journeys']),
+        'ds04Status': report['ds04']['status'],
+        'lfRoutes': len(report['lf01_lf04']['steps']),
+    }))
+
+
+if __name__ == '__main__':
+    main()

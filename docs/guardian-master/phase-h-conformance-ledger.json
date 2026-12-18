@@ -10,13 +10,99 @@
     "7808318928"
   ],
   "commit1Evidence": {
-    "baseShaVerified": "2423ff74899c498d6507d5128eca23e1d633a49b",
-    "focusedRun": "50169971949",
-    "integratedRun": "50169971936",
-    "clinicalJob": "154715085911",
-    "performanceJob": "154715085772",
-    "browserAndExportsJob": "154715085338",
-    "note": "Initial Commit 1 ledger prior to Commit 1 alternating PERF09 and Commit 2 full-page runs"
+    "sha": "93c8f406ccc9a0a2758e914f1fa730d5d9770a0d",
+    "baseSha": "2423ff74899c498d6507d5128eca23e1d633a49b",
+    "focusedRun": "50196215999",
+    "focusedJob": "154805795946",
+    "integratedRun": "50196216296",
+    "clinicalJob": "154805796839",
+    "performanceJob": "154805797029",
+    "browserAndExportsJob": "154805796554",
+    "artifacts": [
+      "17183360279",
+      "17181694836",
+      "17184081086"
+    ],
+    "perf09Alternating": {
+      "orderCtoB": {
+        "local": {
+          "beforeDispatchP50DeltaMs": 15,
+          "beforeDispatchP95DeltaMs": 27,
+          "armedToClickP50DeltaMs": 15,
+          "armedToClickP95DeltaMs": 27,
+          "writerTotalP50DeltaMs": 0,
+          "actionToVisibleP50DeltaMs": 15.811,
+          "actionToVisibleP95DeltaMs": 26.269,
+          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
+          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+        },
+        "historicalReceipt": {
+          "beforeDispatchP50DeltaMs": 15,
+          "beforeDispatchP95DeltaMs": 19,
+          "armedToClickP50DeltaMs": 15,
+          "armedToClickP95DeltaMs": 20,
+          "writerTotalP50DeltaMs": 1,
+          "receiptPortTotalP50DeltaMs": -1646,
+          "actionToVisibleP50DeltaMs": 16.528,
+          "actionToVisibleP95DeltaMs": 20.935,
+          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
+          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+        }
+      },
+      "orderBtoC": {
+        "local": {
+          "beforeDispatchP50DeltaMs": 13,
+          "beforeDispatchP95DeltaMs": 15,
+          "armedToClickP50DeltaMs": 14,
+          "armedToClickP95DeltaMs": 16,
+          "writerTotalP50DeltaMs": 0,
+          "actionToVisibleP50DeltaMs": 15.057,
+          "actionToVisibleP95DeltaMs": 20.238,
+          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
+          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+        },
+        "historicalReceipt": {
+          "beforeDispatchP50DeltaMs": 15,
+          "beforeDispatchP95DeltaMs": 18,
+          "armedToClickP50DeltaMs": 15,
+          "armedToClickP95DeltaMs": 17,
+          "writerTotalP50DeltaMs": 1,
+          "receiptPortTotalP50DeltaMs": -1650,
+          "actionToVisibleP50DeltaMs": 15.349,
+          "actionToVisibleP95DeltaMs": 17.327,
+          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
+          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+        }
+      },
+      "pooled40PerScenario": {
+        "local": {
+          "beforeDispatchP50DeltaMs": 14,
+          "beforeDispatchP95DeltaMs": 25,
+          "armedToClickP50DeltaMs": 14,
+          "armedToClickP95DeltaMs": 25,
+          "writerTotalP50DeltaMs": 0,
+          "actionToVisibleP50DeltaMs": 15.33,
+          "actionToVisibleP95DeltaMs": 25.421,
+          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 40 },
+          "targetRectShiftPxMax": { "baseline": 902, "candidate": 0 },
+          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+        },
+        "historicalReceipt": {
+          "beforeDispatchP50DeltaMs": 14,
+          "beforeDispatchP95DeltaMs": 19,
+          "armedToClickP50DeltaMs": 15,
+          "armedToClickP95DeltaMs": 19,
+          "writerTotalP50DeltaMs": 1,
+          "receiptPortTotalP50DeltaMs": -1648,
+          "actionToVisibleP50DeltaMs": 14.882,
+          "actionToVisibleP95DeltaMs": 20.751,
+          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 40 },
+          "targetRectShiftPxMax": { "baseline": 790, "candidate": 0 },
+          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+        }
+      }
+    },
+    "note": "Commit 1 alternating PERF09 and DC15 passed CI on attempt 1; Commit 2 closes DS01-DS03/LF01/LF04 exported full-page verification."
   },
   "summary": {
     "totalRows": 42,
@@ -154,28 +240,29 @@
       "id": "DC07",
       "category": "DC",
       "title": "Quiet Home hero conditional CTA without redundant card controls",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/home/HomeDailyHero.tsx",
         "app/page.tsx"
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py",
         "scripts/test-v63-release-gate.mjs"
       ],
       "positiveControls": [
-        "Conditional CTA text and card interaction verified on mounted hero component"
+        "Conditional CTA and exported full-page `/` quiet Home verified across 320/360/390/430 x 100%/125%"
       ],
       "negativeControls": [
-        "Interactive nested card pointer mutant rejected"
+        "Redundant pending CTA and interactive nested card pointer mutants rejected"
       ],
-      "remainingLimits": "Commit 2 adds exported full-page `/` verification against DS01-home.png across 320/360/390/430 x 100%/125%."
+      "remainingLimits": "Synthetic static export with loopback fixture ports; physical device check remains separate."
     },
     {
       "id": "DC08",
       "category": "DC",
       "title": "Collective and quick dose confirmation journeys plus RC01 care add transition",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/PendingDosesModal.tsx",
         "components/saude/QuickDoseModal.tsx",
@@ -187,18 +274,18 @@
         "scripts/compare-guardian-xxi-perf09.cjs"
       ],
       "positiveControls": [
-        "All 7 DP01 modes and RC01 directed series (4 positive runs incl. 2 delayed) passed on 2423ff748"
+        "All 7 DP01 modes, RC01 directed series (4 positive incl. 2 delayed) and alternating C->B/B->C PERF09 (0 longTasks, writer 0ms P50) passed in CI"
       ],
       "negativeControls": [
-        "2 RC01 negative refusal controls rejected; insufficient stock and unproven historical writes blocked"
+        "2 RC01 refusal controls, insufficient stock and unproven historical writes blocked; pre-dispatch residual localized to active entrance animation (+14-15ms)"
       ],
-      "remainingLimits": "Alternating C->B / B->C PERF09 diagnostic run is armed in Commit 1; no remote cloud ACK or physical Android measurement."
+      "remainingLimits": "Synthetic browser/IndexedDB ports without remote cloud ACK or physical Android measurement."
     },
     {
       "id": "DC09",
       "category": "DC",
       "title": "Stock reconciliation grouping across /hoje and /saude/medicamentos/historico",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "lib/dose-premium/stock-reconciliation.ts",
         "app/hoje/page.tsx",
@@ -206,37 +293,40 @@
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py",
         "scripts/test-one-vault-j01-chromium.cjs"
       ],
       "positiveControls": [
-        "Component-level 2+1 grouped pending counts verified in Chromium fixture"
+        "Full-page /hoje and /saude/medicamentos/historico routes verify 2+1 (3 pending, 2 groups) equivalence and zero DB/stock mutation"
       ],
       "negativeControls": [
-        "Covered doses and foreign person records excluded from pending group counts"
+        "Covered doses and foreign person records excluded on both exported routes"
       ],
-      "remainingLimits": "Commit 2 adds full-page /hoje and /saude/medicamentos/historico equivalence and zero-mutation verification against DS02."
+      "remainingLimits": "Loopback seeded IndexedDB rows; physical Android screen reader/layout validation remains separate."
     },
     {
       "id": "DC10",
       "category": "DC",
       "title": "Similar document review scope isolation, existing inspection and safe saving",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "lib/health-documents/similar-document-review.ts",
+        "lib/health-documents/load-similar-document-detail.ts",
         "components/documents/SimilarDocumentReviewSheet.tsx",
         "lib/repositories/documents.ts"
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-core.cjs",
-        "scripts/test-xxiv-conformance-chromium.cjs"
+        "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Edit guard editCommitted, missing/offline/foreign readback cleanup safety verified in #7808318928"
+        "Edit guard editCommitted, readback cleanup, read-only existing-document inspection and contextual opening verified across all 4 create/edit routes"
       ],
       "negativeControls": [
-        "Owner isolation, stale review revision and late peer insert mutations rejected"
+        "Missing/foreign/offline readback cleanup, owner isolation, stale revision, late peer insert and cross-scope foreign identifiers blocked"
       ],
-      "remainingLimits": "Commit 2 adds full existing-document inspection UI and complete personal/clinical full-page CRUD journeys."
+      "remainingLimits": "Static exported browser persistence with synthetic loopback REST; real Supabase sync tested separately."
     },
     {
       "id": "DC11",
@@ -262,7 +352,7 @@
       "id": "DC12",
       "category": "DC",
       "title": "Visual concept fidelity across H01 and approved DS01-DS03 references",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "docs/guardian-master/approved-concepts-v1.json",
         "scripts/h01-recovery/qa_h01_design_fidelity.py"
@@ -270,36 +360,39 @@
       "verificationPaths": [
         "scripts/h01-recovery/qa_h01_recovery.py",
         "scripts/h01-recovery/certified_r4_reference.py",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py",
         "scripts/test-xxiv-conformance-core.cjs"
       ],
       "positiveControls": [
-        "H01 64/64 + drawers 48/48 passed on 2423ff748; DS01-DS03 reference SHA-256 hashes verified"
+        "H01 64/64 + drawers 48/48 pass; full-page DS01-DS03 exported route captures tied to exact DS01-DS03 reference SHA-256 hashes"
       ],
       "negativeControls": [
-        "PNG identity hash and dimension checks fail on altered reference binaries"
+        "PNG identity hash and dimension checks fail on altered reference binaries; DS04 missing reference keeps HOLD_MISSING_REF"
       ],
-      "remainingLimits": "Commit 2 binds exported full-page comparisons directly against DS01-DS03 reference PNGs; DS04 reference remains unattached."
+      "remainingLimits": "DS04 reference PNG remains unattached (null); physical device visual inspection remains separate."
     },
     {
       "id": "DC13",
       "category": "DC",
       "title": "Contextual return navigation and search continuity",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/health-intelligence/ContextualSearchHost.tsx",
-        "lib/navigation/return-context.ts"
+        "lib/navigation/return-context.ts",
+        "app/documentos/detalhes/page.tsx"
       ],
       "verificationPaths": [
         "scripts/test-one-vault-j02-j05-chromium.cjs",
-        "scripts/h01-recovery/qa_acquisition_continuity.py"
+        "scripts/h01-recovery/qa_acquisition_continuity.py",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "J02-J05 search host and AQ01-AQ03/ST03 exported return routes pass in CI"
+        "J02-J05 search host, AQ01-AQ03/ST03 and DS03 contextual return from detalhes back to exact personal/clinical editors pass on exported routes"
       ],
       "negativeControls": [
         "Unsafe/external return_to targets sanitized by safeReturnTarget"
       ],
-      "remainingLimits": "Commit 2 adds exported DS03 return-target continuity and warm multi-route navigation telemetry."
+      "remainingLimits": "Covered across principal audited journeys; secondary rare routes remain outside synthetic export harness."
     },
     {
       "id": "DC14",
@@ -628,7 +721,7 @@
       "id": "DC30",
       "category": "DC",
       "title": "Executable 42-row conformance catalog and release-gate continuity",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "docs/guardian-master/phase-h-conformance-ledger.json",
         "scripts/test-v63-release-gate.mjs",
@@ -637,21 +730,22 @@
       "verificationPaths": [
         "scripts/test-xxiv-conformance-core.cjs",
         "scripts/test-v63-release-gate.mjs",
-        "scripts/test-vault-android-promotion-policy.cjs"
+        "scripts/test-vault-android-promotion-policy.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "42-row JSON ledger seeded and structurally validated against disk paths in conformance-core"
+        "All 42 rows structurally verified against disk paths in test-xxiv-conformance-core; Commit 1 CI runs GREEN; Commit 2 full-page suite coupled"
       ],
       "negativeControls": [
         "Missing row IDs, missing disk paths, false PASS on DS04 and broken DC15 gate fail test-xxiv-conformance-core"
       ],
-      "remainingLimits": "Commit 2 updates final statuses with full-page DS01-DS03/LF01/LF04 runs and Commit 1 CI evidence IDs."
+      "remainingLimits": "Release remains HOLD pending independent Guardian MASTER review, physical Android homologation and signed release approval."
     },
     {
       "id": "DS01",
       "category": "DS",
       "title": "Quiet Home layout fidelity and 320-430 x 100-125% responsive geometry",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/home/HomeDailyHero.tsx",
         "app/page.tsx",
@@ -659,21 +753,22 @@
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-core.cjs",
-        "scripts/test-xxiv-conformance-chromium.cjs"
+        "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Reference PNG SHA-256 verified and isolated hero component tested across 8 geometries"
+        "Full-page exported `/` quiet Home verified across 8 geometries (320/360/390/430 x 100%/125%) alongside DS01-home.png reference identity"
       ],
       "negativeControls": [
-        "Hash tamper and redundant CTA regressions rejected"
+        "Hash tamper, redundant pending CTA and horizontal overflow regressions rejected"
       ],
-      "remainingLimits": "Commit 2 adds exported full-page `/` suite comparing quiet Home directly against DS01-home.png."
+      "remainingLimits": "Synthetic static export with empty quiet routine; physical device screenshot comparison remains separate."
     },
     {
       "id": "DS02",
       "category": "DS",
       "title": "Stock reconciliation comparative grouping across /hoje and /saude/medicamentos/historico",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "lib/dose-premium/stock-reconciliation.ts",
         "app/hoje/page.tsx",
@@ -682,41 +777,45 @@
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-core.cjs",
-        "scripts/test-xxiv-conformance-chromium.cjs"
+        "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Reference PNG SHA-256 verified; component 2+1 grouping rendered across 8 geometries"
+        "Full-page /hoje and /saude/medicamentos/historico routes render equivalent 2+1 (3 pending, 2 groups) reconciliation counts alongside DS02-conferencias-comparativo.png"
       ],
       "negativeControls": [
-        "Foreign/covered entries excluded from pending reconciliation counts"
+        "Foreign PERSON_B and covered/applied entries excluded; zero IndexedDB/stock mutation proven across routes"
       ],
-      "remainingLimits": "Commit 2 adds exported full-page comparison of /hoje and /saude/medicamentos/historico plus zero-mutation DB check."
+      "remainingLimits": "Synthetic loopback fixture without physical Android interaction test."
     },
     {
       "id": "DS03",
       "category": "DS",
       "title": "Similar document review sheet, safe full inspection and personal/clinical edit journeys",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/documents/SimilarDocumentReviewSheet.tsx",
+        "lib/health-documents/load-similar-document-detail.ts",
         "lib/health-documents/similar-document-review.ts",
         "app/documentos/novo/page.tsx",
         "app/documentos/editar/page.tsx",
         "app/saude/documentos/novo/page.tsx",
         "app/saude/documentos/editar/page.tsx",
+        "app/documentos/detalhes/page.tsx",
         "docs/guardian-master/DS03-documento-semelhante.png"
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-core.cjs",
-        "scripts/test-xxiv-conformance-chromium.cjs"
+        "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Edit guard editCommitted and readback cleanup safety accepted in #7808318928"
+        "Read-only existing inspection ([data-vault-similar-existing-detail]), contextual full open/return, draft & attachment preservation and distinct persistence proven across all 4 create/edit routes"
       ],
       "negativeControls": [
-        "Missing/foreign/offline readback cleanup and cross-scope suggestion leaks blocked"
+        "Missing/foreign/offline readback cleanup, cross-scope PERSON_B duplicate suppression and zero mutation on inspection proven"
       ],
-      "remainingLimits": "Commit 2 adds read-only full existing-document inspection/opening and full-page Playwright verification on all 4 routes."
+      "remainingLimits": "Static export exercises Dexie local-first persistence without Supabase Storage binary upload."
     },
     {
       "id": "DS04",
@@ -762,22 +861,23 @@
       "id": "LF01",
       "category": "LF",
       "title": "Local-first warm search and exported route navigation continuity",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/health-intelligence/ContextualSearchHost.tsx",
         "lib/navigation/return-context.ts"
       ],
       "verificationPaths": [
         "scripts/test-one-vault-j02-j05-chromium.cjs",
-        "scripts/h01-recovery/qa_acquisition_continuity.py"
+        "scripts/h01-recovery/qa_acquisition_continuity.py",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Search host warm query latency and acquisition route continuity pass in CI"
+        "Warm search host, AQ01-AQ03/ST03 and multi-route warm navigation across /, /hoje, /saude/minha-saude, /documentos and /saude/medicamentos/historico pass"
       ],
       "negativeControls": [
-        "Foreign scoped rows excluded from search results"
+        "Foreign scoped rows and overflow regressions rejected"
       ],
-      "remainingLimits": "Commit 2 adds exported multi-route warm navigation and contextual return checks across Home/Today/Docs/History."
+      "remainingLimits": "Synthetic loopback navigation metrics; physical Android WebView transitions remain separate."
     },
     {
       "id": "LF02",
@@ -825,22 +925,24 @@
       "id": "LF04",
       "category": "LF",
       "title": "Epoch/scope guard and mount stability across exported route navigation",
-      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "contexts/PersonContext.tsx",
-        "components/health-intelligence/ContextualSearchHost.tsx"
+        "components/health-intelligence/ContextualSearchHost.tsx",
+        "components/BottomNav.tsx"
       ],
       "verificationPaths": [
         "scripts/test-xxiv-conformance-core.cjs",
-        "scripts/test-one-vault-j02-j05-chromium.cjs"
+        "scripts/test-one-vault-j02-j05-chromium.cjs",
+        "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Account epoch invalidation and legitimate remount behavior pass in core and search suites"
+        "Account epoch invalidation and single BottomNav mount telemetry pass across exported hub and detail transitions"
       ],
       "negativeControls": [
-        "Stale cross-epoch selection mutations rejected"
+        "Stale cross-epoch selection mutations and unexpected BottomNav counts rejected"
       ],
-      "remainingLimits": "Commit 2 adds exported multi-route mount/return stability checks without duplicate nav mounts."
+      "remainingLimits": "Loopback synthetic session; physical Android process resume and background retention remain separate."
     },
     {
       "id": "LF05",

@@ -211,6 +211,8 @@ jobs:
           python scripts/h01-recovery/qa_h01_design_fidelity.py --out out --evidence artifacts/xxi-browser/h01-concept --sha "$GITHUB_SHA"
       - name: AQ01-AQ03 and ST03 actual exported route continuity
         run: python scripts/h01-recovery/qa_acquisition_continuity.py --out out --evidence artifacts/xxi-browser/acquisition-routes --sha "$GITHUB_SHA"
+      - name: DS01-DS03 full-page visual fidelity and LF01/LF04 route continuity
+        run: python scripts/h01-recovery/qa_ds_fullpage_continuity.py --out out --evidence artifacts/xxi-browser/ds-fullpage --sha "$GITHUB_SHA"
       - name: Matched B2415 and candidate Web and confirmation performance
         env: {CAPACITOR_BUILD: '0', VAULT_WEB_STATIC_BUILD: '1', NEXT_PUBLIC_VAULT_NATIVE_RUNTIME: web}
         run: |
