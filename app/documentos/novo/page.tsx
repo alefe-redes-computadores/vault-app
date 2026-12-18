@@ -3,7 +3,6 @@
 import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
 import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
 import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
-import {withReturnTarget} from "@/lib/navigation/return-context";
 import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 
 import {
@@ -2900,15 +2899,8 @@ export default function NovoDocumentoPage() {
         </div>
         <SimilarDocumentReviewSheet candidates={similarity.candidates}
           onDecision={similarity.decide}
+          scopeKey={`${user?.id ?? ""}:${activePersonId ?? ""}`}
           loadExisting={(candidateId) => loadScopedSimilarDocument(candidateId, user?.id, activePersonId)}
-          onOpenExisting={(candidateId) =>
-            router.push(
-              withReturnTarget(
-                `/documentos/detalhes?id=${encodeURIComponent(candidateId)}`,
-                "/documentos/novo"
-              )
-            )
-          }
         />
       </main>
     </PageTransition>

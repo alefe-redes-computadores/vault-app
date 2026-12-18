@@ -10,10 +10,44 @@ export interface SimilarExistingDocumentDetail {
   attachments: ReadonlyArray<{
     id: string;
     label: string;
+    originalName?: string;
     type: "image" | "pdf";
     uploadedAt?: string;
+    previewUrl?: string;
+    thumbnailUrl?: string;
   }>;
+  createdAt?: string;
   updatedAt?: string;
+}
+
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+export function sanitizeAttachmentPreviewUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (SAFE_DATA_IMAGE_RE.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("blob:")) {
+    try {
+      const inner = new URL(trimmed.slice(5));
+      if (inner.protocol === "https:" || ((inner.protocol === "http:") && (inner.hostname === "127.0.0.1" || inner.hostname === "localhost"))) {
+        return trimmed;
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:") return trimmed;
+    if (parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost")) {
+      return trimmed;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 const formatMetadataValue = (value: unknown): string | null => {
@@ -22,12 +56,12 @@ const formatMetadataValue = (value: unknown): string | null => {
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : null;
   if (typeof value === "string") {
     const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed.slice(0, 160) : null;
+    return trimmed.length > 0 ? trimmed : null;
   }
   if (Array.isArray(value) || typeof value === "object") {
     try {
       const encoded = JSON.stringify(value);
-      return encoded && encoded !== "{}" && encoded !== "[]" ? encoded.slice(0, 160) : null;
+      return encoded && encoded !== "{}" && encoded !== "[]" ? encoded.slice(0, 1000) : null;
     } catch {
       return null;
     }
@@ -60,7 +94,6 @@ export async function loadScopedSimilarDocument(
   const rawMeta = doc.metadata && typeof doc.metadata === "object" ? doc.metadata : {};
   const metadataEntries = Object.keys(rawMeta)
     .sort()
-    .slice(0, 24)
     .map((key) => {
       const formatted = formatMetadataValue(rawMeta[key]);
       return formatted ? { key: key.replace(/_/g, " "), value: formatted } : null;
@@ -75,8 +108,12 @@ export async function loadScopedSimilarDocument(
           (typeof att.original_name === "string" && att.original_name.trim()) ||
           (typeof att.name === "string" && att.name.trim()) ||
           `Anexo ${index + 1}`,
+        originalName:
+          typeof att.name === "string" && att.name.trim() ? att.name.trim() : undefined,
         type: att.type === "pdf" ? ("pdf" as const) : ("image" as const),
         uploadedAt: typeof att.uploaded_at === "string" ? att.uploaded_at : undefined,
+        previewUrl: sanitizeAttachmentPreviewUrl(att.url),
+        thumbnailUrl: sanitizeAttachmentPreviewUrl(att.thumbnail_url),
       }))
     : [];
 
@@ -87,10 +124,11 @@ export async function loadScopedSimilarDocument(
     type: typeof doc.type === "string" ? doc.type : undefined,
     description:
       typeof doc.description === "string" && doc.description.trim()
-        ? doc.description.trim().slice(0, 240)
+        ? doc.description.trim()
         : undefined,
     metadataEntries,
     attachments,
+    createdAt: typeof doc.created_at === "string" ? doc.created_at : undefined,
     updatedAt: typeof doc.updated_at === "string" ? doc.updated_at : undefined,
   };
 }

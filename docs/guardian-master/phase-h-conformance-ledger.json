@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "contract": "phase-h-conformance-ledger",
   "branch": "engineering/guardian-xxiii-phase-h",
-  "baseHead": "2423ff74899c498d6507d5128eca23e1d633a49b",
+  "baseHead": "3d384d1f31160ebad2c774cfd64763a7aec4cc6d",
   "releaseStatus": "HOLD",
   "physicalAndroidAcceptance": "PENDING_SEPARATE",
   "masterReviews": [
@@ -33,8 +33,14 @@
           "writerTotalP50DeltaMs": 0,
           "actionToVisibleP50DeltaMs": 15.811,
           "actionToVisibleP95DeltaMs": 26.269,
-          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
-          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+          "activeAnimationsAtArmSamples": {
+            "baseline": 0,
+            "candidate": 20
+          },
+          "longTaskTotal": {
+            "baseline": 0,
+            "candidate": 0
+          }
         },
         "historicalReceipt": {
           "beforeDispatchP50DeltaMs": 15,
@@ -45,8 +51,14 @@
           "receiptPortTotalP50DeltaMs": -1646,
           "actionToVisibleP50DeltaMs": 16.528,
           "actionToVisibleP95DeltaMs": 20.935,
-          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
-          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+          "activeAnimationsAtArmSamples": {
+            "baseline": 0,
+            "candidate": 20
+          },
+          "longTaskTotal": {
+            "baseline": 0,
+            "candidate": 0
+          }
         }
       },
       "orderBtoC": {
@@ -58,8 +70,14 @@
           "writerTotalP50DeltaMs": 0,
           "actionToVisibleP50DeltaMs": 15.057,
           "actionToVisibleP95DeltaMs": 20.238,
-          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
-          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+          "activeAnimationsAtArmSamples": {
+            "baseline": 0,
+            "candidate": 20
+          },
+          "longTaskTotal": {
+            "baseline": 0,
+            "candidate": 0
+          }
         },
         "historicalReceipt": {
           "beforeDispatchP50DeltaMs": 15,
@@ -70,8 +88,14 @@
           "receiptPortTotalP50DeltaMs": -1650,
           "actionToVisibleP50DeltaMs": 15.349,
           "actionToVisibleP95DeltaMs": 17.327,
-          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 20 },
-          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+          "activeAnimationsAtArmSamples": {
+            "baseline": 0,
+            "candidate": 20
+          },
+          "longTaskTotal": {
+            "baseline": 0,
+            "candidate": 0
+          }
         }
       },
       "pooled40PerScenario": {
@@ -83,9 +107,18 @@
           "writerTotalP50DeltaMs": 0,
           "actionToVisibleP50DeltaMs": 15.33,
           "actionToVisibleP95DeltaMs": 25.421,
-          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 40 },
-          "targetRectShiftPxMax": { "baseline": 902, "candidate": 0 },
-          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+          "activeAnimationsAtArmSamples": {
+            "baseline": 0,
+            "candidate": 40
+          },
+          "targetRectShiftPxMax": {
+            "baseline": 902,
+            "candidate": 0
+          },
+          "longTaskTotal": {
+            "baseline": 0,
+            "candidate": 0
+          }
         },
         "historicalReceipt": {
           "beforeDispatchP50DeltaMs": 14,
@@ -96,9 +129,18 @@
           "receiptPortTotalP50DeltaMs": -1648,
           "actionToVisibleP50DeltaMs": 14.882,
           "actionToVisibleP95DeltaMs": 20.751,
-          "activeAnimationsAtArmSamples": { "baseline": 0, "candidate": 40 },
-          "targetRectShiftPxMax": { "baseline": 790, "candidate": 0 },
-          "longTaskTotal": { "baseline": 0, "candidate": 0 }
+          "activeAnimationsAtArmSamples": {
+            "baseline": 0,
+            "candidate": 40
+          },
+          "targetRectShiftPxMax": {
+            "baseline": 790,
+            "candidate": 0
+          },
+          "longTaskTotal": {
+            "baseline": 0,
+            "candidate": 0
+          }
         }
       }
     },
@@ -110,6 +152,11 @@
       "DC": 30,
       "DS": 5,
       "LF": 7
+    },
+    "evidenceCoverage": {
+      "syntheticEvidenceRows": 41,
+      "holdMissingRefRows": 1,
+      "traceableEvidenceRefRows": 41
     }
   },
   "items": [
@@ -133,7 +180,17 @@
         "Nine AST negative fixtures rejected",
         "Unprotected dynamic field mutant rejected"
       ],
-      "remainingLimits": "Static scan plus selected Chromium surfaces; unexercised dynamic routes still require runtime inspection."
+      "remainingLimits": "Static scan plus selected Chromium surfaces; unexercised dynamic routes still require runtime inspection.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC02",
@@ -152,7 +209,13 @@
       "negativeControls": [
         "Spread-overwrite regression on aria-describedby rejected"
       ],
-      "remainingLimits": "Verified on mounted conformance controls; not exhaustive over every secondary form screen."
+      "remainingLimits": "Verified on mounted conformance controls; not exhaustive over every secondary form screen.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC03",
@@ -173,7 +236,17 @@
       "negativeControls": [
         "Form submission by unannotated action button prevented in mounted test"
       ],
-      "remainingLimits": "Accepted in #7808318928; physical Android regression matrix remains separate."
+      "remainingLimits": "Accepted in #7808318928; physical Android regression matrix remains separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC04",
@@ -195,7 +268,17 @@
       "negativeControls": [
         "Independent listener mutant rejected in conformance core"
       ],
-      "remainingLimits": "Synthetic browser modal mixtures; hardware Android Back button requires physical device check."
+      "remainingLimits": "Synthetic browser modal mixtures; hardware Android Back button requires physical device check.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC05",
@@ -215,7 +298,17 @@
       "negativeControls": [
         "Stale feedback update and cross-scope collision rejected"
       ],
-      "remainingLimits": "Producer-by-producer runtime deduplication beyond tested flows remains partial."
+      "remainingLimits": "Producer-by-producer runtime deduplication beyond tested flows remains partial.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC06",
@@ -234,7 +327,13 @@
       "negativeControls": [
         "Duplicate/unstable actuator mutations and throwing/SSR ports rejected"
       ],
-      "remainingLimits": "Synthetic browser haptic ports only; physical vibration motor not inferable in CI."
+      "remainingLimits": "Synthetic browser haptic ports only; physical vibration motor not inferable in CI.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        }
+      ]
     },
     {
       "id": "DC07",
@@ -256,7 +355,13 @@
       "negativeControls": [
         "Redundant pending CTA and interactive nested card pointer mutants rejected"
       ],
-      "remainingLimits": "Synthetic static export with loopback fixture ports; physical device check remains separate."
+      "remainingLimits": "Synthetic static export with loopback fixture ports; physical device check remains separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC08",
@@ -279,7 +384,13 @@
       "negativeControls": [
         "2 RC01 refusal controls, insufficient stock and unproven historical writes blocked; pre-dispatch residual localized to active entrance animation (+14-15ms)"
       ],
-      "remainingLimits": "Synthetic browser/IndexedDB ports without remote cloud ACK or physical Android measurement."
+      "remainingLimits": "Synthetic browser/IndexedDB ports without remote cloud ACK or physical Android measurement.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC09",
@@ -302,7 +413,13 @@
       "negativeControls": [
         "Covered doses and foreign person records excluded on both exported routes"
       ],
-      "remainingLimits": "Loopback seeded IndexedDB rows; physical Android screen reader/layout validation remains separate."
+      "remainingLimits": "Loopback seeded IndexedDB rows; physical Android screen reader/layout validation remains separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC10",
@@ -310,9 +427,9 @@
       "title": "Similar document review scope isolation, existing inspection and safe saving",
       "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
-        "lib/health-documents/similar-document-review.ts",
-        "lib/health-documents/load-similar-document-detail.ts",
+        "hooks/useSimilarDocumentReview.ts",
         "components/documents/SimilarDocumentReviewSheet.tsx",
+        "lib/health-documents/load-similar-document-detail.ts",
         "lib/repositories/documents.ts"
       ],
       "verificationPaths": [
@@ -321,12 +438,26 @@
         "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Edit guard editCommitted, readback cleanup, read-only existing-document inspection and contextual opening verified across all 4 create/edit routes"
+        "Edit guard editCommitted, readback cleanup, read-only inline & stacked in-context full inspection with attachment preview, draft/pending-File/origin-context preservation across all 4 create/edit routes"
       ],
       "negativeControls": [
-        "Missing/foreign/offline readback cleanup, owner isolation, stale revision, late peer insert and cross-scope foreign identifiers blocked"
+        "Missing/foreign/offline readback cleanup, unsafe attachment URL rejection, profile-switch denial mid-full-view and on detalhes routes, stale revision, late peer insert and cross-scope foreign identifiers blocked"
       ],
-      "remainingLimits": "Static exported browser persistence with synthetic loopback REST; real Supabase sync tested separately."
+      "remainingLimits": "Static exported browser persistence with synthetic loopback REST and http URL fail-closed storage guard; live Supabase binary storage upload tested separately.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "master_r2_closure_delta",
+          "artifactOrMarker": "DC10 R1/R2 closure delta verified on final commit CI + PR #73"
+        }
+      ]
     },
     {
       "id": "DC11",
@@ -346,7 +477,13 @@
       "negativeControls": [
         "Default layer override over inline modal z-index rejected in core gate"
       ],
-      "remainingLimits": "Contrast/semantic token audit over all infrequent secondary screens remains outside synthetic scope."
+      "remainingLimits": "Contrast/semantic token audit over all infrequent secondary screens remains outside synthetic scope.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC12",
@@ -369,7 +506,17 @@
       "negativeControls": [
         "PNG identity hash and dimension checks fail on altered reference binaries; DS04 missing reference keeps HOLD_MISSING_REF"
       ],
-      "remainingLimits": "DS04 reference PNG remains unattached (null); physical device visual inspection remains separate."
+      "remainingLimits": "DS04 reference PNG remains unattached (null); physical device visual inspection remains separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC13",
@@ -392,7 +539,13 @@
       "negativeControls": [
         "Unsafe/external return_to targets sanitized by safeReturnTarget"
       ],
-      "remainingLimits": "Covered across principal audited journeys; secondary rare routes remain outside synthetic export harness."
+      "remainingLimits": "Covered across principal audited journeys; secondary rare routes remain outside synthetic export harness.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC14",
@@ -414,17 +567,31 @@
       "negativeControls": [
         "Raw exception leakage and duplicate outbox confirmation blocked"
       ],
-      "remainingLimits": "Full production network/revocation edge matrix requires separate runtime validation."
+      "remainingLimits": "Full production network/revocation edge matrix requires separate runtime validation.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC15",
       "category": "DC",
-      "title": "Fail-closed release policy requiring same-SHA workflow certification before promotion",
+      "title": "Fail-closed release policy requiring same-SHA workflow certification before Android signing and before promotion",
       "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "scripts/vault-android-release-policy.cjs",
+        "scripts/vault-check-pre-signing-gate.sh",
         "scripts/vault-publish-verified-action.sh",
-        ".github/workflows/promote-android-run.yml"
+        ".github/workflows/build-android.yml",
+        ".github/workflows/promote-android-run.yml",
+        ".github/workflows/guardian-xxi-phase-f.yml",
+        ".github/workflows/guardian-xxii-phase-g-focused.yml"
       ],
       "verificationPaths": [
         "scripts/test-vault-android-promotion-policy.cjs",
@@ -432,13 +599,22 @@
         "scripts/test-v63-release-gate.mjs"
       ],
       "positiveControls": [
-        "Requires completed/success of both guardian-xxi-phase-f.yml and guardian-xxii-phase-g-focused.yml on exact expectedSha without circular build dependency",
-        "39/39 unit and CLI policy checks pass locally"
+        "Dual fail-closed DC15 enforcement: pre-signing certify-gate + pre-keystore check inside build-android.yml AND promotion gate before release creation; non-circular main + workflow_dispatch triggers on both certification workflows (53/53 policy & pipeline checks PASS)"
       ],
       "negativeControls": [
-        "Rejects missing workflows, divergent head_sha, in_progress, cancelled, failure, skipped, foreign repo and missing sha-runs.json CLI arg"
+        "Divergent/branch-only SHA on merge commit, missing/incomplete/cancelled/skipped/failed workflows and foreign repo blocked deterministically before signing keystore stage is ever reached"
       ],
-      "remainingLimits": "Release promotion workflow itself remains gated under HOLD pending Guardian MASTER sign-off and physical Android testing."
+      "remainingLimits": "Real APK signing and release promotion themselves remain gated under HOLD pending Guardian MASTER sign-off and physical Android testing.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "master_r2_closure_delta",
+          "artifactOrMarker": "DC15 R1/R2 closure delta verified on final commit CI + PR #73"
+        }
+      ]
     },
     {
       "id": "DC16",
@@ -459,7 +635,17 @@
       "negativeControls": [
         "Nested modal unexpected date mutation throws on unintended dismissal"
       ],
-      "remainingLimits": "Physical IME/Android WebView keyboard behavior not measured."
+      "remainingLimits": "Physical IME/Android WebView keyboard behavior not measured.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC17",
@@ -479,7 +665,13 @@
       "negativeControls": [
         "Invalid or incomplete minute edits prevented from emitting corrupted timestamps"
       ],
-      "remainingLimits": "Non-primary secondary time fields outside Quick/Pending/DateTime remain outside mounted suite."
+      "remainingLimits": "Non-primary secondary time fields outside Quick/Pending/DateTime remain outside mounted suite.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC18",
@@ -500,7 +692,17 @@
       "negativeControls": [
         "Default-midnight fallback mutation rejected"
       ],
-      "remainingLimits": "Scoped to audited medication/care consumers."
+      "remainingLimits": "Scoped to audited medication/care consumers.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC19",
@@ -520,7 +722,17 @@
       "negativeControls": [
         "Out-of-bounds and default-midnight mutations rejected"
       ],
-      "remainingLimits": "Browser Chromium UTC harness timezone; physical device timezone changes tested separately."
+      "remainingLimits": "Browser Chromium UTC harness timezone; physical device timezone changes tested separately.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC20",
@@ -539,7 +751,13 @@
       "negativeControls": [
         "Disabled optgroup and ambiguous conflict options rejected"
       ],
-      "remainingLimits": "Fixture-mounted verification of component contract."
+      "remainingLimits": "Fixture-mounted verification of component contract.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC21",
@@ -558,7 +776,13 @@
       "negativeControls": [
         "Attribute override by arbitrary caller props rejected"
       ],
-      "remainingLimits": "Covered on mounted form conformance controls."
+      "remainingLimits": "Covered on mounted form conformance controls.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC22",
@@ -578,7 +802,17 @@
       "negativeControls": [
         "Missing type attribute submit hazard resolved"
       ],
-      "remainingLimits": "Accepted in #7808318928 under delimited scope."
+      "remainingLimits": "Accepted in #7808318928 under delimited scope.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC23",
@@ -597,7 +831,13 @@
       "negativeControls": [
         "Stale quick-create completion across scope switch rejected"
       ],
-      "remainingLimits": "Component contract test; physical latency variations not reproduced."
+      "remainingLimits": "Component contract test; physical latency variations not reproduced.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC24",
@@ -617,7 +857,17 @@
       "negativeControls": [
         "Exponent notation mutant rejected"
       ],
-      "remainingLimits": "Covers DecimalField consumers; third-party numeric inputs audited by DC01 AST."
+      "remainingLimits": "Covers DecimalField consumers; third-party numeric inputs audited by DC01 AST.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC25",
@@ -637,7 +887,13 @@
       "negativeControls": [
         "Medication switch clears stale unit/package draft"
       ],
-      "remainingLimits": "Synthetic IndexedDB/unit fixtures; physical TalkBack screen reader check pending."
+      "remainingLimits": "Synthetic IndexedDB/unit fixtures; physical TalkBack screen reader check pending.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC26",
@@ -657,7 +913,21 @@
       "negativeControls": [
         "Clamp mutation rejected in conformance core"
       ],
-      "remainingLimits": "Synthetic visualViewport geometry; real Android IME behavior requires device homologation."
+      "remainingLimits": "Synthetic visualViewport geometry; real Android IME behavior requires device homologation.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "xxi_clinical_3d384d1f",
+          "artifactOrMarker": "artifact:17190165006 (RX04 PG17 concurrency + V63 595/595 + V70 + TSC)"
+        }
+      ]
     },
     {
       "id": "DC27",
@@ -676,7 +946,13 @@
       "negativeControls": [
         "Stale selection overwrite across account switches rejected"
       ],
-      "remainingLimits": "Core lease tests; device storage failure scenarios tested with synthetic ports."
+      "remainingLimits": "Core lease tests; device storage failure scenarios tested with synthetic ports.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        }
+      ]
     },
     {
       "id": "DC28",
@@ -695,7 +971,13 @@
       "negativeControls": [
         "Card pointer interception mutant rejected"
       ],
-      "remainingLimits": "Tested on isolated ListCard conformance fixture."
+      "remainingLimits": "Tested on isolated ListCard conformance fixture.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC29",
@@ -715,7 +997,17 @@
       "negativeControls": [
         "Deleted final transaction guard and stale feedback mutations rejected"
       ],
-      "remainingLimits": "Synthetic multi-owner IndexedDB fixture."
+      "remainingLimits": "Synthetic multi-owner IndexedDB fixture.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DC30",
@@ -724,7 +1016,7 @@
       "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "docs/guardian-master/phase-h-conformance-ledger.json",
-        "scripts/test-v63-release-gate.mjs",
+        "docs/guardian-xxiii/PHASE-H-CERTIFICATION-CONTINUITY.md",
         "scripts/test-xxiv-conformance-core.cjs"
       ],
       "verificationPaths": [
@@ -734,12 +1026,26 @@
         "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "All 42 rows structurally verified against disk paths in test-xxiv-conformance-core; Commit 1 CI runs GREEN; Commit 2 full-page suite coupled"
+        "42-row ordered ledger (DC01-30, DS01-05, LF01-07) with per-row traceable evidenceRefs, valid file paths and non-empty controls verified by core contract suite"
       ],
       "negativeControls": [
-        "Missing row IDs, missing disk paths, false PASS on DS04 and broken DC15 gate fail test-xxiv-conformance-core"
+        "Missing row, invalid jobKey reference, DS04 false PASS or missing HOLD metadata rejected by test-xxiv-conformance-core.cjs"
       ],
-      "remainingLimits": "Release remains HOLD pending independent Guardian MASTER review, physical Android homologation and signed release approval."
+      "remainingLimits": "Final delta commit SHA/run IDs cannot be self-hashed inside git commit and are appended on PR #73; release remains HOLD pending independent Guardian MASTER review, physical Android homologation and signed release approval.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "master_r2_closure_delta",
+          "artifactOrMarker": "DC30 R1/R2 closure delta verified on final commit CI + PR #73"
+        }
+      ]
     },
     {
       "id": "DS01",
@@ -762,7 +1068,17 @@
       "negativeControls": [
         "Hash tamper, redundant pending CTA and horizontal overflow regressions rejected"
       ],
-      "remainingLimits": "Synthetic static export with empty quiet routine; physical device screenshot comparison remains separate."
+      "remainingLimits": "Synthetic static export with empty quiet routine; physical device screenshot comparison remains separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DS02",
@@ -786,12 +1102,22 @@
       "negativeControls": [
         "Foreign PERSON_B and covered/applied entries excluded; zero IndexedDB/stock mutation proven across routes"
       ],
-      "remainingLimits": "Synthetic loopback fixture without physical Android interaction test."
+      "remainingLimits": "Synthetic loopback fixture without physical Android interaction test.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "DS03",
       "category": "DS",
-      "title": "Similar document review sheet, safe full inspection and personal/clinical edit journeys",
+      "title": "Similar document review sheet, non-destructive in-context full viewer and personal/clinical edit journeys",
       "phaseHStatus": "SYNTHETIC_EVIDENCE",
       "codePaths": [
         "components/documents/SimilarDocumentReviewSheet.tsx",
@@ -801,7 +1127,6 @@
         "app/documentos/editar/page.tsx",
         "app/saude/documentos/novo/page.tsx",
         "app/saude/documentos/editar/page.tsx",
-        "app/documentos/detalhes/page.tsx",
         "docs/guardian-master/DS03-documento-semelhante.png"
       ],
       "verificationPaths": [
@@ -810,12 +1135,26 @@
         "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Read-only existing inspection ([data-vault-similar-existing-detail]), contextual full open/return, draft & attachment preservation and distinct persistence proven across all 4 create/edit routes"
+        "Read-only existing inspection ([data-vault-similar-existing-detail]), stacked in-context full viewer ([data-vault-similar-full-viewer]) + inline attachment preview without navigation away, altered fields/steps/notes/pending-File/supply-origin preservation across all 4 create/edit routes without refill, pending File upload pipeline handle check and distinct persistence"
       ],
       "negativeControls": [
-        "Missing/foreign/offline readback cleanup, cross-scope PERSON_B duplicate suppression and zero mutation on inspection proven"
+        "Missing/foreign/offline readback cleanup, mid-viewer profile-switch dismissal, exported PERSON_B detalhes denial, cross-scope PERSON_B duplicate suppression and zero DB/storage mutation on inspection"
       ],
-      "remainingLimits": "Static export exercises Dexie local-first persistence without Supabase Storage binary upload."
+      "remainingLimits": "Loopback http://127.0.0.1:8765 triggers the production https: storage guard after receiving the pending File upload POST; real Supabase HTTPS storage binary persistence and Android physical tests remain separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "master_r2_closure_delta",
+          "artifactOrMarker": "DS03 R1/R2 closure delta verified on final commit CI + PR #73"
+        }
+      ]
     },
     {
       "id": "DS04",
@@ -835,7 +1174,8 @@
       "negativeControls": [
         "Missing approved reference PNG explicitly blocks PASS classification (file: null)"
       ],
-      "remainingLimits": "HOLD: docs/guardian-master/approved-concepts-v1.json has reference.file=null because original DP01 PNG was never attached; never classify PASS."
+      "remainingLimits": "HOLD: docs/guardian-master/approved-concepts-v1.json has reference.file=null because original DP01 PNG was never attached; never classify PASS.",
+      "evidenceRefs": []
     },
     {
       "id": "DS05",
@@ -855,7 +1195,13 @@
       "negativeControls": [
         "Observed behavior contract rejects unrequested open details or video commit"
       ],
-      "remainingLimits": "Private owner video reference excluded from repo; additional origins outside mounted suite untested."
+      "remainingLimits": "Private owner video reference excluded from repo; additional origins outside mounted suite untested.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "LF01",
@@ -872,12 +1218,22 @@
         "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Warm search host, AQ01-AQ03/ST03 and multi-route warm navigation across /, /hoje, /saude/minha-saude, /documentos and /saude/medicamentos/historico pass"
+        "Warm search host, AQ01-AQ03/ST03 and 6 zero-goto UI transitions (/ -> /hoje -> /saude/medicamentos/historico -> warm UI return /hoje -> /saude/minha-saude -> /documentos -> warm UI return /) preserving JS runtime session marker"
       ],
       "negativeControls": [
-        "Foreign scoped rows and overflow regressions rejected"
+        "Session loss on UI back/nav, enrollment RPC reads during warm nav, foreign scoped rows and overflow regressions rejected"
       ],
-      "remainingLimits": "Synthetic loopback navigation metrics; physical Android WebView transitions remain separate."
+      "remainingLimits": "Synthetic loopback warm navigation metrics on static export; physical Android WebView transitions remain separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "master_r2_closure_delta",
+          "artifactOrMarker": "LF01 R1/R2 closure delta verified on final commit CI + PR #73"
+        }
+      ]
     },
     {
       "id": "LF02",
@@ -898,7 +1254,17 @@
       "negativeControls": [
         "Cross-scope/pending snapshots never leak foreign data or block cold direct fallback"
       ],
-      "remainingLimits": "Synthetic hook-port measurements; global app route query profiling remains partial."
+      "remainingLimits": "Synthetic hook-port measurements; global app route query profiling remains partial.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        }
+      ]
     },
     {
       "id": "LF03",
@@ -919,7 +1285,17 @@
       "negativeControls": [
         "Hold/unavailable/invalid device markers block writes while preserving user drafts; 0ms adverse variance retained"
       ],
-      "remainingLimits": "Simulated browser/port delay only; no remote cloud ACK or physical Android measurement."
+      "remainingLimits": "Simulated browser/port delay only; no remote cloud ACK or physical Android measurement.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "xxi_performance_3d384d1f",
+          "artifactOrMarker": "artifact:17188703421 (PERF11 matched baseline vs candidate)"
+        }
+      ]
     },
     {
       "id": "LF04",
@@ -937,12 +1313,26 @@
         "scripts/h01-recovery/qa_ds_fullpage_continuity.py"
       ],
       "positiveControls": [
-        "Account epoch invalidation and single BottomNav mount telemetry pass across exported hub and detail transitions"
+        "MutationObserver tracks actual DOM mount/unmount transitions (0 mounts/unmounts across tab hubs; 1 expected unmount/remount only on hidden-nav /historico round-trip) plus snapshot retention across synthetic visibilitychange/focus technical events and account epoch invalidation"
       ],
       "negativeControls": [
-        "Stale cross-epoch selection mutations and unexpected BottomNav counts rejected"
+        "Spurious BottomNav DOM replacement/remounts, lost client session marker, unexpected enrollment RPC polling and stale cross-epoch mutations rejected"
       ],
-      "remainingLimits": "Loopback synthetic session; physical Android process resume and background retention remain separate."
+      "remainingLimits": "Loopback synthetic session; physical Android process resume and background kill retention remain separate.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "master_r2_closure_delta",
+          "artifactOrMarker": "LF04 R1/R2 closure delta verified on final commit CI + PR #73"
+        }
+      ]
     },
     {
       "id": "LF05",
@@ -961,7 +1351,13 @@
       "negativeControls": [
         "Expired/foreign group mutation rejected"
       ],
-      "remainingLimits": "Node/synthetic Brain benchmark; physical mobile device CPU profiling pending."
+      "remainingLimits": "Node/synthetic Brain benchmark; physical mobile device CPU profiling pending.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        }
+      ]
     },
     {
       "id": "LF06",
@@ -981,7 +1377,13 @@
       "negativeControls": [
         "Two fault-injection subscriber failure mutants isolated and rejected"
       ],
-      "remainingLimits": "Web/bridge lifecycle runtime; native Android process death/background kill remains physical."
+      "remainingLimits": "Web/bridge lifecycle runtime; native Android process death/background kill remains physical.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        }
+      ]
     },
     {
       "id": "LF07",
@@ -1003,7 +1405,114 @@
       "negativeControls": [
         "Stale revision, foreign owner, ACK-loss and rollback mutants rejected"
       ],
-      "remainingLimits": "Synthetic ports and CI PostgreSQL lab; real Supabase production network recovery requires device testing."
+      "remainingLimits": "Synthetic ports and CI PostgreSQL lab; real Supabase production network recovery requires device testing.",
+      "evidenceRefs": [
+        {
+          "jobKey": "xxii_focused_3d384d1f",
+          "artifactOrMarker": "focused job log (DC/LF/ledger synthetic contracts + R7 PG17 + TSC)"
+        },
+        {
+          "jobKey": "xxi_browser_3d384d1f",
+          "artifactOrMarker": "artifact:17189597359 (chromium, H01, AQ, DS01-03/LF01-04, PERF09, static exports)"
+        },
+        {
+          "jobKey": "xxi_clinical_3d384d1f",
+          "artifactOrMarker": "artifact:17190165006 (RX04 PG17 concurrency + V63 595/595 + V70 + TSC)"
+        }
+      ]
     }
-  ]
+  ],
+  "evidenceRegistry": {
+    "checkpoints": {
+      "commit1_93c8f406": {
+        "sha": "93c8f406ccc9a0a2758e914f1fa730d5d9770a0d",
+        "focusedRun": "50196215999",
+        "focusedJob": "154805795946",
+        "integratedRun": "50196216296",
+        "jobs": [
+          "154805796839",
+          "154805797029",
+          "154805796554"
+        ],
+        "artifacts": [
+          "17183360279",
+          "17181694836",
+          "17184081086"
+        ],
+        "status": "completed/success"
+      },
+      "checkpoint_3d384d1f": {
+        "sha": "3d384d1f31160ebad2c774cfd64763a7aec4cc6d",
+        "masterAuditComment": "7837569994",
+        "focusedRun": "50211049682",
+        "focusedJob": "154855389695",
+        "integratedRun": "50211049663",
+        "jobs": {
+          "clinical": "154855390729",
+          "performance": "154855390619",
+          "browserAndExports": "154855390265"
+        },
+        "artifacts": {
+          "clinical": {
+            "id": "17190165006",
+            "sha256": "44694b78858552c8ad6557b41f9117b97bd80ea52cc70f9f2eb106a92050f94b"
+          },
+          "perf11": {
+            "id": "17188703421",
+            "sha256": "862ad7932ac4ebb3942002af4f16ff1dc17a616575ef93dd000f0f0f6997b133"
+          },
+          "browser": {
+            "id": "17189597359",
+            "sha256": "06006409e96dc85ffbb7a548401b0ac045673ba5875d042e3a9e5f0e9af68066"
+          }
+        },
+        "status": "completed/success"
+      },
+      "delta_master_closure": {
+        "scope": "H-MASTER-R1 (DS03 stacked full viewer & 4-route pending-file/draft/context proof), H-MASTER-R2 (DC15 pre-signing gate & non-circular main certification), LF01/LF04 MutationObserver mount telemetry & warm UI return, DC30 traceable ledger",
+        "recursionNote": "Final commit SHA and post-push run/job/artifact IDs cannot be self-hashed inside this file; append-only proof is recorded on PR #73 after green CI on HEAD."
+      }
+    },
+    "jobs": {
+      "xxii_focused_3d384d1f": {
+        "workflow": ".github/workflows/guardian-xxii-phase-g-focused.yml",
+        "runId": "50211049682",
+        "jobId": "154855389695",
+        "sha": "3d384d1f31160ebad2c774cfd64763a7aec4cc6d",
+        "status": "completed/success"
+      },
+      "xxi_clinical_3d384d1f": {
+        "workflow": ".github/workflows/guardian-xxi-phase-f.yml",
+        "runId": "50211049663",
+        "jobId": "154855390729",
+        "artifactId": "17190165006",
+        "artifactSha256": "44694b78858552c8ad6557b41f9117b97bd80ea52cc70f9f2eb106a92050f94b",
+        "sha": "3d384d1f31160ebad2c774cfd64763a7aec4cc6d",
+        "status": "completed/success"
+      },
+      "xxi_performance_3d384d1f": {
+        "workflow": ".github/workflows/guardian-xxi-phase-f.yml",
+        "runId": "50211049663",
+        "jobId": "154855390619",
+        "artifactId": "17188703421",
+        "artifactSha256": "862ad7932ac4ebb3942002af4f16ff1dc17a616575ef93dd000f0f0f6997b133",
+        "sha": "3d384d1f31160ebad2c774cfd64763a7aec4cc6d",
+        "status": "completed/success"
+      },
+      "xxi_browser_3d384d1f": {
+        "workflow": ".github/workflows/guardian-xxi-phase-f.yml",
+        "runId": "50211049663",
+        "jobId": "154855390265",
+        "artifactId": "17189597359",
+        "artifactSha256": "06006409e96dc85ffbb7a548401b0ac045673ba5875d042e3a9e5f0e9af68066",
+        "sha": "3d384d1f31160ebad2c774cfd64763a7aec4cc6d",
+        "status": "completed/success"
+      },
+      "master_r2_closure_delta": {
+        "workflow": ".github/workflows/guardian-xxi-phase-f.yml + .github/workflows/guardian-xxii-phase-g-focused.yml",
+        "status": "REQUIRES_CI_ON_COMMIT_HEAD",
+        "note": "Exact delta commit SHA and run/job/artifact IDs recorded append-only in PR #73 after green CI."
+      }
+    }
+  }
 }

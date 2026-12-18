@@ -35,6 +35,38 @@ DOC_PERSONAL_FOREIGN = '60000000-0000-4000-8000-000000000003'
 DOC_SAUDE_EXISTING = '60000000-0000-4000-8000-000000000004'
 DOC_SAUDE_EDITABLE = '60000000-0000-4000-8000-000000000005'
 DOC_SAUDE_FOREIGN = '60000000-0000-4000-8000-000000000006'
+SUPPLY_CYCLE_ID = '50000000-0000-4000-8000-000000000001'
+
+STORAGE_UPLOADS = []
+WARM_REST_GETS = []
+
+
+class DSServer(h.Server):
+    def do_GET(self):
+        p = urlsplit(self.path).path
+        if p.startswith('/storage/v1/object/public/vault-attachments/'):
+            return self.reply(200, b'%PDF-1.4\n%QA synthetic existing attachment\n', 'application/pdf', {'Cache-Control': 'no-store'})
+        if p.startswith('/rest/v1/'):
+            WARM_REST_GETS.append(p)
+        return super().do_GET()
+
+    def do_POST(self):
+        p = urlsplit(self.path).path
+        if p.startswith('/storage/v1/object/'):
+            n = int(self.headers.get('Content-Length') or '0')
+            assert n <= 2_000_000, 'fixture storage upload too large'
+            raw = self.rfile.read(n) if n > 0 else b''
+            if not p.startswith(f'/storage/v1/object/vault-attachments/{q.USER}/'):
+                return self.js(403, {'message': 'QA storage scope refused'})
+            STORAGE_UPLOADS.append({'path': p, 'bytes': len(raw)})
+            key = p.split('/storage/v1/object/', 1)[1]
+            return self.js(200, {'Key': key, 'Id': 'qa-synthetic-upload'})
+        return super().do_POST()
+
+    def do_PUT(self):
+        if urlsplit(self.path).path.startswith('/storage/v1/object/'):
+            return self.do_POST()
+        return super().do_PUT()
 
 
 def require(cond, msg):
@@ -351,7 +383,7 @@ def make_ds03_fixtures():
             'attachments': [
                 {
                     'id': 'att-p-orig',
-                    'url': 'https://example.invalid/cpf-orig.pdf',
+                    'url': f'{q.ORIGIN}/storage/v1/object/public/vault-attachments/{q.USER}/pessoal/cpf-comprovante-qa.pdf',
                     'name': 'cpf-orig.pdf',
                     'display_name': 'cpf-comprovante-qa.pdf',
                     'type': 'pdf',
@@ -413,7 +445,7 @@ def make_ds03_fixtures():
             'attachments': [
                 {
                     'id': 'att-s-orig',
-                    'url': 'https://example.invalid/sus-orig.pdf',
+                    'url': f'{q.ORIGIN}/storage/v1/object/public/vault-attachments/{q.USER}/saude/sus-comprovante-qa.pdf',
                     'name': 'sus-orig.pdf',
                     'display_name': 'sus-comprovante-qa.pdf',
                     'type': 'pdf',
@@ -471,7 +503,7 @@ def make_ds03_fixtures():
     return {'medicamentos': [med_quiet], 'doseLogs': [], 'documents': docs}
 
 
-def assert_sheet_full_detail(p, dialog, expected_title, expected_desc, expected_meta, expected_att, shot_path: Path):
+def assert_in_context_full_viewer_and_return(p, dialog, expected_title, expected_desc, expected_meta, expected_att, shot_path: Path):
     expect(dialog).to_be_visible(timeout=30000)
     dialog.get_by_role('button', name='Conferir documento existente', exact=True).click()
     detail = dialog.locator('[data-vault-similar-existing-detail]')
@@ -490,6 +522,33 @@ def assert_sheet_full_detail(p, dialog, expected_title, expected_desc, expected_
     expect(dialog.get_by_text(expected_title).first).to_be_visible()
     p.screenshot(path=str(shot_path), full_page=True, animations='disabled')
 
+    # Open full existing document WITHOUT leaving the mounted editor/creator route
+    before_url = p.url
+    open_full.click()
+    require(p.url == before_url, f'DS03 full viewer navigated away destructively: {before_url} -> {p.url}')
+    viewer = p.locator('[data-vault-similar-full-viewer]')
+    expect(viewer).to_be_visible(timeout=15000)
+    expect(viewer).to_contain_text(expected_title)
+    expect(viewer.locator('[data-vault-similar-full-description]')).to_contain_text(expected_desc)
+    expect(viewer.locator('[data-vault-similar-full-meta]')).to_contain_text(expected_meta)
+    expect(viewer.locator('[data-vault-similar-full-attachments]')).to_contain_text(expected_att)
+
+    # Read-only attachment preview inside the stacked viewer
+    viewer.locator('[data-vault-similar-attachment-preview]').first.click()
+    att_panel = viewer.locator('[data-vault-similar-attachment-panel]')
+    expect(att_panel).to_be_visible(timeout=10000)
+    expect(att_panel).to_contain_text(expected_att)
+    safe_link = att_panel.locator('a[rel~="noopener"]')
+    expect(safe_link).to_be_visible()
+    href = safe_link.get_attribute('href') or ''
+    require(href.startswith(f'{q.ORIGIN}/storage/v1/object/public/vault-attachments/{q.USER}/'), f'Unexpected attachment preview href: {href}')
+
+    # Return directly from full viewer back to mounted form without losing state
+    p.locator('[data-vault-similar-return-form]').click()
+    expect(viewer).to_have_count(0)
+    expect(dialog).to_have_count(0)
+    require(p.url == before_url, f'DS03 URL/context changed after returning to form: {before_url} -> {p.url}')
+
 
 def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
     payload = make_ds03_fixtures()
@@ -502,8 +561,9 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         q.login(p)
         seed_indexeddb(p, payload)
 
-        # 1) /documentos/novo: duplicate check -> safe read-only inspection -> cancel keeps form -> create distinct
-        p.goto(q.ORIGIN + '/documentos/novo')
+        # 1) /documentos/novo: query return_to + altered draft across 3 steps + unsaved pending File -> in-context full viewer -> zero refill -> pending File reaches upload -> distinct save
+        STORAGE_UPLOADS.clear()
+        p.goto(q.ORIGIN + '/documentos/novo?categoria=pessoal&return_to=%2Fdocumentos%3Ffrom%3Dqa')
         expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
         p.locator('label:has-text("Tipo de documento") + button').click()
         p.get_by_role('dialog').get_by_role('button', name=re.compile(r'^CPF\b')).first.click()
@@ -514,11 +574,20 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         p.get_by_role('button', name='Próximo', exact=True).click()
         notes_field = p.get_by_label('Notas')
         notes_field.fill('Rascunho pessoal preservado')
-        before_count = len(read_store_snapshot(p)['docs'])
+        pending_p_novo = 'novo-cpf-pendente.pdf'
+        p.locator('input[type="file"][accept="image/*,application/pdf"]').set_input_files({
+            'name': pending_p_novo,
+            'mimeType': 'application/pdf',
+            'buffer': b'%PDF-1.4\n%QA personal new pending attachment\n',
+        })
+        expect(p.get_by_text(pending_p_novo, exact=True).first).to_be_visible()
+
+        before_docs = read_store_snapshot(p)['docs']
+        before_count = len(before_docs)
         p.get_by_role('button', name='Salvar documento', exact=True).click()
 
         dialog = p.get_by_role('dialog', name='Documento semelhante')
-        assert_sheet_full_detail(
+        assert_in_context_full_viewer_and_return(
             p,
             dialog,
             'CPF Titular Original QA',
@@ -527,30 +596,85 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
             'cpf-comprovante-qa.pdf',
             out_dir / 'DS03-personal-novo.png',
         )
+        require('return_to=%2Fdocumentos%3Ffrom%3Dqa' in p.url, f'DS03 /documentos/novo lost return_to: {p.url}')
+        require(len(STORAGE_UPLOADS) == 0, 'DS03 inspection triggered premature upload')
         require(len(read_store_snapshot(p)['docs']) == before_count, 'DS03 inspection mutated IndexedDB documents')
-        dialog.get_by_role('button', name='Voltar e conferir', exact=True).click()
+        expect(notes_field).to_have_value('Rascunho pessoal preservado')
+        expect(p.get_by_text(pending_p_novo, exact=True).first).to_be_visible()
+        # Step back to 2 and 1 WITHOUT any refill to verify altered fields & step survival
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        expect(p.get_by_label('Número do CPF *')).to_have_value('11122233344')
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        expect(p.get_by_label('Título do documento *')).to_have_value('Novo CPF Distinto QA')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        expect(notes_field).to_have_value('Rascunho pessoal preservado')
+        expect(p.get_by_text(pending_p_novo, exact=True).first).to_be_visible()
+
+        # Approve distinct -> verify real pending File bytes reach loopback storage pipeline (https fail-closed keeps draft intact)
+        p.get_by_role('button', name='Salvar documento', exact=True).click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Criar documento distinto', exact=True).click()
         expect(dialog).to_have_count(0)
+        p.wait_for_function('() => true')
+        deadline = time.time() + 10
+        while len(STORAGE_UPLOADS) == 0 and time.time() < deadline:
+            p.wait_for_timeout(50)
+        require(len(STORAGE_UPLOADS) >= 1 and STORAGE_UPLOADS[0]['bytes'] > 0, 'DS03 /documentos/novo pending File was lost instead of reaching upload')
         expect(notes_field).to_have_value('Rascunho pessoal preservado')
 
-        p.get_by_role('button', name='Salvar documento', exact=True).click()
+        # Remove synthetic http pending attachment, then complete distinct save cleanly
+        save_p_novo = p.get_by_role('button', name='Salvar documento', exact=True)
+        remove_p_novo = p.get_by_role('button', name=f'Remover {pending_p_novo}', exact=True)
+        expect(remove_p_novo).to_be_enabled(timeout=15000)
+        expect(save_p_novo).to_be_enabled(timeout=15000)
+        remove_p_novo.click()
+        save_p_novo.click()
         expect(dialog).to_be_visible(timeout=15000)
         dialog.get_by_role('button', name='Criar documento distinto', exact=True).click()
         q.path_is(p, '/documentos')
         snap = read_store_snapshot(p)
         created = [d for d in snap['docs'] if d['title'] == 'Novo CPF Distinto QA']
-        require(len(created) == 1 and created[0]['person_id'] == q.PERSON_A and created[0]['user_id'] == q.USER, 'DS03 personal create not persisted in active scope')
-        journeys.append({'route': '/documentos/novo', 'screenshot': 'DS03-personal-novo.png', 'passed': True})
+        require(len(created) == 1 and created[0]['description'] == 'Rascunho pessoal preservado' and created[0]['person_id'] == q.PERSON_A and created[0]['user_id'] == q.USER, 'DS03 personal create not persisted in active scope')
+        orig_p = next(d for d in snap['docs'] if d['id'] == DOC_PERSONAL_EXISTING)
+        require(orig_p['updated_at'] == q.NOW and len(orig_p['attachments']) == 1, 'DS03 personal existing doc mutated')
+        journeys.append({
+            'route': '/documentos/novo',
+            'screenshot': 'DS03-personal-novo.png',
+            'inContextFullViewer': True,
+            'attachmentPreviewChecked': True,
+            'draftAndPendingFilePreservedBeforeRefill': True,
+            'pendingFileUploadAttempted': True,
+            'originContextPreserved': True,
+            'zeroWritesBeforeDecision': True,
+            'distinctSaveVerified': True,
+            'passed': True,
+        })
 
-        # 2) /documentos/editar: duplicate check -> safe full inspection -> contextual open & return -> cancel -> distinct save + foreign non-match
-        edit_url = f'/documentos/editar?id={DOC_PERSONAL_EDITABLE}'
+        # 2) /documentos/editar: alter title + CPF + notes + unsaved pending File -> in-context full viewer -> zero refill -> distinct save + cross-scope negative
+        STORAGE_UPLOADS.clear()
+        edit_url = f'/documentos/editar?id={DOC_PERSONAL_EDITABLE}&return_to=%2Fdocumentos%3Ffrom%3Dqa'
         p.goto(q.ORIGIN + edit_url)
         title_input = p.get_by_label('Título *')
         expect(title_input).to_be_visible(timeout=45000)
         expect(title_input).to_have_value('CPF Secundário Editável QA')
-        p.get_by_label('Número do CPF *').fill('11122233344')
+        title_input.fill('CPF Secundário Editável QA — Alterado')
+        cpf_input = p.get_by_label('Número do CPF *')
+        cpf_input.fill('11122233344')
+        edit_notes = p.get_by_label('Observações')
+        edit_notes.fill('Observação pessoal alterada QA')
+        pending_p_edit = 'editar-cpf-pendente.pdf'
+        p.locator('input[type="file"][accept="image/*,application/pdf"]').set_input_files({
+            'name': pending_p_edit,
+            'mimeType': 'application/pdf',
+            'buffer': b'%PDF-1.4\n%QA personal edit pending attachment\n',
+        })
+        expect(p.get_by_text(pending_p_edit, exact=True).first).to_be_visible()
+        expect(p.get_by_text('cpf-edit-anexo.pdf').first).to_be_visible()
+        before_docs = read_store_snapshot(p)['docs']
         p.get_by_role('button', name='Salvar alterações', exact=True).click()
 
-        assert_sheet_full_detail(
+        assert_in_context_full_viewer_and_return(
             p,
             dialog,
             'CPF Titular Original QA',
@@ -559,39 +683,81 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
             'cpf-comprovante-qa.pdf',
             out_dir / 'DS03-personal-editar.png',
         )
-        # Open full existing record via contextual navigation and return cleanly
-        dialog.locator('[data-vault-similar-open-page]').click()
-        q.path_is(p, '/documentos/detalhes')
-        expect(p.get_by_text('CPF Titular Original QA').first).to_be_visible(timeout=30000)
-        expect(p.get_by_text('Observação original do CPF existente').first).to_be_visible()
-        p.get_by_role('button', name='Voltar', exact=True).click()
-        q.path_is(p, '/documentos/editar')
-        expect(p.get_by_label('Título *')).to_have_value('CPF Secundário Editável QA')
-
-        # Trigger again, verify cancel preserves edits & attachment, then save matching foreign number (cross-scope negative -> zero match)
-        p.get_by_label('Número do CPF *').fill('11122233344')
-        p.get_by_role('button', name='Salvar alterações', exact=True).click()
-        expect(dialog).to_be_visible(timeout=15000)
-        dialog.get_by_role('button', name='Voltar e conferir', exact=True).click()
-        expect(dialog).to_have_count(0)
+        require('return_to=%2Fdocumentos%3Ffrom%3Dqa' in p.url, f'DS03 /documentos/editar lost return_to: {p.url}')
+        require(len(STORAGE_UPLOADS) == 0, 'DS03 personal edit inspection uploaded prematurely')
+        require(read_store_snapshot(p)['docs'] == before_docs, 'DS03 personal edit inspection mutated IndexedDB')
+        # Zero refill assertions
+        expect(title_input).to_have_value('CPF Secundário Editável QA — Alterado')
+        expect(cpf_input).to_have_value('11122233344')
+        expect(edit_notes).to_have_value('Observação pessoal alterada QA')
+        expect(p.get_by_text(pending_p_edit, exact=True).first).to_be_visible()
         expect(p.get_by_text('cpf-edit-anexo.pdf').first).to_be_visible()
 
+        # Approve distinct edit -> verify pending File reaches loopback upload pipeline cleanly
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Salvar alterações neste documento', exact=True).click()
+        deadline = time.time() + 10
+        while len(STORAGE_UPLOADS) == 0 and time.time() < deadline:
+            p.wait_for_timeout(50)
+        require(len(STORAGE_UPLOADS) >= 1 and STORAGE_UPLOADS[0]['bytes'] > 0, 'DS03 /documentos/editar pending File was lost instead of uploading')
+        expect(title_input).to_have_value('CPF Secundário Editável QA — Alterado')
+
+        save_p_edit = p.get_by_role('button', name='Salvar alterações', exact=True)
+        remove_p_edit = p.get_by_role('button', name=f'Remover {pending_p_edit}', exact=True)
+        expect(remove_p_edit).to_be_enabled(timeout=15000)
+        expect(save_p_edit).to_be_enabled(timeout=15000)
+        remove_p_edit.click()
+        save_p_edit.click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Salvar alterações neste documento', exact=True).click()
+        q.path_is(p, '/documentos/detalhes')
+        snap = read_store_snapshot(p)
+        edited = next(d for d in snap['docs'] if d['id'] == DOC_PERSONAL_EDITABLE)
+        require(
+            edited['title'] == 'CPF Secundário Editável QA — Alterado'
+            and edited['description'] == 'Observação pessoal alterada QA'
+            and edited['metadata'].get('number') == '11122233344'
+            and len(edited['attachments']) == 1
+            and edited['attachments'][0]['name'] == 'cpf-edit-anexo.pdf',
+            'DS03 personal distinct edit lost metadata, notes or attachment',
+        )
+
+        # Cross-scope foreign PERSON_B CPF (55566677788) must NOT trigger review dialog or expose foreign record
+        p.goto(q.ORIGIN + edit_url)
+        expect(p.get_by_label('Número do CPF *')).to_be_visible(timeout=45000)
         p.get_by_label('Número do CPF *').fill('55566677788')
         p.get_by_role('button', name='Salvar alterações', exact=True).click()
-        # Cross-scope foreign PERSON_B CPF (55566677788) must NOT trigger review dialog or expose foreign record
         q.path_is(p, '/documentos/detalhes')
         require(dialog.count() == 0, 'DS03 foreign PERSON_B CPF triggered false duplicate sheet')
         snap = read_store_snapshot(p)
         edited = next(d for d in snap['docs'] if d['id'] == DOC_PERSONAL_EDITABLE)
-        require(edited['metadata'].get('number') == '55566677788' and len(edited['attachments']) == 1 and edited['attachments'][0]['name'] == 'cpf-edit-anexo.pdf', 'DS03 personal edit lost attachment or metadata')
-        journeys.append({'route': '/documentos/editar', 'screenshot': 'DS03-personal-editar.png', 'crossScopeNegative': True, 'contextualOpenAndReturn': True, 'passed': True})
+        require(edited['metadata'].get('number') == '55566677788' and len(edited['attachments']) == 1, 'DS03 personal foreign negative edit lost attachment')
+        orig_p = next(d for d in snap['docs'] if d['id'] == DOC_PERSONAL_EXISTING)
+        require(orig_p['updated_at'] == q.NOW and len(orig_p['attachments']) == 1, 'DS03 personal existing doc mutated after edit')
+        journeys.append({
+            'route': '/documentos/editar',
+            'screenshot': 'DS03-personal-editar.png',
+            'inContextFullViewer': True,
+            'attachmentPreviewChecked': True,
+            'draftAndPendingFilePreservedBeforeRefill': True,
+            'pendingFileUploadAttempted': True,
+            'originContextPreserved': True,
+            'zeroWritesBeforeDecision': True,
+            'distinctSaveVerified': True,
+            'crossScopeNegative': True,
+            'passed': True,
+        })
 
-        # 3) /saude/documentos/novo: duplicate check -> safe inspection -> cancel -> distinct save
-        p.goto(q.ORIGIN + '/saude/documentos/novo')
+        # 3) /saude/documentos/novo: fornecimento origin context + 3 steps + unsaved pending File -> in-context full viewer -> zero refill -> supply redirect preserved
+        STORAGE_UPLOADS.clear()
+        supply_url = (
+            f'/saude/documentos/novo?fornecimento_ciclo_id={SUPPLY_CYCLE_ID}'
+            f'&fornecimento_person_id={q.PERSON_A}&fornecimento_tipo=comprovante'
+            '&type=documento_sus&return_to=%2Fsaude%2Ffornecimento%3Ftab%3Ddocumentos'
+        )
+        p.goto(q.ORIGIN + supply_url)
         expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
-        p.locator('label:has-text("Tipo de documento") + button').click()
-        p.get_by_role('dialog').get_by_role('button', name=re.compile(r'Documento de fornecimento SUS')).first.click()
-        expect(p.get_by_role('dialog')).to_have_count(0)
         p.get_by_label('Título do documento *').fill('Novo SUS Distinto QA')
         p.get_by_role('button', name='Próximo', exact=True).click()
         p.get_by_placeholder('DD/MM/AAAA').fill('20/11/2026')
@@ -599,10 +765,19 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         p.get_by_role('button', name='Próximo', exact=True).click()
         saude_notes = p.get_by_label('Observações')
         saude_notes.fill('Rascunho clínico preservado')
-        before_count = len(read_store_snapshot(p)['docs'])
+        pending_s_novo = 'novo-sus-pendente.pdf'
+        p.locator('input[type="file"][accept="image/*,application/pdf"]').set_input_files({
+            'name': pending_s_novo,
+            'mimeType': 'application/pdf',
+            'buffer': b'%PDF-1.4\n%QA clinical new pending attachment\n',
+        })
+        expect(p.get_by_text(pending_s_novo, exact=True).first).to_be_visible()
+
+        before_docs = read_store_snapshot(p)['docs']
+        before_count = len(before_docs)
         p.get_by_role('button', name='Salvar documento', exact=True).click()
 
-        assert_sheet_full_detail(
+        assert_in_context_full_viewer_and_return(
             p,
             dialog,
             'Protocolo SUS Existente QA',
@@ -611,29 +786,81 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
             'sus-comprovante-qa.pdf',
             out_dir / 'DS03-saude-novo.png',
         )
-        require(len(read_store_snapshot(p)['docs']) == before_count, 'DS03 saude inspection mutated IndexedDB documents')
-        dialog.get_by_role('button', name='Voltar e conferir', exact=True).click()
-        expect(dialog).to_have_count(0)
+        require('fornecimento_ciclo_id=' in p.url and 'return_to=%2Fsaude%2Ffornecimento' in p.url, f'DS03 /saude/documentos/novo lost supply params: {p.url}')
+        require(len(STORAGE_UPLOADS) == 0, 'DS03 saude new inspection uploaded prematurely')
+        require(len(read_store_snapshot(p)['docs']) == before_count, 'DS03 saude new inspection mutated IndexedDB')
+        # Zero refill assertions across all 3 wizard steps
         expect(saude_notes).to_have_value('Rascunho clínico preservado')
+        expect(p.get_by_text(pending_s_novo, exact=True).first).to_be_visible()
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        expect(p.get_by_label('Protocolo')).to_have_value('SUS-QA-9001')
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        expect(p.get_by_label('Título do documento *')).to_have_value('Novo SUS Distinto QA')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        expect(saude_notes).to_have_value('Rascunho clínico preservado')
+        expect(p.get_by_text(pending_s_novo, exact=True).first).to_be_visible()
 
+        # Approve distinct -> verify pending File reaches upload pipeline cleanly
         p.get_by_role('button', name='Salvar documento', exact=True).click()
         expect(dialog).to_be_visible(timeout=15000)
         dialog.get_by_role('button', name='Criar documento distinto', exact=True).click()
-        q.path_is(p, '/saude/documentos')
+        deadline = time.time() + 10
+        while len(STORAGE_UPLOADS) == 0 and time.time() < deadline:
+            p.wait_for_timeout(50)
+        require(len(STORAGE_UPLOADS) >= 1 and STORAGE_UPLOADS[0]['bytes'] > 0, 'DS03 /saude/documentos/novo pending File lost before upload')
+        expect(saude_notes).to_have_value('Rascunho clínico preservado')
+
+        # Remove synthetic http pending attachment -> distinct save preserves supply returnTo destination!
+        save_s_novo = p.get_by_role('button', name='Salvar documento', exact=True)
+        remove_s_novo = p.get_by_role('button', name=f'Remover {pending_s_novo}', exact=True)
+        expect(remove_s_novo).to_be_enabled(timeout=15000)
+        expect(save_s_novo).to_be_enabled(timeout=15000)
+        remove_s_novo.click()
+        save_s_novo.click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Criar documento distinto', exact=True).click()
+        q.path_is(p, '/saude/fornecimento')
+        require('tab=documentos' in p.url, f'DS03 /saude/documentos/novo lost fornecimento return target: {p.url}')
         snap = read_store_snapshot(p)
         created_s = [d for d in snap['docs'] if d['title'] == 'Novo SUS Distinto QA']
-        require(len(created_s) == 1 and created_s[0]['person_id'] == q.PERSON_A and created_s[0]['user_id'] == q.USER, 'DS03 saude create not persisted in active scope')
-        journeys.append({'route': '/saude/documentos/novo', 'screenshot': 'DS03-saude-novo.png', 'passed': True})
+        require(len(created_s) == 1 and created_s[0]['description'] == 'Rascunho clínico preservado' and created_s[0]['person_id'] == q.PERSON_A and created_s[0]['user_id'] == q.USER, 'DS03 saude create not persisted in active scope')
+        journeys.append({
+            'route': '/saude/documentos/novo',
+            'screenshot': 'DS03-saude-novo.png',
+            'inContextFullViewer': True,
+            'attachmentPreviewChecked': True,
+            'draftAndPendingFilePreservedBeforeRefill': True,
+            'pendingFileUploadAttempted': True,
+            'originContextPreserved': True,
+            'zeroWritesBeforeDecision': True,
+            'distinctSaveVerified': True,
+            'passed': True,
+        })
 
-        # 4) /saude/documentos/editar: duplicate check -> safe inspection -> contextual open & return -> cancel -> distinct/foreign save preserving attachment
-        p.goto(q.ORIGIN + f'/saude/documentos/editar?id={DOC_SAUDE_EDITABLE}')
+        # 4) /saude/documentos/editar: alter title + protocol + notes + unsaved pending File -> in-context full viewer -> zero refill -> distinct save + cross-scope negative
+        STORAGE_UPLOADS.clear()
+        saude_edit_url = f'/saude/documentos/editar?id={DOC_SAUDE_EDITABLE}&return_to=%2Fsaude%2Fdocumentos%3Ffrom%3Dqa'
+        p.goto(q.ORIGIN + saude_edit_url)
         expect(p.get_by_label('Título do documento *')).to_have_value('Protocolo SUS Editável QA', timeout=45000)
+        p.get_by_label('Título do documento *').fill('Protocolo SUS Editável QA — Alterado')
         p.get_by_role('button', name='Próximo', exact=True).click()
         p.get_by_label('Protocolo').fill('SUS-QA-9001')
         p.get_by_role('button', name='Próximo', exact=True).click()
+        saude_edit_notes = p.get_by_label('Observações')
+        saude_edit_notes.fill('Observação clínica alterada QA')
+        pending_s_edit = 'editar-sus-pendente.pdf'
+        p.locator('input[type="file"][accept="image/*,application/pdf"]').set_input_files({
+            'name': pending_s_edit,
+            'mimeType': 'application/pdf',
+            'buffer': b'%PDF-1.4\n%QA clinical edit pending attachment\n',
+        })
+        expect(p.get_by_text(pending_s_edit, exact=True).first).to_be_visible()
+        expect(p.get_by_text('sus-edit-anexo.pdf').first).to_be_visible()
+        before_docs = read_store_snapshot(p)['docs']
         p.get_by_role('button', name='Salvar alterações', exact=True).click()
 
-        assert_sheet_full_detail(
+        assert_in_context_full_viewer_and_return(
             p,
             dialog,
             'Protocolo SUS Existente QA',
@@ -642,15 +869,55 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
             'sus-comprovante-qa.pdf',
             out_dir / 'DS03-saude-editar.png',
         )
-        dialog.locator('[data-vault-similar-open-page]').click()
-        q.path_is(p, '/saude/documentos/detalhes')
-        expect(p.get_by_text('Protocolo SUS Existente QA').first).to_be_visible(timeout=30000)
-        expect(p.get_by_text('Observação original clínica SUS').first).to_be_visible()
+        require('return_to=%2Fsaude%2Fdocumentos%3Ffrom%3Dqa' in p.url, f'DS03 /saude/documentos/editar lost return_to: {p.url}')
+        require(len(STORAGE_UPLOADS) == 0, 'DS03 saude edit inspection uploaded prematurely')
+        require(read_store_snapshot(p)['docs'] == before_docs, 'DS03 saude edit inspection mutated IndexedDB')
+        # Zero refill verification across all 3 wizard steps
+        expect(saude_edit_notes).to_have_value('Observação clínica alterada QA')
+        expect(p.get_by_text(pending_s_edit, exact=True).first).to_be_visible()
+        expect(p.get_by_text('sus-edit-anexo.pdf').first).to_be_visible()
         p.get_by_role('button', name='Voltar', exact=True).click()
-        q.path_is(p, '/saude/documentos/editar')
-        expect(p.get_by_label('Título do documento *')).to_have_value('Protocolo SUS Editável QA')
+        expect(p.get_by_label('Protocolo')).to_have_value('SUS-QA-9001')
+        p.get_by_role('button', name='Voltar', exact=True).click()
+        expect(p.get_by_label('Título do documento *')).to_have_value('Protocolo SUS Editável QA — Alterado')
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        p.get_by_role('button', name='Próximo', exact=True).click()
+        expect(saude_edit_notes).to_have_value('Observação clínica alterada QA')
+        expect(p.get_by_text(pending_s_edit, exact=True).first).to_be_visible()
 
-        # Switch protocol to foreign PERSON_B protocol (SUS-FOREIGN-777): must save without cross-scope duplicate alert and preserve attachment
+        # Approve distinct -> pending File reaches storage upload cleanly
+        p.get_by_role('button', name='Salvar alterações', exact=True).click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Salvar alterações neste documento', exact=True).click()
+        deadline = time.time() + 10
+        while len(STORAGE_UPLOADS) == 0 and time.time() < deadline:
+            p.wait_for_timeout(50)
+        require(len(STORAGE_UPLOADS) >= 1 and STORAGE_UPLOADS[0]['bytes'] > 0, 'DS03 /saude/documentos/editar pending File lost before upload')
+        expect(saude_edit_notes).to_have_value('Observação clínica alterada QA')
+
+        save_s_edit = p.get_by_role('button', name='Salvar alterações', exact=True)
+        remove_s_edit = p.get_by_role('button', name=f'Remover {pending_s_edit}', exact=True)
+        expect(remove_s_edit).to_be_enabled(timeout=15000)
+        expect(save_s_edit).to_be_enabled(timeout=15000)
+        remove_s_edit.click()
+        save_s_edit.click()
+        expect(dialog).to_be_visible(timeout=15000)
+        dialog.get_by_role('button', name='Salvar alterações neste documento', exact=True).click()
+        q.path_is(p, '/saude/documentos/detalhes')
+        snap = read_store_snapshot(p)
+        edited_s = next(d for d in snap['docs'] if d['id'] == DOC_SAUDE_EDITABLE)
+        require(
+            edited_s['title'] == 'Protocolo SUS Editável QA — Alterado'
+            and edited_s['description'] == 'Observação clínica alterada QA'
+            and edited_s['metadata'].get('protocol') == 'SUS-QA-9001'
+            and len(edited_s['attachments']) == 1
+            and edited_s['attachments'][0]['name'] == 'sus-edit-anexo.pdf',
+            'DS03 saude distinct edit lost metadata, notes or attachment',
+        )
+
+        # Cross-scope foreign PERSON_B protocol (SUS-FOREIGN-777): must save without false duplicate sheet
+        p.goto(q.ORIGIN + saude_edit_url)
+        expect(p.get_by_label('Título do documento *')).to_have_value('Protocolo SUS Editável QA — Alterado', timeout=45000)
         p.get_by_role('button', name='Próximo', exact=True).click()
         p.get_by_label('Protocolo').fill('SUS-FOREIGN-777')
         p.get_by_role('button', name='Próximo', exact=True).click()
@@ -663,15 +930,48 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         require(edited_s['metadata'].get('protocol') == 'SUS-FOREIGN-777' and len(edited_s['attachments']) == 1 and edited_s['attachments'][0]['name'] == 'sus-edit-anexo.pdf', 'DS03 saude edit lost attachment or metadata')
         orig_s = next(d for d in snap['docs'] if d['id'] == DOC_SAUDE_EXISTING)
         require(orig_s['updated_at'] == q.NOW and len(orig_s['attachments']) == 1, 'DS03 existing document mutated unexpectedly')
-        journeys.append({'route': '/saude/documentos/editar', 'screenshot': 'DS03-saude-editar.png', 'crossScopeNegative': True, 'contextualOpenAndReturn': True, 'passed': True})
+
+        # 5) Profile-switch negative on exported routes: switching to PERSON_B denies reading PERSON_A docs
+        q.TABLES['settings'][0]['default_person_id'] = q.PERSON_B
+        p.evaluate(f"""() => {{
+            const k = 'vault-profile-selected:{q.USER}';
+            localStorage.removeItem(k);
+            sessionStorage.removeItem(k);
+        }}""")
+        p.goto(q.ORIGIN + '/')
+        q.select_profile(p, q.NAME_B)
+        p.goto(q.ORIGIN + f'/documentos/detalhes?id={DOC_PERSONAL_EXISTING}')
+        expect(p.get_by_text('Documento não encontrado', exact=True)).to_be_visible(timeout=30000)
+        expect(p.get_by_text('CPF Titular Original QA', exact=True)).to_have_count(0)
+        expect(p.get_by_text('Observação original do CPF existente')).to_have_count(0)
+        p.goto(q.ORIGIN + f'/saude/documentos/detalhes?id={DOC_SAUDE_EXISTING}')
+        expect(p.get_by_text('Documento não encontrado', exact=True)).to_be_visible(timeout=30000)
+        expect(p.get_by_text('Protocolo SUS Existente QA', exact=True)).to_have_count(0)
+        expect(p.get_by_text('Observação original clínica SUS')).to_have_count(0)
+
+        journeys.append({
+            'route': '/saude/documentos/editar',
+            'screenshot': 'DS03-saude-editar.png',
+            'inContextFullViewer': True,
+            'attachmentPreviewChecked': True,
+            'draftAndPendingFilePreservedBeforeRefill': True,
+            'pendingFileUploadAttempted': True,
+            'originContextPreserved': True,
+            'zeroWritesBeforeDecision': True,
+            'distinctSaveVerified': True,
+            'crossScopeAndProfileSwitchDenied': True,
+            'passed': True,
+        })
 
         require(not errors, f'DS03 runtime pageerror: {errors}')
     finally:
+        q.TABLES['settings'][0]['default_person_id'] = q.PERSON_A
         ctx.close()
 
     comparison = {
         'contract': 'DS03',
         'reference': ref_meta,
+        'profileSwitchDenialVerified': True,
         'journeys': journeys,
         'passed': True,
     }
@@ -691,37 +991,128 @@ def verify_lf01_lf04_continuity(browser, out_dir: Path):
         q.login(p)
         seed_indexeddb(p, payload)
         h.seed_device(p)
-        routes = [
-            ('Hoje', '/hoje', 'button', True),
-            ('Saúde', '/saude/minha-saude', 'button', True),
-            ('Documentos', '/documentos', 'button', True),
-            ('Historico', '/saude/medicamentos/historico', 'goto', False),
-            ('Início', '/', 'goto', True),
-        ]
+        p.goto(q.ORIGIN + '/')
+        q.wait_nav(p)
+
+        # Install real DOM MutationObserver + JS runtime session sentinel to measure actual mount/unmount events
+        p.evaluate("""() => {
+            window.__VAULT_LF_SESSION_MARKER = 'lf-warm-session-1';
+            window.__VAULT_LF_MOUNTS = 0;
+            window.__VAULT_LF_UNMOUNTS = 0;
+            window.__VAULT_LF_NAV_REF = document.querySelector('nav[aria-label="Navegação principal"]');
+            const hasNav = (nodes) => {
+                for (const n of nodes) {
+                    if (n.nodeType !== 1) continue;
+                    if (n.matches && n.matches('nav[aria-label="Navegação principal"]')) return true;
+                    if (n.querySelector && n.querySelector('nav[aria-label="Navegação principal"]')) return true;
+                }
+                return false;
+            };
+            window.__VAULT_LF_OBSERVER = new MutationObserver((records) => {
+                for (const r of records) {
+                    if (hasNav(r.addedNodes)) window.__VAULT_LF_MOUNTS += 1;
+                    if (hasNav(r.removedNodes)) window.__VAULT_LF_UNMOUNTS += 1;
+                }
+            });
+            window.__VAULT_LF_OBSERVER.observe(document.body, { childList: true, subtree: true });
+        }""")
+        h.ENROLL_READS.clear()
+        WARM_REST_GETS.clear()
+
         bar = p.get_by_role('navigation', name='Navegação principal')
-        for label, target, mode, expect_nav in routes:
+        ui_transitions = [
+            ('/hoje', 'bottom-nav-hoje', True, 0, 0),
+            ('/saude/medicamentos/historico', 'hoje-stock-review-button', False, 0, 1),
+            ('/hoje', 'historico-warm-ui-back', True, 1, 1),
+            ('/saude/minha-saude', 'bottom-nav-saude', True, 1, 1),
+            ('/documentos', 'bottom-nav-documentos', True, 1, 1),
+            ('/', 'bottom-nav-inicio', True, 1, 1),
+        ]
+
+        snapshot_retained_after_event = False
+        for target, action, expect_nav, expected_mounts, expected_unmounts in ui_transitions:
             t0 = time.perf_counter()
-            if mode == 'button':
-                bar.get_by_role('button', name=label, exact=True).click()
+            if action == 'bottom-nav-hoje':
+                bar.get_by_role('button', name='Hoje', exact=True).click()
+            elif action == 'hoje-stock-review-button':
+                p.get_by_role('button', name=re.compile(r'Conferência de movimentações')).click()
+            elif action == 'historico-warm-ui-back':
+                p.get_by_role('button', name='Voltar à origem do histórico de medicamentos', exact=True).click()
+            elif action == 'bottom-nav-saude':
+                bar.get_by_role('button', name='Saúde', exact=True).click()
+            elif action == 'bottom-nav-documentos':
+                bar.get_by_role('button', name='Documentos', exact=True).click()
+            elif action == 'bottom-nav-inicio':
+                bar.get_by_role('button', name='Início', exact=True).click()
             else:
-                p.goto(q.ORIGIN + target)
+                raise AssertionError(f'Unknown LF transition action: {action}')
+
             q.path_is(p, target)
             if expect_nav:
                 q.wait_nav(p)
             else:
                 expect(p.locator('section[aria-label="Conciliação de estoque"]')).to_be_visible(timeout=45000)
+
+            if action == 'hoje-stock-review-button':
+                expect(p.locator('section[aria-label="Conciliação de estoque"]')).to_contain_text('3 registros para conferir em 2 grupos')
+            elif target == '/hoje':
+                expect(p.get_by_role('button', name=re.compile(r'Conferência de movimentações'))).to_contain_text('3 registros com evidência de estoque a conferir')
+
+            # After warm UI return to /hoje, trigger visibilitychange & focus technical events and verify snapshot retention
+            if action == 'historico-warm-ui-back':
+                p.evaluate("""() => {
+                    window.dispatchEvent(new Event('focus'));
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }""")
+                p.wait_for_timeout(120)
+                expect(p.get_by_role('button', name=re.compile(r'Conferência de movimentações'))).to_contain_text('3 registros com evidência de estoque a conferir')
+                snapshot_retained_after_event = True
+
+            metrics = p.evaluate("""() => ({
+                sessionMarker: window.__VAULT_LF_SESSION_MARKER || null,
+                observedNavMounts: window.__VAULT_LF_MOUNTS ?? -1,
+                observedNavUnmounts: window.__VAULT_LF_UNMOUNTS ?? -1,
+                sameInitialNavRef: document.querySelector('nav[aria-label="Navegação principal"]') === window.__VAULT_LF_NAV_REF,
+                domNavCount: document.querySelectorAll('nav[aria-label="Navegação principal"]').length,
+                overflow: document.documentElement.scrollWidth > innerWidth + 2
+            })""")
             elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-            nav_count = p.get_by_role('navigation', name='Navegação principal').count()
-            expected_count = 1 if expect_nav else 0
-            require(nav_count == expected_count, f'LF04 expected nav count {expected_count} on {target}, got {nav_count}')
-            require(p.evaluate('document.documentElement.scrollWidth <= innerWidth + 2'), f'LF01 overflow on {target}')
-            steps.append({'route': target, 'via': mode, 'elapsedMs': elapsed_ms, 'navCount': nav_count, 'expectNav': expect_nav})
+            require(metrics['sessionMarker'] == 'lf-warm-session-1', f'LF01/LF04 lost client session on {target} ({action})')
+            require(metrics['domNavCount'] == (1 if expect_nav else 0), f'LF04 expected domNavCount {1 if expect_nav else 0} on {target}, got {metrics["domNavCount"]}')
+            require(metrics['observedNavMounts'] == expected_mounts, f'LF04 expected observedNavMounts={expected_mounts} on {action}, got {metrics["observedNavMounts"]}')
+            require(metrics['observedNavUnmounts'] == expected_unmounts, f'LF04 expected observedNavUnmounts={expected_unmounts} on {action}, got {metrics["observedNavUnmounts"]}')
+            if expected_mounts == 0 and expect_nav:
+                require(metrics['sameInitialNavRef'], f'LF04 BottomNav DOM node replaced unexpectedly on {action}')
+            require(not metrics['overflow'], f'LF01 overflow on {target}')
+
+            steps.append({
+                'route': target,
+                'via': action,
+                'elapsedMs': elapsed_ms,
+                'domNavCount': metrics['domNavCount'],
+                'observedNavMounts': metrics['observedNavMounts'],
+                'observedNavUnmounts': metrics['observedNavUnmounts'],
+                'expectNav': expect_nav,
+            })
+
+        require(snapshot_retained_after_event, 'LF04 snapshot retention check did not execute')
+        require(len(h.ENROLL_READS) == 0, f'LF03/LF04 unexpected enrollment RPC reads during warm nav: {h.ENROLL_READS}')
         require(not errors, f'LF01/LF04 runtime pageerror: {errors}')
     finally:
         h.AUTH_MODE = 'legacy'
         ctx.close()
 
-    report = {'contract': 'LF01_LF04', 'steps': steps, 'singleNavStable': True, 'passed': True}
+    report = {
+        'contract': 'LF01_LF04',
+        'steps': steps,
+        'clientSideWarmSessionPreserved': True,
+        'warmUiReturnVerified': True,
+        'snapshotRetainedAcrossTechnicalEvent': True,
+        'zeroSpuriousTabRemounts': True,
+        'warmEnrollReadsDuringNav': len(h.ENROLL_READS),
+        'warmRestGetsDuringNav': len(WARM_REST_GETS),
+        'passed': True,
+    }
     (out_dir / 'lf01-lf04-route-continuity.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     return report
 
@@ -739,7 +1130,7 @@ def main():
     refs = verify_master_references(repo_root)
 
     h.AUTH_MODE = 'legacy'
-    server = q.ThreadingHTTPServer(('127.0.0.1', 8765), h.Server)
+    server = q.ThreadingHTTPServer(('127.0.0.1', 8765), DSServer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     report = {

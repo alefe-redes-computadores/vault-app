@@ -3,7 +3,6 @@
 import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
 import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
 import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
-import {withReturnTarget} from "@/lib/navigation/return-context";
 import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import { HEALTH_TYPES, HEALTH_TYPE_LABELS, HEALTH_TYPE_DESCRIPTIONS, TYPE_TITLE_PLACEHOLDERS, TYPE_ICONS, slideVariants, getMetadataString, buildMetadataForType, buildMetadataForTypePreservingSharedValues, isEntitySelectField, getFieldIcon, isSupportedFile, hasDocumentField, isPrescriptionExpiryField, getPrescriptionExpiryDate, requiresCanonicalEntity, getEntitySectionTitle, getEntitySectionDescription, shouldHideMetadataField, getCustomFieldConflict } from "@/lib/health-documents/new-document-form-presentation";
 import type { HealthDocumentType, HealthEntityType, ClinicalEntityItem, FormData, LocalAttachment, CustomField, SelectItem } from "@/lib/health-documents/new-document-form-presentation";
@@ -4790,15 +4789,8 @@ export default function NovoDocumentoSaudePage() {
         </div>
         <SimilarDocumentReviewSheet candidates={similarity.candidates}
           onDecision={similarity.decide}
+          scopeKey={`${user?.id ?? ""}:${activePersonId ?? ""}`}
           loadExisting={(candidateId) => loadScopedSimilarDocument(candidateId, user?.id, activePersonId)}
-          onOpenExisting={(candidateId) =>
-            router.push(
-              withReturnTarget(
-                `/saude/documentos/detalhes?id=${encodeURIComponent(candidateId)}`,
-                "/saude/documentos/novo"
-              )
-            )
-          }
         />
       </main>
     </PageTransition>

@@ -1,7 +1,10 @@
 name: Guardian XXII — targeted candidate contracts
+# Non-circular DC15 SHA certification: runs on engineering branches and exact `main` merge SHAs
+# (and workflow_dispatch on exact SHA) with contents:read only and zero keystore/signing access.
 on:
   push:
-    branches: [engineering/guardian-xxii-phase-g, engineering/guardian-xxii-p0-authority, engineering/guardian-xxiii-phase-h]
+    branches: [main, engineering/guardian-xxii-phase-g, engineering/guardian-xxii-p0-authority, engineering/guardian-xxiii-phase-h]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -39,7 +42,7 @@ jobs:
           VAULT_XXII_INDEPENDENT_FIXTURE=1 node scripts/test-vault-ce13-acquisition-dexie.cjs || failures=1
           exit "$failures"
       - name: Phase H systemic regression contracts
-        if: ${{ !cancelled() && github.ref_name == 'engineering/guardian-xxiii-phase-h' }}
+        if: ${{ !cancelled() && (github.ref_name == 'engineering/guardian-xxiii-phase-h' || github.ref_name == 'main') }}
         run: |
           set -uo pipefail
           failures=0

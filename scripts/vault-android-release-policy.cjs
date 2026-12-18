@@ -32,10 +32,16 @@ function evaluateCertificationGates({runs, expectedSha}) {
     const latest = [...repoMatches].reverse().sort((a, b) => (pos(b.id) ? b.id : 0) - (pos(a.id) ? a.id : 0))[0];
     if (latest.status !== 'completed') bad(`workflow obrigatório incompleto no SHA (${latest.status || 'desconhecido'}): ${wf}`);
     if (latest.conclusion === 'cancelled') bad(`workflow obrigatório cancelado no SHA: ${wf}`);
+    if (latest.conclusion === 'skipped') bad(`workflow obrigatório ignorado no SHA: ${wf}`);
     if (latest.conclusion !== 'success') bad(`workflow obrigatório reprovado no SHA (${latest.conclusion || 'sem conclusão'}): ${wf}`);
     verified[wf] = { id: pos(latest.id) ? latest.id : null, status: latest.status, conclusion: latest.conclusion, headSha: latest.head_sha };
   }
   return verified;
+}
+function evaluateSigningGate({runs, expectedSha}) {
+  if (!SHA.test(expectedSha || '')) bad('SHA esperado inválido para gate pré-assinatura');
+  const certificationGates = evaluateCertificationGates({ runs, expectedSha });
+  return { ok: true, preSigningGate: 'DC15', sha: expectedSha, certificationGates };
 }
 function evaluate({run, artifacts, certificationRuns, expectedRunId, expectedSha, mainSha, allowStale=false, approvedStaleSha=''}) {
   if (!pos(expectedRunId) || !SHA.test(expectedSha || '') || !SHA.test(mainSha || '')) bad('parâmetros de identidade inválidos');
@@ -76,13 +82,21 @@ function parseRelease(raw) {
 }
 if(require.main===module){
   try {
-    assert.equal(process.argv[2],'check','comando inválido');
-    const [runFile,artifactFile,latestFile,runId,sha,mainSha,stale,approved,shaRunsFile] = process.argv.slice(3);
-    if (!shaRunsFile || !fs.existsSync(shaRunsFile)) bad('lista de workflows de certificação ausente no SHA');
-    const output=evaluate({run:JSON.parse(fs.readFileSync(runFile)),artifacts:JSON.parse(fs.readFileSync(artifactFile)),certificationRuns:JSON.parse(fs.readFileSync(shaRunsFile)),expectedRunId:Number(runId),expectedSha:sha,mainSha,allowStale:stale==='1',approvedStaleSha:approved||''});
-    const previous=parseRelease(JSON.parse(fs.readFileSync(latestFile)));
-    if(output.build<=previous.build) bad('build não supera a última release');
-    process.stdout.write(JSON.stringify({...output,previous})+'\n');
+    const cmd=process.argv[2];
+    if(cmd==='check-signing'){
+      const [expectedSha,shaRunsFile]=process.argv.slice(3);
+      if(!shaRunsFile||!fs.existsSync(shaRunsFile)) bad('lista de workflows de certificação ausente no SHA');
+      const output=evaluateSigningGate({expectedSha,runs:JSON.parse(fs.readFileSync(shaRunsFile))});
+      process.stdout.write(JSON.stringify(output)+'\n');
+    }else{
+      assert.equal(cmd,'check','comando inválido');
+      const [runFile,artifactFile,latestFile,runId,sha,mainSha,stale,approved,shaRunsFile] = process.argv.slice(3);
+      if (!shaRunsFile || !fs.existsSync(shaRunsFile)) bad('lista de workflows de certificação ausente no SHA');
+      const output=evaluate({run:JSON.parse(fs.readFileSync(runFile)),artifacts:JSON.parse(fs.readFileSync(artifactFile)),certificationRuns:JSON.parse(fs.readFileSync(shaRunsFile)),expectedRunId:Number(runId),expectedSha:sha,mainSha,allowStale:stale==='1',approvedStaleSha:approved||''});
+      const previous=parseRelease(JSON.parse(fs.readFileSync(latestFile)));
+      if(output.build<=previous.build) bad('build não supera a última release');
+      process.stdout.write(JSON.stringify({...output,previous})+'\n');
+    }
   } catch(e){process.stderr.write((e?.message||String(e))+'\n');process.exitCode=1;}
 }
-module.exports={REQUIRED_CERTIFICATION_WORKFLOWS,evaluateCertificationGates,evaluate,parseRelease};
+module.exports={REQUIRED_CERTIFICATION_WORKFLOWS,evaluateCertificationGates,evaluateSigningGate,evaluate,parseRelease};

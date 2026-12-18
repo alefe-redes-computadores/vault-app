@@ -773,8 +773,13 @@ assert.equal(ledger.releaseStatus,'HOLD','ledger keeps HOLD releaseStatus');
 assert.equal(ledger.physicalAndroidAcceptance,'PENDING_SEPARATE','physical Android acceptance remains separate');
 assert.equal(ledger.summary.totalRows,42,'ledger summary totalRows=42');
 assert.deepEqual(ledger.items.map(x=>x.id),expectedIds,'exact 42 ordered ledger rows DC01-30, DS01-05, LF01-07');
+assert(ledger.evidenceRegistry&&ledger.evidenceRegistry.jobs,'ledger exposes traceable evidenceRegistry.jobs');
+for(const jobKey of ['xxii_focused_3d384d1f','xxi_clinical_3d384d1f','xxi_performance_3d384d1f','xxi_browser_3d384d1f','master_r2_closure_delta']){
+ assert(ledger.evidenceRegistry.jobs[jobKey],'missing evidenceRegistry jobKey: '+jobKey);
+}
 const ds04=ledger.items.find(x=>x.id==='DS04');
 assert.equal(ds04.phaseHStatus,'HOLD_MISSING_REF','DS04 without original PNG reference must remain HOLD_MISSING_REF');
+assert.deepEqual(ds04.evidenceRefs,[],'DS04 HOLD_MISSING_REF must keep empty evidenceRefs');
 for(const row of ledger.items){
  assert(Array.isArray(row.codePaths)&&row.codePaths.length>0,row.id+' codePaths');
  assert(Array.isArray(row.verificationPaths)&&row.verificationPaths.length>0,row.id+' verificationPaths');
@@ -782,11 +787,25 @@ for(const row of ledger.items){
  assert(Array.isArray(row.positiveControls)&&row.positiveControls.length>0,row.id+' positiveControls');
  assert(Array.isArray(row.negativeControls)&&row.negativeControls.length>0,row.id+' negativeControls');
  assert(typeof row.remainingLimits==='string'&&row.remainingLimits.length>0,row.id+' remainingLimits');
+ if(row.id!=='DS04'){
+  assert(Array.isArray(row.evidenceRefs)&&row.evidenceRefs.length>0,row.id+' traceable evidenceRefs');
+  for(const ref of row.evidenceRefs){
+   assert(typeof ref.jobKey==='string'&&ledger.evidenceRegistry.jobs[ref.jobKey],row.id+' invalid evidence jobKey: '+ref?.jobKey);
+   assert(typeof ref.artifactOrMarker==='string'&&ref.artifactOrMarker.length>0,row.id+' artifactOrMarker');
+  }
+ }
 }
 const promotionPolicy=require('./vault-android-release-policy.cjs');
 assert.deepEqual(promotionPolicy.REQUIRED_CERTIFICATION_WORKFLOWS,['.github/workflows/guardian-xxi-phase-f.yml','.github/workflows/guardian-xxii-phase-g-focused.yml'],'DC15 requires both certification workflows on same SHA');
 const publishShell=fs.readFileSync('scripts/vault-publish-verified-action.sh','utf8');
+const preSigningShell=fs.readFileSync('scripts/vault-check-pre-signing-gate.sh','utf8');
 assert(publishShell.includes('sha-runs.json')&&publishShell.includes('actions/runs?head_sha=$VAULT_EXPECTED_SHA'),'DC15 publish script passes head_sha workflow runs to policy gate');
+assert(preSigningShell.includes('check-signing')&&preSigningShell.includes('head_sha=$EXPECTED_SHA'),'DC15 pre-signing shell enforces exact-SHA certification gate');
+const buildAndroidWf=fs.readFileSync('.github/workflows/build-android.yml','utf8');
+assert(buildAndroidWf.includes('certify-gate:')&&buildAndroidWf.includes('needs: certify-gate')&&buildAndroidWf.indexOf('vault-check-pre-signing-gate.sh',buildAndroidWf.indexOf('  build:'))<buildAndroidWf.indexOf('VAULT_DEBUG_KEYSTORE_BASE64',buildAndroidWf.indexOf('  build:')),'build-android.yml enforces DC15 before keystore secret exposure');
+const phaseFWf=fs.readFileSync('.github/workflows/guardian-xxi-phase-f.yml','utf8');
+const phaseGWf=fs.readFileSync('.github/workflows/guardian-xxii-phase-g-focused.yml','utf8');
+assert(phaseFWf.includes('branches: [main,')&&phaseFWf.includes('workflow_dispatch:')&&phaseGWf.includes('branches: [main,')&&phaseGWf.includes('workflow_dispatch:'),'non-circular main certification triggers enabled');
 const gateRepo='alefe-redes-computadores/vault-app',gateSha='a'.repeat(40);
 assert.doesNotThrow(()=>promotionPolicy.evaluateCertificationGates({expectedSha:gateSha,runs:{workflow_runs:[
  {id:1,path:'.github/workflows/guardian-xxi-phase-f.yml',head_sha:gateSha,head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'},
@@ -796,4 +815,31 @@ assert.throws(()=>promotionPolicy.evaluateCertificationGates({expectedSha:gateSh
  {id:1,path:'.github/workflows/guardian-xxi-phase-f.yml',head_sha:gateSha,head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'},
  {id:2,path:'.github/workflows/guardian-xxii-phase-g-focused.yml',head_sha:'b'.repeat(40),head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'}
 ]}}),/VAULT_RELEASE_STOP/,'DC15 gate rejects divergent SHA');
+(async function testSimilarDocDetailAdapter(){
+ const src=fs.readFileSync('lib/health-documents/load-similar-document-detail.ts','utf8');
+ const compiled=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+ assert.equal(compiled.diagnostics.length,0);
+ const longDesc='Descrição integral extensa '.repeat(25).trim();
+ const rows={
+  ok:{id:'ok',user_id:'u1',person_id:'p1',category_id:'saude',type:'documento_sus',title:'Doc Existente',description:longDesc,metadata:{k_extra:'valor completo sem truncamento', ...Object.fromEntries(Array.from({length:30},(_,i)=>['m_'+String(i).padStart(2,'0'),'v_'+i]))},attachments:[{id:'a1',name:'safe.pdf',display_name:'Comprovante Seguro',type:'pdf',url:'https://example.invalid/safe.pdf',uploaded_at:'2026-12-16T00:00:00Z'},{id:'a2',name:'xss.pdf',type:'pdf',url:'javascript:alert(1)',thumbnail_url:'data:text/html;base64,PHNjcmlwdD4=',uploaded_at:'2026-12-16T00:00:00Z'}],created_at:'2026-12-15T00:00:00Z',updated_at:'2026-12-16T00:00:00Z'},
+  del:{id:'del',user_id:'u1',person_id:'p1',category_id:'saude',type:'documento_sus',title:'Apagado',description:'x',metadata:{},attachments:[],deleted_at:'2026-12-17T00:00:00Z',created_at:'2026-12-15T00:00:00Z',updated_at:'2026-12-16T00:00:00Z'},
+ };
+ const m={exports:{}};
+ new Function('module','exports','require',compiled.outputText)(m,m.exports,(id)=>id==='@/lib/repositories/documents'?{documentsRepository:{getById:async(docId)=>rows[docId]||null}}:require(id));
+ const {loadScopedSimilarDocument,sanitizeAttachmentPreviewUrl}=m.exports;
+ assert.equal(sanitizeAttachmentPreviewUrl('javascript:alert(1)'),undefined);
+ assert.equal(sanitizeAttachmentPreviewUrl('data:text/html;base64,PHNjcmlwdD4='),undefined);
+ assert.equal(sanitizeAttachmentPreviewUrl('data:image/png;base64,iVBORw0KGgo='),'data:image/png;base64,iVBORw0KGgo=');
+ assert.equal(sanitizeAttachmentPreviewUrl('https://vault.example/a.pdf'),'https://vault.example/a.pdf');
+ const loaded=await loadScopedSimilarDocument('ok','u1','p1');
+ assert.equal(loaded.description,longDesc,'full description must not truncate');
+ assert.equal(loaded.metadataEntries.length,31,'all metadata entries preserved without 24-entry cap');
+ assert.equal(loaded.attachments[0].previewUrl,'https://example.invalid/safe.pdf');
+ assert.equal(loaded.attachments[1].previewUrl,undefined,'unsafe attachment preview URL stripped');
+ assert.equal(loaded.attachments[1].thumbnailUrl,undefined);
+ assert.equal(await loadScopedSimilarDocument('ok','u2','p1'),null,'foreign user denied');
+ assert.equal(await loadScopedSimilarDocument('ok','u1','p2'),null,'foreign person denied');
+ assert.equal(await loadScopedSimilarDocument('del','u1','p1'),null,'deleted doc denied');
+ console.log('DS03 read-only loadScopedSimilarDocument + sanitizeAttachmentPreviewUrl PASS');
+})().catch(e=>{console.error(e);process.exitCode=1;});
 console.log('DC15 SHA gate + 42-row phase-h-conformance-ledger PASS');

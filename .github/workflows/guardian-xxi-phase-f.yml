@@ -1,16 +1,18 @@
 name: Guardian XXI — Phase F integrated certification
+# Non-circular DC15 SHA certification: runs on engineering branches and exact `main` merge SHAs
+# (and workflow_dispatch on exact SHA) with contents:read only and zero keystore/signing access.
 on:
   push:
-    branches: [engineering/guardian-xxi-phase-f-terminal, fix/guardian-xxi-home-access-r7, fix/guardian-xxi-home-access-r8, engineering/guardian-xxii-phase-g, engineering/guardian-xxiii-phase-h]
+    branches: [main, engineering/guardian-xxi-phase-f-terminal, fix/guardian-xxi-home-access-r7, fix/guardian-xxi-home-access-r8, engineering/guardian-xxii-phase-g, engineering/guardian-xxiii-phase-h]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: guardian-integrated-${{ github.ref }}
-  # Phase H's final test-only corrections must not interrupt an already
-  # running export/paired-performance evidence collection. Queue the next
-  # candidate in the same group; other branches retain their original policy.
-  # A completed earlier run never certifies a different candidate SHA.
-  cancel-in-progress: ${{ github.ref_name != 'engineering/guardian-xxiii-phase-h' }}
+  # Phase H's final test-only corrections and exact `main` merge SHAs must not interrupt an already
+  # running export/paired-performance evidence collection. Queue the next candidate on those refs;
+  # a completed earlier run never certifies a different candidate SHA.
+  cancel-in-progress: ${{ github.ref_name != 'engineering/guardian-xxiii-phase-h' && github.ref_name != 'main' }}
 jobs:
   clinical:
     runs-on: ubuntu-24.04
