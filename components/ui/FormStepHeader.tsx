@@ -22,7 +22,7 @@ export function FormStepHeader({ step, total, label, className = "" }: FormStepH
       </div>
       <div
         role="progressbar"
-        aria-label={label ? `${label}: ${safeStep} de ${safeTotal}` : `Etapa ${safeStep} de ${safeTotal}`}
+        aria-label={`Etapa ${safeStep} de ${safeTotal}`}
         aria-valuemin={1}
         aria-valuemax={safeTotal}
         aria-valuenow={safeStep}
