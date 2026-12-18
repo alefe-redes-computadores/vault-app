@@ -538,10 +538,11 @@ def assert_in_context_full_viewer_and_return(p, dialog, expected_title, expected
     att_panel = viewer.locator('[data-vault-similar-attachment-panel]')
     expect(att_panel).to_be_visible(timeout=10000)
     expect(att_panel).to_contain_text(expected_att)
-    safe_link = att_panel.locator('a[rel~="noopener"]')
-    expect(safe_link).to_be_visible()
-    href = safe_link.get_attribute('href') or ''
-    require(href.startswith(f'{q.ORIGIN}/storage/v1/object/public/vault-attachments/{q.USER}/'), f'Unexpected attachment preview href: {href}')
+    internal_btn = att_panel.get_by_role('button', name='Visualizar no VAULT')
+    expect(internal_btn).to_be_visible()
+    internal_btn.click()
+    expect(p.get_by_text('Visualização protegida dentro do VAULT')).to_be_visible(timeout=10000)
+    p.get_by_role('button', name='Fechar').click()
 
     # Return directly from full viewer back to mounted form without losing state
     p.locator('[data-vault-similar-return-form]').click()
