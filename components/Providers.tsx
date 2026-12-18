@@ -7,11 +7,9 @@ import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-re
 import { Button } from "@/components/ui/Button";
 import { triggerHaptic } from "@/lib/haptics";
 import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20-root-navigation";
-import { getCanonicalBackUrl } from "@/lib/navigation/return-context";
 import { requestTopModalDismiss } from "@/hooks/useModalGuard";
 import { closeTopContinuityOverlay, runTopRouteBackGuard } from "@/hooks/useVaultContinuity";
 import { normalizeVaultHref, popContextualBack, readContinuityResumeTarget, recordRouteTransition } from "@/lib/navigation/vault-continuity";
-import { subscribeVaultForeground } from "@/lib/ui/vault-lifecycle";
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
 const ContextualHelp = dynamic(() => import("@/components/help/ContextualHelp").then(module => module.ContextualHelp));
@@ -447,14 +445,15 @@ export function Providers({
   }, [user?.id, profileGateOpen, ownedPersonCount, isOnboarding, isAuthEntry, pathname, continuityScopeKey, router]);
 
   useEffect(() => {
-    const unsubscribeForeground = subscribeVaultForeground(() => {
-      if (typeof window !== "undefined" && continuityScopeRef.current.userId) {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && typeof window !== "undefined" && continuityScopeRef.current.userId) {
         const currentHref = normalizeVaultHref(`${pathnameRef.current || "/"}${window.location.search || ""}`);
         recordRouteTransition(continuityScopeRef.current, currentHref, currentHref);
       }
-    });
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
-      return unsubscribeForeground;
+      return () => document.removeEventListener("visibilitychange", onVisibility);
     }
     let disposed = false;
     let backHandle: { remove: () => Promise<void> } | undefined;
@@ -469,11 +468,12 @@ export function Providers({
         return;
       }
       const explicitReturnTo = typeof window !== "undefined" ? new URLSearchParams(search).get("return_to") : null;
+      const fallback = path.startsWith("/saude") ? "/saude/minha-saude" : path.startsWith("/inteligencia") ? "/inteligencia" : "/";
       const target = popContextualBack(
         continuityScopeRef.current,
         currentHref,
         explicitReturnTo,
-        getCanonicalBackUrl(path)
+        fallback
       );
       router.replace(target);
     }).then((listener) => {
@@ -482,7 +482,7 @@ export function Providers({
     }).catch(() => {});
     return () => {
       disposed = true;
-      unsubscribeForeground();
+      document.removeEventListener("visibilitychange", onVisibility);
       if (backHandle) void backHandle.remove();
     };
   }, [router]);

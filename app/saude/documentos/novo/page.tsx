@@ -489,8 +489,8 @@ export default function NovoDocumentoSaudePage() {
     if (f.title || f.type) {
       setFormData((prev) => ({
         ...prev,
-        title: prev.title || f.title || "",
-        type: (f.type as DocumentType) || prev.type,
+        title: String(f.title || prev.title || ""),
+        type: (typeof f.type === "string" && f.type ? f.type : prev.type) as FormData["type"],
       }));
     }
   }, [activePersonId, readDraftContinuity]);

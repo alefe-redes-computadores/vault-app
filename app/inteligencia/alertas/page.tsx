@@ -41,7 +41,7 @@ const laneMeta:Record<BrainDecisionLane,{label:string;description:string;icon:ty
 let brainReturnSearch:{scope:string;key:string;at:number;q:string}|null=null;
 export default function BrainV5Central(){
  const router=useRouter(),brain=useBrainV5Alerts();
- const {goBack,preserveReturn}=useReturnContext("/inteligencia");
+ const {backTarget,goBack,preserveReturn}=useReturnContext("/inteligencia");
  useRouteContinuityState("/inteligencia/alertas");
  const [q,setQ]=useState(""),[lane,setLane]=useState<BrainDecisionLane|"all">("all"),[family,setFamily]=useState<BrainV5Family|"all">("all"),[state,setState]=useState<BrainV5State|"open"|"snoozed"|"all">("open"),[severity,setSeverity]=useState<"all"|"attention">("all"),[period,setPeriod]=useState<"all"|"7"|"30">("all"),[selectedKey,setSelectedKey]=useState<string|null>(null),[filtersOpen,setFiltersOpen]=useState(false);
  useEffect(()=>{if(!filtersOpen)return;return registerOverlayCloseHandler(()=>setFiltersOpen(false));},[filtersOpen]);

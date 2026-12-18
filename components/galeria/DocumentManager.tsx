@@ -393,7 +393,7 @@ export function DocumentManager({
                           trigger(
                             "vibrate"
                           );
-                          setViewerDoc(doc);
+                          setViewerDoc(document);
                         }}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-primary active:scale-95"
                         aria-label="Visualizar anexo"

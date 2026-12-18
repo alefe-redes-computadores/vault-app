@@ -1592,7 +1592,7 @@ export async function regularizeScopedDocumentAttachmentNames(personId: string):
   const docs = await db.documents
     .where("person_id")
     .equals(safePersonId)
-    .filter((d) => d.user_id === user.id && !d.deleted_at && Array.isArray(d.attachments) && d.attachments.length > 0)
+    .filter((d) => d.user_id === user.id && Array.isArray(d.attachments) && d.attachments.length > 0)
     .toArray();
 
   if (!docs.length) return 0;

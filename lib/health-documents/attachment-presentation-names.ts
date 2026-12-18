@@ -68,7 +68,6 @@ const ALL_DOC_TYPE_LABELS:Partial<Record<Document['type'],string>>={
  cirurgia:'Cirurgia',
  exame_sangue:'Exame Laboratorial',
  exame_imagem:'Exame de Imagem',
- documento:'Documento',
  outro:'Documento',
 };
 

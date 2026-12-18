@@ -41,6 +41,7 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  Eye,
   FileHeart,
   FileOutput,
   FileText,

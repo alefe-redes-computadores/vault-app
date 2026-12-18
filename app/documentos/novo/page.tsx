@@ -646,9 +646,9 @@ export default function NovoDocumentoPage() {
     if (f.title || f.type || f.category_id) {
       setFormData((prev) => ({
         ...prev,
-        title: prev.title || f.title || "",
-        type: (f.type as DocumentType) || prev.type,
-        category_id: (f.category_id as CategoryId) || prev.category_id,
+        title: String(f.title || prev.title || ""),
+        type: (typeof f.type === "string" && f.type ? f.type : prev.type) as FormData["type"],
+        category_id: (typeof f.category_id === "string" && f.category_id ? f.category_id : prev.category_id) as FormData["category_id"],
       }));
     }
   }, [activePersonId, readDraftContinuity]);

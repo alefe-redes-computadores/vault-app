@@ -34,6 +34,7 @@ import {
 import {
   useDocumentActions,
 } from "@/hooks/useDocuments";
+import { useActivePersonId } from "@/hooks/useActivePersonId";
 import {
   useHapticFeedback,
 } from "@/lib/haptics";
@@ -391,6 +392,7 @@ function isGeneralCategory(
 export default function DocumentsPage() {
   const router =
     useRouter();
+  const { activePersonId } = useActivePersonId();
   useRouteContinuityState("/documentos");
 
   const {
