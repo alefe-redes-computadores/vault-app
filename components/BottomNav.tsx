@@ -13,7 +13,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Home, LayoutGrid, Plus, Clock, FolderOpen, HeartPulse } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useState, useEffect, useRef } from "react";
-import { registerOverlayCloseHandler } from "@/hooks/useVaultContinuity";
+import { registerOverlayCloseHandler } from "@/lib/navigation/overlay-stack";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface NavItem {

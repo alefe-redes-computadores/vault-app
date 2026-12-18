@@ -1703,6 +1703,7 @@ function GaleriaContent() {
         }
       />
 
+      {(!viewingItem||currentViewingItem)&&<AnimatePresence>
       <VaultAttachmentViewer
         open={Boolean(currentViewingItem)}
         onClose={() => setViewingItem(null)}
@@ -1724,6 +1725,7 @@ function GaleriaContent() {
             : []
         }
       />
+      </AnimatePresence>}
     </main>
   );
 }

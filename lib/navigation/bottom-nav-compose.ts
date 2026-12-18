@@ -1,7 +1,57 @@
 // VAULT M6 — ações contextuais puras da navegação inferior.
 // Opções, ícones e tons sem estado de UI, consulta remota ou operações clínicas.
 import { Plus, Pill, HeartPulse, RefreshCw, Stethoscope, Hospital, MapPin, FlaskConical, CalendarCheck, Scissors, FileText, Activity, Syringe, ClipboardList, Droplets, Bell, PackageCheck, Dumbbell, Utensils, type LucideIcon } from "lucide-react";
-import { SEMANTIC_DOMAIN_PALETTE } from "@/lib/ui/semantic-palette";
+
+const SEMANTIC_DOMAIN_PALETTE = {
+  saude: {
+    icon: "text-[#5EEAD4]",
+    badge: "border-[#5EEAD4]/30 bg-[#5EEAD4]/10 text-[#99F6E4]",
+    surface: "border-[#5EEAD4]/25 bg-[#5EEAD4]/[0.07] focus-visible:outline-[#5EEAD4]",
+    accentButton: "border-[#99F6E4]/50 bg-[#5EEAD4] text-slate-950 shadow-teal-950/25",
+  },
+  documentos: {
+    icon: "text-slate-200",
+    badge: "border-slate-300/25 bg-slate-200/10 text-slate-100",
+    surface: "border-slate-300/25 bg-slate-200/[0.06] focus-visible:outline-slate-200",
+    accentButton: "border-slate-200/60 bg-slate-100 text-slate-950 shadow-black/25",
+  },
+  medicamentos: {
+    icon: "text-amber-300",
+    badge: "border-amber-400/30 bg-amber-400/10 text-amber-200",
+    surface: "border-amber-400/25 bg-amber-400/[0.07] focus-visible:outline-amber-300",
+    accentButton: "border-amber-200/50 bg-amber-300 text-slate-950 shadow-amber-950/25",
+  },
+  consultas: {
+    icon: "text-sky-300",
+    badge: "border-sky-400/30 bg-sky-400/10 text-sky-200",
+    surface: "border-sky-400/25 bg-sky-400/[0.07] focus-visible:outline-sky-300",
+    accentButton: "border-sky-200/50 bg-sky-300 text-slate-950 shadow-sky-950/25",
+  },
+  farmacias: {
+    icon: "text-emerald-300",
+    badge: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200",
+    surface: "border-emerald-400/25 bg-emerald-400/[0.07] focus-visible:outline-emerald-300",
+    accentButton: "border-emerald-200/50 bg-emerald-300 text-slate-950 shadow-emerald-950/25",
+  },
+  exames: {
+    icon: "text-cyan-300",
+    badge: "border-cyan-400/30 bg-cyan-400/10 text-cyan-200",
+    surface: "border-cyan-400/25 bg-cyan-400/[0.07] focus-visible:outline-cyan-300",
+    accentButton: "border-cyan-200/50 bg-cyan-300 text-slate-950 shadow-cyan-950/25",
+  },
+  registros: {
+    icon: "text-rose-300",
+    badge: "border-rose-400/30 bg-rose-400/10 text-rose-200",
+    surface: "border-rose-400/25 bg-rose-400/[0.07] focus-visible:outline-rose-300",
+    accentButton: "border-rose-200/50 bg-rose-300 text-slate-950 shadow-rose-950/25",
+  },
+  seguranca: {
+    icon: "text-slate-200",
+    badge: "border-slate-400/30 bg-slate-400/10 text-slate-100",
+    surface: "border-slate-400/25 bg-slate-400/[0.06] focus-visible:outline-slate-300",
+    accentButton: "border-slate-200/50 bg-slate-200 text-slate-950 shadow-black/25",
+  },
+} as const;
 
 export interface ComposeOption {
   id: string;

@@ -1812,23 +1812,6 @@ function CidDetalhesContent() {
                     />
                   </>
                 )}
-                          Anexo
-                        </p>
-
-                        <p className="text-sm font-medium text-ice">
-                          Abrir arquivo do diagnóstico
-                        </p>
-                      </div>
-                    </div>
-
-                    <ExternalLink
-                      size={
-                        15
-                      }
-                      className="text-ice"
-                    />
-                  </a>
-                )}
               </div>
             </motion.div>
           )}

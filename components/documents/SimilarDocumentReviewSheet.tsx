@@ -426,17 +426,19 @@ export function SimilarDocumentReviewSheet({
                           <ExternalLink size={14} />
                           Visualizar no VAULT
                         </button>
-                        <VaultAttachmentViewer
-                          open={viewerModalOpen}
-                          onClose={() => setViewerModalOpen(false)}
-                          items={[{
-                            id: previewAttachment.id,
-                            label: previewAttachment.label,
-                            filename: previewAttachment.label + (previewAttachment.type === "pdf" ? ".pdf" : ".jpg"),
-                            url: previewAttachment.previewUrl,
-                            mimeType: previewAttachment.type === "pdf" ? "application/pdf" : undefined,
-                          }]}
-                        />
+                        {viewerModalOpen && (
+                          <VaultAttachmentViewer
+                            open={viewerModalOpen}
+                            onClose={() => setViewerModalOpen(false)}
+                            items={[{
+                              id: previewAttachment.id,
+                              label: previewAttachment.label,
+                              filename: previewAttachment.label + (previewAttachment.type === "pdf" ? ".pdf" : ".jpg"),
+                              url: previewAttachment.previewUrl,
+                              mimeType: previewAttachment.type === "pdf" ? "application/pdf" : undefined,
+                            }]}
+                          />
+                        )}
                       </>
                     ) : (
                       <p className="text-ink-muted">
