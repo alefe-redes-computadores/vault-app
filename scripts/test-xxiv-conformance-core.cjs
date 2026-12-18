@@ -763,3 +763,37 @@ for(const ref of JSON.parse(fs.readFileSync('docs/guardian-master/approved-conce
  assert.equal(bytes.readUInt32BE(16),ref.width);assert.equal(bytes.readUInt32BE(20),ref.height);
 }
 console.log('DS01–03 original PNG identity PASS');
+const ledger=JSON.parse(fs.readFileSync('docs/guardian-master/phase-h-conformance-ledger.json','utf8'));
+const expectedIds=[
+ ...Array.from({length:30},(_,i)=>'DC'+String(i+1).padStart(2,'0')),
+ ...Array.from({length:5},(_,i)=>'DS'+String(i+1).padStart(2,'0')),
+ ...Array.from({length:7},(_,i)=>'LF'+String(i+1).padStart(2,'0'))
+];
+assert.equal(ledger.releaseStatus,'HOLD','ledger keeps HOLD releaseStatus');
+assert.equal(ledger.physicalAndroidAcceptance,'PENDING_SEPARATE','physical Android acceptance remains separate');
+assert.equal(ledger.summary.totalRows,42,'ledger summary totalRows=42');
+assert.deepEqual(ledger.items.map(x=>x.id),expectedIds,'exact 42 ordered ledger rows DC01-30, DS01-05, LF01-07');
+const ds04=ledger.items.find(x=>x.id==='DS04');
+assert.equal(ds04.phaseHStatus,'HOLD_MISSING_REF','DS04 without original PNG reference must remain HOLD_MISSING_REF');
+for(const row of ledger.items){
+ assert(Array.isArray(row.codePaths)&&row.codePaths.length>0,row.id+' codePaths');
+ assert(Array.isArray(row.verificationPaths)&&row.verificationPaths.length>0,row.id+' verificationPaths');
+ for(const p of [...row.codePaths,...row.verificationPaths])assert(fs.existsSync(p),`${row.id} missing referenced file: ${p}`);
+ assert(Array.isArray(row.positiveControls)&&row.positiveControls.length>0,row.id+' positiveControls');
+ assert(Array.isArray(row.negativeControls)&&row.negativeControls.length>0,row.id+' negativeControls');
+ assert(typeof row.remainingLimits==='string'&&row.remainingLimits.length>0,row.id+' remainingLimits');
+}
+const promotionPolicy=require('./vault-android-release-policy.cjs');
+assert.deepEqual(promotionPolicy.REQUIRED_CERTIFICATION_WORKFLOWS,['.github/workflows/guardian-xxi-phase-f.yml','.github/workflows/guardian-xxii-phase-g-focused.yml'],'DC15 requires both certification workflows on same SHA');
+const publishShell=fs.readFileSync('scripts/vault-publish-verified-action.sh','utf8');
+assert(publishShell.includes('sha-runs.json')&&publishShell.includes('actions/runs?head_sha=$VAULT_EXPECTED_SHA'),'DC15 publish script passes head_sha workflow runs to policy gate');
+const gateRepo='alefe-redes-computadores/vault-app',gateSha='a'.repeat(40);
+assert.doesNotThrow(()=>promotionPolicy.evaluateCertificationGates({expectedSha:gateSha,runs:{workflow_runs:[
+ {id:1,path:'.github/workflows/guardian-xxi-phase-f.yml',head_sha:gateSha,head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'},
+ {id:2,path:'.github/workflows/guardian-xxii-phase-g-focused.yml',head_sha:gateSha,head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'}
+]}}),'DC15 gate accepts both green workflows on exact SHA');
+assert.throws(()=>promotionPolicy.evaluateCertificationGates({expectedSha:gateSha,runs:{workflow_runs:[
+ {id:1,path:'.github/workflows/guardian-xxi-phase-f.yml',head_sha:gateSha,head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'},
+ {id:2,path:'.github/workflows/guardian-xxii-phase-g-focused.yml',head_sha:'b'.repeat(40),head_repository:{full_name:gateRepo},event:'push',status:'completed',conclusion:'success'}
+]}}),/VAULT_RELEASE_STOP/,'DC15 gate rejects divergent SHA');
+console.log('DC15 SHA gate + 42-row phase-h-conformance-ledger PASS');

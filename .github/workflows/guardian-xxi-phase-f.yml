@@ -227,8 +227,10 @@ jobs:
             node scripts/verify-static-release-stability.cjs web
             node "$GITHUB_WORKSPACE/scripts/compare-guardian-xxi-perf09.cjs" --instrument-baseline scripts/test-one-vault-j01-chromium.cjs
             VAULT_J01_EVIDENCE="$EVIDENCE/perf09-b2415" node scripts/test-one-vault-j01-chromium.cjs
+            VAULT_J01_PERF09_ONLY=1 VAULT_J01_EVIDENCE="$EVIDENCE/perf09-b2415-r2" node scripts/test-one-vault-j01-chromium.cjs
           ) 2>&1 | tee artifacts/xxi-browser/performance-baseline-build.log
-          node scripts/compare-guardian-xxi-perf09.cjs "$EVIDENCE/perf09-b2415/dp01-p-percentiles.json" "$EVIDENCE/j01/dp01-p-percentiles.json" "$EVIDENCE/perf09-paired-confirmations.json" "$BASE_SHA" "$GITHUB_SHA"
+          VAULT_J01_PERF09_ONLY=1 VAULT_J01_EVIDENCE="$EVIDENCE/perf09-candidate-r2" node scripts/test-one-vault-j01-chromium.cjs
+          node scripts/compare-guardian-xxi-perf09.cjs --alternating "$EVIDENCE/perf09-b2415/dp01-p-percentiles.json" "$EVIDENCE/j01/dp01-p-percentiles.json" "$EVIDENCE/perf09-b2415-r2/dp01-p-percentiles.json" "$EVIDENCE/perf09-candidate-r2/dp01-p-percentiles.json" "$EVIDENCE/perf09-paired-confirmations.json" "$BASE_SHA" "$GITHUB_SHA"
           cp scripts/test-one-vault-j01-chromium.cjs "$BASE/scripts/guardian-xxi-perf11-ui-harness.cjs"
           (
             cd "$BASE"

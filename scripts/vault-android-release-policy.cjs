@@ -6,9 +6,38 @@ const assert = require('node:assert/strict');
 const REPO = 'alefe-redes-computadores/vault-app';
 const SHA = /^[0-9a-f]{40}$/i;
 const DIGEST = /^sha256:([0-9a-f]{64})$/i;
+const REQUIRED_CERTIFICATION_WORKFLOWS = Object.freeze([
+  '.github/workflows/guardian-xxi-phase-f.yml',
+  '.github/workflows/guardian-xxii-phase-g-focused.yml',
+]);
+const ALLOWED_CERT_EVENTS = new Set(['push', 'pull_request', 'workflow_dispatch']);
 const pos = n => Number.isSafeInteger(n) && n > 0;
 const bad = why => { throw new Error('VAULT_RELEASE_STOP: ' + why); };
-function evaluate({run, artifacts, expectedRunId, expectedSha, mainSha, allowStale=false, approvedStaleSha=''}) {
+function evaluateCertificationGates({runs, expectedSha}) {
+  if (!SHA.test(expectedSha || '')) bad('SHA esperado inválido para gate de certificação');
+  const items = Array.isArray(runs) ? runs : runs?.workflow_runs;
+  if (!Array.isArray(items)) bad('lista de workflows de certificação indisponível no SHA');
+  const verified = {};
+  for (const wf of REQUIRED_CERTIFICATION_WORKFLOWS) {
+    const byPath = items.filter(r => r && r.path === wf);
+    const onSha = byPath.filter(r => r.head_sha === expectedSha);
+    if (onSha.length === 0) {
+      if (byPath.some(r => typeof r?.head_sha === 'string' && r.head_sha !== expectedSha)) {
+        bad(`workflow obrigatório com SHA divergente: ${wf}`);
+      }
+      bad(`workflow obrigatório ausente no SHA: ${wf}`);
+    }
+    const repoMatches = onSha.filter(r => r.head_repository?.full_name === REPO && ALLOWED_CERT_EVENTS.has(r.event));
+    if (repoMatches.length === 0) bad(`workflow obrigatório fora do repositório/evento canônico: ${wf}`);
+    const latest = [...repoMatches].reverse().sort((a, b) => (pos(b.id) ? b.id : 0) - (pos(a.id) ? a.id : 0))[0];
+    if (latest.status !== 'completed') bad(`workflow obrigatório incompleto no SHA (${latest.status || 'desconhecido'}): ${wf}`);
+    if (latest.conclusion === 'cancelled') bad(`workflow obrigatório cancelado no SHA: ${wf}`);
+    if (latest.conclusion !== 'success') bad(`workflow obrigatório reprovado no SHA (${latest.conclusion || 'sem conclusão'}): ${wf}`);
+    verified[wf] = { id: pos(latest.id) ? latest.id : null, status: latest.status, conclusion: latest.conclusion, headSha: latest.head_sha };
+  }
+  return verified;
+}
+function evaluate({run, artifacts, certificationRuns, expectedRunId, expectedSha, mainSha, allowStale=false, approvedStaleSha=''}) {
   if (!pos(expectedRunId) || !SHA.test(expectedSha || '') || !SHA.test(mainSha || '')) bad('parâmetros de identidade inválidos');
   if (!run || typeof run !== 'object' || Array.isArray(run)) bad('run ausente');
   if (run.id !== expectedRunId || !pos(run.run_number) || run.run_number > 2147483647) bad('run_id/build divergentes');
@@ -27,8 +56,9 @@ function evaluate({run, artifacts, expectedRunId, expectedSha, mainSha, allowSta
   if (a.archive_download_url !== `https://api.github.com/repos/${REPO}/actions/artifacts/${a.id}/zip`) bad('origem do artefato inválida');
   const digest = DIGEST.exec(a.digest || '');
   if (!digest) bad('GitHub não forneceu digest verificável do ZIP original');
+  const certificationGates = evaluateCertificationGates({ runs: certificationRuns, expectedSha });
   return {runId:expectedRunId, build:run.run_number, sha:expectedSha, artifactId:a.id, archiveSha256:digest[1].toLowerCase(),
-    tag:`vault-android-b${run.run_number}`, archiveUrl:a.archive_download_url, expiresAt:a.expires_at};
+    tag:`vault-android-b${run.run_number}`, archiveUrl:a.archive_download_url, expiresAt:a.expires_at, certificationGates};
 }
 function parseRelease(raw) {
   if (!raw || raw.draft !== false || raw.prerelease !== false) bad('última release não certificada');
@@ -47,11 +77,12 @@ function parseRelease(raw) {
 if(require.main===module){
   try {
     assert.equal(process.argv[2],'check','comando inválido');
-    const [runFile,artifactFile,latestFile,runId,sha,mainSha,stale,approved] = process.argv.slice(3);
-    const output=evaluate({run:JSON.parse(fs.readFileSync(runFile)),artifacts:JSON.parse(fs.readFileSync(artifactFile)),expectedRunId:Number(runId),expectedSha:sha,mainSha,allowStale:stale==='1',approvedStaleSha:approved||''});
+    const [runFile,artifactFile,latestFile,runId,sha,mainSha,stale,approved,shaRunsFile] = process.argv.slice(3);
+    if (!shaRunsFile || !fs.existsSync(shaRunsFile)) bad('lista de workflows de certificação ausente no SHA');
+    const output=evaluate({run:JSON.parse(fs.readFileSync(runFile)),artifacts:JSON.parse(fs.readFileSync(artifactFile)),certificationRuns:JSON.parse(fs.readFileSync(shaRunsFile)),expectedRunId:Number(runId),expectedSha:sha,mainSha,allowStale:stale==='1',approvedStaleSha:approved||''});
     const previous=parseRelease(JSON.parse(fs.readFileSync(latestFile)));
     if(output.build<=previous.build) bad('build não supera a última release');
     process.stdout.write(JSON.stringify({...output,previous})+'\n');
   } catch(e){process.stderr.write((e?.message||String(e))+'\n');process.exitCode=1;}
 }
-module.exports={evaluate,parseRelease};
+module.exports={REQUIRED_CERTIFICATION_WORKFLOWS,evaluateCertificationGates,evaluate,parseRelease};

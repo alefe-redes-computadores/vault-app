@@ -12,7 +12,7 @@ const req=createRequire(path.join(external,'package.json')),esbuild=req('esbuild
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vault-one-j01-'));
 const evidence=process.env.VAULT_J01_EVIDENCE||path.join(os.tmpdir(),'vault-one-j01-evidence');
 fs.mkdirSync(evidence,{recursive:true});
-const authorityOnly=process.env.VAULT_J01_AUTHORITY_ONLY==='1',realAuthPerf=process.env.VAULT_J01_REAL_AUTH_PERF11==='1';
+const authorityOnly=process.env.VAULT_J01_AUTHORITY_ONLY==='1',realAuthPerf=process.env.VAULT_J01_REAL_AUTH_PERF11==='1',perf09Only=process.env.VAULT_J01_PERF09_ONLY==='1';
 // This harness is copied unchanged into the historical source checkout.
 const localFirstSource=fs.readFileSync(path.join(root,'lib/sync/macro02-authority.ts'),'utf8').includes('.prepareLocalWrite(');
 const fixture=[
@@ -188,7 +188,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
   const cells=[];for(const delay of [0,30,80])for(const count of [1,3]){const samples=results.filter(x=>x.delay===delay&&x.count===count);assert.equal(samples.length,10);cells.push({delay,count,p50:percentile(samples.map(x=>x.ms),.5),p95:percentile(samples.map(x=>x.ms),.95),authCalls:[...new Set(samples.map(x=>x.authCalls))]});}
   const report={source:require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),synthetic:true,realAuthoritySource:true,localFirstSource,clock:'click to visible local result; no remote ACK',results,cells};
   fs.writeFileSync(path.join(evidence,'perf11-real-auth-percentiles.json'),JSON.stringify(report,null,2));console.log('PERF11_REAL_AUTH_BROWSER='+JSON.stringify(cells));return;
- }else if(!authorityOnly){
+ }else if(!authorityOnly&&!perf09Only){
     const RC01_USER='10000000-0000-4000-8000-000000000001';
     const RC01_PERSON='20000000-0000-4000-8000-000000000001';
     const RC01_SOS_ID='30000000-0000-4000-8000-000000000004';
@@ -661,6 +661,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     await verifyQuickDose();
     return;
   }
+  if(!perf09Only){
   await p.clock.setFixedTime(new Date('2026-11-25T16:05:48Z'));
   await p.goto(origin);await remaining(14);
   if(authorityOnly){
@@ -870,6 +871,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
     }
   }
   console.log('PENDING_COLLECTIVE_CHROMIUM_PASS: multi-medication scheduled and now, no implicit selection, accumulated stock rejection, historical proof and durable receipts.');
+  }
   // DP01-P: separate warm local action from the intentionally delayed
   // historical proof action. Real UI still prefetches both scoped count receipts.
   // The synthetic gate holds those responses until the actual Save click.
@@ -893,12 +895,45 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
           // over the entire session. In the historical case the two verified
           // reads are deliberately held until the real user action begins.
           await page.waitForFunction(historical=>window.qa.trace().filter(t=>t.stage==='receipt-rpc'&&t.name==='vault_macro02_read_active_receipts_r7'&&(historical?t.outcome==='started':t.outcome==='verified'&&Number.isFinite(t.endedAt))).length===2,historical);
-          await save.evaluate(el=>{el.addEventListener('click',()=>{window.qaActionAt=performance.now();window.qa.openReceiptGate()},{capture:true,once:true});});
+          await save.evaluate(el=>{
+            const rectSnapshot=()=>{const r=el.getBoundingClientRect();return {left:r.left,top:r.top,width:r.width,height:r.height};};
+            const ancestors=new Set();for(let node=el;node;node=node.parentElement)ancestors.add(node);
+            const activeAnimations=document.getAnimations().filter(a=>a.effect&&ancestors.has(a.effect.target)).map(a=>({playState:a.playState,currentTime:typeof a.currentTime==='number'?a.currentTime:null,selfTarget:a.effect.target===el}));
+            const armedAt=performance.now();
+            window.qaPerf09={armedAt,frames:0,maxFrameGapMs:0,activeAnimationsAtArm:activeAnimations,armRect:rectSnapshot(),clickRect:null,longTasks:[]};
+            let prev=armedAt;
+            function frame(now){if(window.qaPerf09.clickAt!==undefined)return;window.qaPerf09.frames++;window.qaPerf09.maxFrameGapMs=Math.max(window.qaPerf09.maxFrameGapMs,Math.max(0,now-prev));if(now>prev)prev=now;requestAnimationFrame(frame);}
+            requestAnimationFrame(frame);
+            if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes.includes('longtask')){
+              const obs=new PerformanceObserver(list=>{for(const entry of list.getEntries())window.qaPerf09.longTasks.push({start:entry.startTime,duration:entry.duration});});
+              obs.observe({type:'longtask',buffered:false});
+              window.qaStopPerf09Tasks=()=>{for(const entry of obs.takeRecords())window.qaPerf09.longTasks.push({start:entry.startTime,duration:entry.duration});obs.disconnect();};
+            }else window.qaStopPerf09Tasks=()=>{};
+            el.addEventListener('pointerdown',()=>{window.qaPerf09.pointerAt=performance.now();},{once:true,capture:true});
+            el.addEventListener('click',()=>{window.qaActionAt=performance.now();window.qaPerf09.clickAt=window.qaActionAt;window.qaPerf09.clickRect=rectSnapshot();window.qa.openReceiptGate();},{capture:true,once:true});
+          });
           await page.evaluate(()=>{window.qaBeforeClick=performance.now()});
           const start=performance.now();await save.click();await page.getByRole('region',{name:'Resultado da revisão'}).waitFor();
           const actionToVisibleMs=performance.now()-start;
-          const clickTiming=await page.evaluate(()=>({beforeDispatchMs:window.qaActionAt-window.qaBeforeClick,dispatchToObservedMs:performance.now()-window.qaActionAt}));
-          assert(clickTiming.beforeDispatchMs>=0&&clickTiming.dispatchToObservedMs>=0);
+          const clickTiming=await page.evaluate(()=>{
+            window.qaStopPerf09Tasks?.();
+            const d=window.qaPerf09;
+            const shift=d.armRect&&d.clickRect?Math.max(Math.abs(d.clickRect.left-d.armRect.left),Math.abs(d.clickRect.top-d.armRect.top),Math.abs(d.clickRect.width-d.armRect.width),Math.abs(d.clickRect.height-d.armRect.height)):0;
+            return {
+              beforeDispatchMs:window.qaActionAt-window.qaBeforeClick,
+              armedToClickMs:d.clickAt-d.armedAt,
+              pointerToClickMs:Number.isFinite(d.pointerAt)?d.clickAt-d.pointerAt:null,
+              dispatchToObservedMs:performance.now()-window.qaActionAt,
+              preClickFrames:d.frames,
+              preClickMaxFrameGapMs:d.maxFrameGapMs,
+              targetRectShiftPx:shift,
+              activeAnimationsAtArm:d.activeAnimationsAtArm,
+              activeAnimationsAtArmCount:d.activeAnimationsAtArm.filter(a=>a.playState==='running').length,
+              longTasks:d.longTasks,
+              longTaskCount:d.longTasks.length
+            };
+          });
+          assert(clickTiming.beforeDispatchMs>=0&&clickTiming.armedToClickMs>=0&&clickTiming.dispatchToObservedMs>=0);
           const {state,trace,actionAt}=await page.evaluate(async()=>({state:await window.qa.state(),trace:window.qa.trace(),actionAt:window.qaActionAt}));
           assert.equal(state.logs.length,3);assert.equal(state.queue.length,3);assert.deepEqual(balances(state),historical?[15,15,0]:[14,15,0]);
           const preflight=trace.filter(t=>t.stage==='preflight'),writers=trace.filter(t=>t.stage==='writer'),reads=trace.filter(t=>t.stage==='receipt-rpc'&&t.outcome==='verified');
@@ -914,9 +949,12 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
         finally{await page.close();}
       }
     }
-    const metrics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,Object.fromEntries(['beforeDispatchMs','dispatchToObservedMs','actionToVisibleMs','preflightMs','writerTotalMs','receiptPortTotalMs','postActionReceiptWaitMs'].map(stage=>[stage,stats(samples.map(s=>s[stage]))]))]));
-    console.log('DP01_P_SYNTHETIC_PERCENTILES',JSON.stringify(metrics));fs.writeFileSync(path.join(evidence,'dp01-p-percentiles.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,realDeviceMeasured:false,controlledReceiptDelayMs:80,method:'warm local (two verified prefetch receipts before Save) vs historical (same two reads held until Save, then 80 ms delay)',metrics},null,2));
+    const finiteStats=values=>values.length?(()=>{const o=values.slice().sort((a,b)=>a-b);return {n:o.length,p50:o[Math.ceil(.5*o.length)-1],p95:o[Math.ceil(.95*o.length)-1],min:o[0],max:o.at(-1)};})():null;
+    const metrics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,Object.fromEntries(['beforeDispatchMs','armedToClickMs','dispatchToObservedMs','actionToVisibleMs','preflightMs','writerTotalMs','receiptPortTotalMs','postActionReceiptWaitMs'].map(stage=>[stage,stats(samples.map(s=>s[stage]))]))]));
+    const diagnostics=Object.fromEntries(Object.entries(dp01Samples).map(([kind,samples])=>[kind,{pointerToClickMs:finiteStats(samples.map(s=>s.pointerToClickMs).filter(v=>Number.isFinite(v))),pointerToClickMissingCount:samples.filter(s=>!Number.isFinite(s.pointerToClickMs)).length,preClickFrames:stats(samples.map(s=>s.preClickFrames)),preClickMaxFrameGapMs:stats(samples.map(s=>s.preClickMaxFrameGapMs)),targetRectShiftPx:stats(samples.map(s=>s.targetRectShiftPx)),activeAnimationsAtArmSamples:samples.filter(s=>s.activeAnimationsAtArmCount>0).length,activeAnimationsAtArmTotal:samples.reduce((sum,s)=>sum+s.activeAnimationsAtArmCount,0),longTaskSamples:samples.filter(s=>s.longTaskCount>0).length,longTaskTotal:samples.reduce((sum,s)=>sum+s.longTaskCount,0)}]));
+    console.log('DP01_P_SYNTHETIC_PERCENTILES',JSON.stringify({metrics,diagnostics}));fs.writeFileSync(path.join(evidence,'dp01-p-percentiles.json'),JSON.stringify({synthetic:true,remoteAckMeasured:false,realDeviceMeasured:false,controlledReceiptDelayMs:80,method:'warm local (two verified prefetch receipts before Save) vs historical (same two reads held until Save, then 80 ms delay)',metrics,diagnostics},null,2));
   }finally{fs.writeFileSync(path.join(evidence,'dp01-p-raw.json'),JSON.stringify(dp01Samples,null,2));}
+  if(perf09Only)return;
   await verifyQuickDose();
   // ST01: same QuickDoseModal, real Dexie and actual repository. Three
   // explicitly distinct historical events; no real health data or replay.

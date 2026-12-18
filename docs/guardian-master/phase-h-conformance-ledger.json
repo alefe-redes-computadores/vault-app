@@ -1,0 +1,907 @@
+{
+  "schemaVersion": 1,
+  "contract": "phase-h-conformance-ledger",
+  "branch": "engineering/guardian-xxiii-phase-h",
+  "baseHead": "2423ff74899c498d6507d5128eca23e1d633a49b",
+  "releaseStatus": "HOLD",
+  "physicalAndroidAcceptance": "PENDING_SEPARATE",
+  "masterReviews": [
+    "7791298432",
+    "7808318928"
+  ],
+  "commit1Evidence": {
+    "baseShaVerified": "2423ff74899c498d6507d5128eca23e1d633a49b",
+    "focusedRun": "50169971949",
+    "integratedRun": "50169971936",
+    "clinicalJob": "154715085911",
+    "performanceJob": "154715085772",
+    "browserAndExportsJob": "154715085338",
+    "note": "Initial Commit 1 ledger prior to Commit 1 alternating PERF09 and Commit 2 full-page runs"
+  },
+  "summary": {
+    "totalRows": 42,
+    "categories": {
+      "DC": 30,
+      "DS": 5,
+      "LF": 7
+    }
+  },
+  "items": [
+    {
+      "id": "DC01",
+      "category": "DC",
+      "title": "Native field contract and AST protection",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ui/Input.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-native-field-contract.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "AST scan with zero unauthorized static native field alternatives",
+        "Runtime verification on dynamic Input wrapper"
+      ],
+      "negativeControls": [
+        "Nine AST negative fixtures rejected",
+        "Unprotected dynamic field mutant rejected"
+      ],
+      "remainingLimits": "Static scan plus selected Chromium surfaces; unexercised dynamic routes still require runtime inspection."
+    },
+    {
+      "id": "DC02",
+      "category": "DC",
+      "title": "Composed aria-invalid and aria-describedby precedence on inputs",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ui/Input.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Error and help IDs composed in DOM without clobbering aria-invalid"
+      ],
+      "negativeControls": [
+        "Spread-overwrite regression on aria-describedby rejected"
+      ],
+      "remainingLimits": "Verified on mounted conformance controls; not exhaustive over every secondary form screen."
+    },
+    {
+      "id": "DC03",
+      "category": "DC",
+      "title": "Safe default button type preserving explicit submit actions",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ui/Button.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Button defaults to type=button when omitted and honors type=submit",
+        "Accepted in MASTER #7808318928"
+      ],
+      "negativeControls": [
+        "Form submission by unannotated action button prevented in mounted test"
+      ],
+      "remainingLimits": "Accepted in #7808318928; physical Android regression matrix remains separate."
+    },
+    {
+      "id": "DC04",
+      "category": "DC",
+      "title": "Unified modal stack guard for Escape, Back and teardown order",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "hooks/useModalGuard.ts",
+        "components/DatePicker.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "DatePicker migrated to useModalGuard and verified at two sizes in #7808318928",
+        "Teardown order and focus restoration verified"
+      ],
+      "negativeControls": [
+        "Independent listener mutant rejected in conformance core"
+      ],
+      "remainingLimits": "Synthetic browser modal mixtures; hardware Android Back button requires physical device check."
+    },
+    {
+      "id": "DC05",
+      "category": "DC",
+      "title": "Scoped toast feedback identity and detail updates",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ToastProvider.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Scoped toast updates preserve detailLines under pressure"
+      ],
+      "negativeControls": [
+        "Stale feedback update and cross-scope collision rejected"
+      ],
+      "remainingLimits": "Producer-by-producer runtime deduplication beyond tested flows remains partial."
+    },
+    {
+      "id": "DC06",
+      "category": "DC",
+      "title": "Shared haptic actuator stability and unsupported/throwing port safety",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "lib/haptics.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs"
+      ],
+      "positiveControls": [
+        "Stable hook identity and original haptic patterns preserved"
+      ],
+      "negativeControls": [
+        "Duplicate/unstable actuator mutations and throwing/SSR ports rejected"
+      ],
+      "remainingLimits": "Synthetic browser haptic ports only; physical vibration motor not inferable in CI."
+    },
+    {
+      "id": "DC07",
+      "category": "DC",
+      "title": "Quiet Home hero conditional CTA without redundant card controls",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "components/home/HomeDailyHero.tsx",
+        "app/page.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/test-v63-release-gate.mjs"
+      ],
+      "positiveControls": [
+        "Conditional CTA text and card interaction verified on mounted hero component"
+      ],
+      "negativeControls": [
+        "Interactive nested card pointer mutant rejected"
+      ],
+      "remainingLimits": "Commit 2 adds exported full-page `/` verification against DS01-home.png across 320/360/390/430 x 100%/125%."
+    },
+    {
+      "id": "DC08",
+      "category": "DC",
+      "title": "Collective and quick dose confirmation journeys plus RC01 care add transition",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "components/PendingDosesModal.tsx",
+        "components/saude/QuickDoseModal.tsx",
+        "lib/care-continuity/use-draft-journal.ts",
+        "components/care-continuity/CareContinuity.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-one-vault-j01-chromium.cjs",
+        "scripts/compare-guardian-xxi-perf09.cjs"
+      ],
+      "positiveControls": [
+        "All 7 DP01 modes and RC01 directed series (4 positive runs incl. 2 delayed) passed on 2423ff748"
+      ],
+      "negativeControls": [
+        "2 RC01 negative refusal controls rejected; insufficient stock and unproven historical writes blocked"
+      ],
+      "remainingLimits": "Alternating C->B / B->C PERF09 diagnostic run is armed in Commit 1; no remote cloud ACK or physical Android measurement."
+    },
+    {
+      "id": "DC09",
+      "category": "DC",
+      "title": "Stock reconciliation grouping across /hoje and /saude/medicamentos/historico",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "lib/dose-premium/stock-reconciliation.ts",
+        "app/hoje/page.tsx",
+        "app/saude/medicamentos/historico/page.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs",
+        "scripts/test-one-vault-j01-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Component-level 2+1 grouped pending counts verified in Chromium fixture"
+      ],
+      "negativeControls": [
+        "Covered doses and foreign person records excluded from pending group counts"
+      ],
+      "remainingLimits": "Commit 2 adds full-page /hoje and /saude/medicamentos/historico equivalence and zero-mutation verification against DS02."
+    },
+    {
+      "id": "DC10",
+      "category": "DC",
+      "title": "Similar document review scope isolation, existing inspection and safe saving",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "lib/health-documents/similar-document-review.ts",
+        "components/documents/SimilarDocumentReviewSheet.tsx",
+        "lib/repositories/documents.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Edit guard editCommitted, missing/offline/foreign readback cleanup safety verified in #7808318928"
+      ],
+      "negativeControls": [
+        "Owner isolation, stale review revision and late peer insert mutations rejected"
+      ],
+      "remainingLimits": "Commit 2 adds full existing-document inspection UI and complete personal/clinical full-page CRUD journeys."
+    },
+    {
+      "id": "DC11",
+      "category": "DC",
+      "title": "Design token fidelity and semantic stylesheet rules",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "tailwind.config.ts",
+        "app/globals.css"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Mounted conformance surfaces render expected design tokens"
+      ],
+      "negativeControls": [
+        "Default layer override over inline modal z-index rejected in core gate"
+      ],
+      "remainingLimits": "Contrast/semantic token audit over all infrequent secondary screens remains outside synthetic scope."
+    },
+    {
+      "id": "DC12",
+      "category": "DC",
+      "title": "Visual concept fidelity across H01 and approved DS01-DS03 references",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "docs/guardian-master/approved-concepts-v1.json",
+        "scripts/h01-recovery/qa_h01_design_fidelity.py"
+      ],
+      "verificationPaths": [
+        "scripts/h01-recovery/qa_h01_recovery.py",
+        "scripts/h01-recovery/certified_r4_reference.py",
+        "scripts/test-xxiv-conformance-core.cjs"
+      ],
+      "positiveControls": [
+        "H01 64/64 + drawers 48/48 passed on 2423ff748; DS01-DS03 reference SHA-256 hashes verified"
+      ],
+      "negativeControls": [
+        "PNG identity hash and dimension checks fail on altered reference binaries"
+      ],
+      "remainingLimits": "Commit 2 binds exported full-page comparisons directly against DS01-DS03 reference PNGs; DS04 reference remains unattached."
+    },
+    {
+      "id": "DC13",
+      "category": "DC",
+      "title": "Contextual return navigation and search continuity",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "components/health-intelligence/ContextualSearchHost.tsx",
+        "lib/navigation/return-context.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-one-vault-j02-j05-chromium.cjs",
+        "scripts/h01-recovery/qa_acquisition_continuity.py"
+      ],
+      "positiveControls": [
+        "J02-J05 search host and AQ01-AQ03/ST03 exported return routes pass in CI"
+      ],
+      "negativeControls": [
+        "Unsafe/external return_to targets sanitized by safeReturnTarget"
+      ],
+      "remainingLimits": "Commit 2 adds exported DS03 return-target continuity and warm multi-route navigation telemetry."
+    },
+    {
+      "id": "DC14",
+      "category": "DC",
+      "title": "Operational feedback, Home/Brain snapshots and outbox surfacing",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ToastProvider.tsx",
+        "contexts/HealthIntelligenceContext.tsx",
+        "hooks/useSyncQueue.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-one-vault-j01-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Sanitized errors, durable outbox states and cold-restart persistence verified"
+      ],
+      "negativeControls": [
+        "Raw exception leakage and duplicate outbox confirmation blocked"
+      ],
+      "remainingLimits": "Full production network/revocation edge matrix requires separate runtime validation."
+    },
+    {
+      "id": "DC15",
+      "category": "DC",
+      "title": "Fail-closed release policy requiring same-SHA workflow certification before promotion",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "scripts/vault-android-release-policy.cjs",
+        "scripts/vault-publish-verified-action.sh",
+        ".github/workflows/promote-android-run.yml"
+      ],
+      "verificationPaths": [
+        "scripts/test-vault-android-promotion-policy.cjs",
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-v63-release-gate.mjs"
+      ],
+      "positiveControls": [
+        "Requires completed/success of both guardian-xxi-phase-f.yml and guardian-xxii-phase-g-focused.yml on exact expectedSha without circular build dependency",
+        "39/39 unit and CLI policy checks pass locally"
+      ],
+      "negativeControls": [
+        "Rejects missing workflows, divergent head_sha, in_progress, cancelled, failure, skipped, foreign repo and missing sha-runs.json CLI arg"
+      ],
+      "remainingLimits": "Release promotion workflow itself remains gated under HOLD pending Guardian MASTER sign-off and physical Android testing."
+    },
+    {
+      "id": "DC16",
+      "category": "DC",
+      "title": "Custom DatePicker using shared modal guard without dual keydown ownership",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/DatePicker.tsx",
+        "hooks/useModalGuard.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Escape/Back/focus/lower-layer preservation at two viewport sizes accepted in #7808318928"
+      ],
+      "negativeControls": [
+        "Nested modal unexpected date mutation throws on unintended dismissal"
+      ],
+      "remainingLimits": "Physical IME/Android WebView keyboard behavior not measured."
+    },
+    {
+      "id": "DC17",
+      "category": "DC",
+      "title": "HealthTimePicker caret stability, draft preservation and strict minute handling",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/saude/HealthTimePicker.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-one-vault-j01-chromium.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "QuickDose and PriorDose numeric inputmode and digit sequence entry verified"
+      ],
+      "negativeControls": [
+        "Invalid or incomplete minute edits prevented from emitting corrupted timestamps"
+      ],
+      "remainingLimits": "Non-primary secondary time fields outside Quick/Pending/DateTime remain outside mounted suite."
+    },
+    {
+      "id": "DC18",
+      "category": "DC",
+      "title": "Distinction between planned shorthand time and recorded clinical fact",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/saude/HealthTimePicker.tsx",
+        "components/PendingDosesModal.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Explicit midnight vs factual hour distinction verified"
+      ],
+      "negativeControls": [
+        "Default-midnight fallback mutation rejected"
+      ],
+      "remainingLimits": "Scoped to audited medication/care consumers."
+    },
+    {
+      "id": "DC19",
+      "category": "DC",
+      "title": "HealthDateTimePicker civil bounds without fabricated midnight conversion",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/saude/HealthDateTimePicker.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Date-only input preserves civil date without fabricating 00:00 timestamp"
+      ],
+      "negativeControls": [
+        "Out-of-bounds and default-midnight mutations rejected"
+      ],
+      "remainingLimits": "Browser Chromium UTC harness timezone; physical device timezone changes tested separately."
+    },
+    {
+      "id": "DC20",
+      "category": "DC",
+      "title": "HealthRelationPicker optgroup/ID scoping and conflict safety",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/saude/HealthRelationPicker.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Valid relationship ID selection and submit verified"
+      ],
+      "negativeControls": [
+        "Disabled optgroup and ambiguous conflict options rejected"
+      ],
+      "remainingLimits": "Fixture-mounted verification of component contract."
+    },
+    {
+      "id": "DC21",
+      "category": "DC",
+      "title": "Input accessibility attributes preserved past props spread",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ui/Input.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Composed aria-invalid and aria-describedby verified on rendered DOM"
+      ],
+      "negativeControls": [
+        "Attribute override by arbitrary caller props rejected"
+      ],
+      "remainingLimits": "Covered on mounted form conformance controls."
+    },
+    {
+      "id": "DC22",
+      "category": "DC",
+      "title": "Button loading state aria-busy and disabled semantics",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ui/Button.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Loading disables interaction and exposes aria-busy=true; accepted in #7808318928"
+      ],
+      "negativeControls": [
+        "Missing type attribute submit hazard resolved"
+      ],
+      "remainingLimits": "Accepted in #7808318928 under delimited scope."
+    },
+    {
+      "id": "DC23",
+      "category": "DC",
+      "title": "SelectionModal generation/scope fencing and late quick-create safety",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/SelectionModal.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Generation and person-scope changes discard stale async results"
+      ],
+      "negativeControls": [
+        "Stale quick-create completion across scope switch rejected"
+      ],
+      "remainingLimits": "Component contract test; physical latency variations not reproduced."
+    },
+    {
+      "id": "DC24",
+      "category": "DC",
+      "title": "DecimalField grammar rejecting scientific exponent notation",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ui/DecimalField.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Comma/dot decimal drafts parse accurately with required gating"
+      ],
+      "negativeControls": [
+        "Exponent notation mutant rejected"
+      ],
+      "remainingLimits": "Covers DecimalField consumers; third-party numeric inputs audited by DC01 AST."
+    },
+    {
+      "id": "DC25",
+      "category": "DC",
+      "title": "DoseHistoricalUnitField distinct administration unit from stock unit",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/hoje/DoseHistoricalUnitField.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-one-vault-j01-chromium.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Explicit historical unit selection preserved distinct from inventory unit"
+      ],
+      "negativeControls": [
+        "Medication switch clears stale unit/package draft"
+      ],
+      "remainingLimits": "Synthetic IndexedDB/unit fixtures; physical TalkBack screen reader check pending."
+    },
+    {
+      "id": "DC26",
+      "category": "DC",
+      "title": "Android modal viewport separation under zoom and virtual keyboard",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "hooks/useAndroidModalViewport.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Viewport clamp separates pinch-zoom from IME resize in BottomSheet"
+      ],
+      "negativeControls": [
+        "Clamp mutation rejected in conformance core"
+      ],
+      "remainingLimits": "Synthetic visualViewport geometry; real Android IME behavior requires device homologation."
+    },
+    {
+      "id": "DC27",
+      "category": "DC",
+      "title": "PersonContext serial selection order, rollback and epoch fence",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "contexts/PersonContext.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs"
+      ],
+      "positiveControls": [
+        "Serial order, failed-write recovery and account epoch invalidation verified"
+      ],
+      "negativeControls": [
+        "Stale selection overwrite across account switches rejected"
+      ],
+      "remainingLimits": "Core lease tests; device storage failure scenarios tested with synthetic ports."
+    },
+    {
+      "id": "DC28",
+      "category": "DC",
+      "title": "ListCard interactive element and keyboard isolation",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/list/ListCard.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Nested link, input, label, select, summary and action button operate independently"
+      ],
+      "negativeControls": [
+        "Card pointer interception mutant rejected"
+      ],
+      "remainingLimits": "Tested on isolated ListCard conformance fixture."
+    },
+    {
+      "id": "DC29",
+      "category": "DC",
+      "title": "ExperiencePreferencesProvider atomic revision, rollback and scoped isolation",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/ExperiencePreferencesProvider.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "A-B-A revision safety, IndexedDB rollback and account isolation verified"
+      ],
+      "negativeControls": [
+        "Deleted final transaction guard and stale feedback mutations rejected"
+      ],
+      "remainingLimits": "Synthetic multi-owner IndexedDB fixture."
+    },
+    {
+      "id": "DC30",
+      "category": "DC",
+      "title": "Executable 42-row conformance catalog and release-gate continuity",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "docs/guardian-master/phase-h-conformance-ledger.json",
+        "scripts/test-v63-release-gate.mjs",
+        "scripts/test-xxiv-conformance-core.cjs"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-v63-release-gate.mjs",
+        "scripts/test-vault-android-promotion-policy.cjs"
+      ],
+      "positiveControls": [
+        "42-row JSON ledger seeded and structurally validated against disk paths in conformance-core"
+      ],
+      "negativeControls": [
+        "Missing row IDs, missing disk paths, false PASS on DS04 and broken DC15 gate fail test-xxiv-conformance-core"
+      ],
+      "remainingLimits": "Commit 2 updates final statuses with full-page DS01-DS03/LF01/LF04 runs and Commit 1 CI evidence IDs."
+    },
+    {
+      "id": "DS01",
+      "category": "DS",
+      "title": "Quiet Home layout fidelity and 320-430 x 100-125% responsive geometry",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "components/home/HomeDailyHero.tsx",
+        "app/page.tsx",
+        "docs/guardian-master/DS01-home.png"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Reference PNG SHA-256 verified and isolated hero component tested across 8 geometries"
+      ],
+      "negativeControls": [
+        "Hash tamper and redundant CTA regressions rejected"
+      ],
+      "remainingLimits": "Commit 2 adds exported full-page `/` suite comparing quiet Home directly against DS01-home.png."
+    },
+    {
+      "id": "DS02",
+      "category": "DS",
+      "title": "Stock reconciliation comparative grouping across /hoje and /saude/medicamentos/historico",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "lib/dose-premium/stock-reconciliation.ts",
+        "app/hoje/page.tsx",
+        "app/saude/medicamentos/historico/page.tsx",
+        "docs/guardian-master/DS02-conferencias-comparativo.png"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Reference PNG SHA-256 verified; component 2+1 grouping rendered across 8 geometries"
+      ],
+      "negativeControls": [
+        "Foreign/covered entries excluded from pending reconciliation counts"
+      ],
+      "remainingLimits": "Commit 2 adds exported full-page comparison of /hoje and /saude/medicamentos/historico plus zero-mutation DB check."
+    },
+    {
+      "id": "DS03",
+      "category": "DS",
+      "title": "Similar document review sheet, safe full inspection and personal/clinical edit journeys",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "components/documents/SimilarDocumentReviewSheet.tsx",
+        "lib/health-documents/similar-document-review.ts",
+        "app/documentos/novo/page.tsx",
+        "app/documentos/editar/page.tsx",
+        "app/saude/documentos/novo/page.tsx",
+        "app/saude/documentos/editar/page.tsx",
+        "docs/guardian-master/DS03-documento-semelhante.png"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Edit guard editCommitted and readback cleanup safety accepted in #7808318928"
+      ],
+      "negativeControls": [
+        "Missing/foreign/offline readback cleanup and cross-scope suggestion leaks blocked"
+      ],
+      "remainingLimits": "Commit 2 adds read-only full existing-document inspection/opening and full-page Playwright verification on all 4 routes."
+    },
+    {
+      "id": "DS04",
+      "category": "DS",
+      "title": "Visual concept fidelity for DP01 collective confirmation",
+      "phaseHStatus": "HOLD_MISSING_REF",
+      "codePaths": [
+        "components/PendingDosesModal.tsx",
+        "docs/guardian-master/approved-concepts-v1.json"
+      ],
+      "verificationPaths": [
+        "scripts/test-one-vault-j01-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Functional collective confirmation modes (7 cases) pass in Chromium"
+      ],
+      "negativeControls": [
+        "Missing approved reference PNG explicitly blocks PASS classification (file: null)"
+      ],
+      "remainingLimits": "HOLD: docs/guardian-master/approved-concepts-v1.json has reference.file=null because original DP01 PNG was never attached; never classify PASS."
+    },
+    {
+      "id": "DS05",
+      "category": "DS",
+      "title": "EvidenceReceiptM119 progressive details disclosure and observed behavior contract",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "components/health-intelligence/EvidenceReceiptM119.tsx",
+        "docs/guardian-master/approved-concepts-v1.json"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Progressive details stay closed by default and expand cleanly on interaction"
+      ],
+      "negativeControls": [
+        "Observed behavior contract rejects unrequested open details or video commit"
+      ],
+      "remainingLimits": "Private owner video reference excluded from repo; additional origins outside mounted suite untested."
+    },
+    {
+      "id": "LF01",
+      "category": "LF",
+      "title": "Local-first warm search and exported route navigation continuity",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "components/health-intelligence/ContextualSearchHost.tsx",
+        "lib/navigation/return-context.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-one-vault-j02-j05-chromium.cjs",
+        "scripts/h01-recovery/qa_acquisition_continuity.py"
+      ],
+      "positiveControls": [
+        "Search host warm query latency and acquisition route continuity pass in CI"
+      ],
+      "negativeControls": [
+        "Foreign scoped rows excluded from search results"
+      ],
+      "remainingLimits": "Commit 2 adds exported multi-route warm navigation and contextual return checks across Home/Today/Docs/History."
+    },
+    {
+      "id": "LF02",
+      "category": "LF",
+      "title": "Shared directory and HealthIntelligence snapshot reuse eliminating redundant reads",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "contexts/PersonContext.tsx",
+        "contexts/HealthIntelligenceContext.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-one-vault-j02-j05-chromium.cjs"
+      ],
+      "positiveControls": [
+        "40 redundant PersonContext queries avoided; 13->0 shared supply reads when HealthIntelligence snapshot ready"
+      ],
+      "negativeControls": [
+        "Cross-scope/pending snapshots never leak foreign data or block cold direct fallback"
+      ],
+      "remainingLimits": "Synthetic hook-port measurements; global app route query profiling remains partial."
+    },
+    {
+      "id": "LF03",
+      "category": "LF",
+      "title": "Local-first authority gate eliminating blocking remote enrollment checks (PERF11)",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "lib/sync/macro02-authority.ts"
+      ],
+      "verificationPaths": [
+        "scripts/benchmark-guardian-xxi-perf11.cjs",
+        "scripts/compare-guardian-xxi-perf11-ui.cjs",
+        "scripts/test-one-vault-j01-chromium.cjs"
+      ],
+      "positiveControls": [
+        "80ms simulated delay P95 drops 1057->108ms (3 items) and 297->73ms (1 item) with 0 blocking remote auth calls"
+      ],
+      "negativeControls": [
+        "Hold/unavailable/invalid device markers block writes while preserving user drafts; 0ms adverse variance retained"
+      ],
+      "remainingLimits": "Simulated browser/port delay only; no remote cloud ACK or physical Android measurement."
+    },
+    {
+      "id": "LF04",
+      "category": "LF",
+      "title": "Epoch/scope guard and mount stability across exported route navigation",
+      "phaseHStatus": "PARTIAL_SYNTHETIC_PENDING_FULLPAGE",
+      "codePaths": [
+        "contexts/PersonContext.tsx",
+        "components/health-intelligence/ContextualSearchHost.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-one-vault-j02-j05-chromium.cjs"
+      ],
+      "positiveControls": [
+        "Account epoch invalidation and legitimate remount behavior pass in core and search suites"
+      ],
+      "negativeControls": [
+        "Stale cross-epoch selection mutations rejected"
+      ],
+      "remainingLimits": "Commit 2 adds exported multi-route mount/return stability checks without duplicate nav mounts."
+    },
+    {
+      "id": "LF05",
+      "category": "LF",
+      "title": "Shared HealthIntelligence grouping equivalence without redundant recomputation",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "contexts/HealthIntelligenceContext.tsx"
+      ],
+      "verificationPaths": [
+        "scripts/test-vault-ce13-brain-realtime.cjs"
+      ],
+      "positiveControls": [
+        "Brain grouping equivalence and snapshot stability verified across 1000-record benchmark"
+      ],
+      "negativeControls": [
+        "Expired/foreign group mutation rejected"
+      ],
+      "remainingLimits": "Node/synthetic Brain benchmark; physical mobile device CPU profiling pending."
+    },
+    {
+      "id": "LF06",
+      "category": "LF",
+      "title": "Shared lifecycle runtime isolation across web listeners, bridge and civil timer",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "lib/ui/vault-lifecycle-runtime.ts",
+        "lib/ui/vault-lifecycle.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-shared-lifecycle.cjs"
+      ],
+      "positiveControls": [
+        "6 consumers over 20 cycles share listeners without starving healthy subscribers or civil timer"
+      ],
+      "negativeControls": [
+        "Two fault-injection subscriber failure mutants isolated and rejected"
+      ],
+      "remainingLimits": "Web/bridge lifecycle runtime; native Android process death/background kill remains physical."
+    },
+    {
+      "id": "LF07",
+      "category": "LF",
+      "title": "Durable local outbox, clinical attachment ACK and PostgreSQL RX04 idempotence",
+      "phaseHStatus": "SYNTHETIC_EVIDENCE",
+      "codePaths": [
+        "hooks/useSyncQueue.ts",
+        "lib/health-documents/gallery-upload-journal.ts",
+        "lib/repositories/documents.ts"
+      ],
+      "verificationPaths": [
+        "scripts/test-xxiv-conformance-core.cjs",
+        "scripts/test-one-vault-j01-chromium.cjs"
+      ],
+      "positiveControls": [
+        "RX04 PostgreSQL concurrency, cold IndexedDB persistence and transactional clinical attachment finalizer pass"
+      ],
+      "negativeControls": [
+        "Stale revision, foreign owner, ACK-loss and rollback mutants rejected"
+      ],
+      "remainingLimits": "Synthetic ports and CI PostgreSQL lab; real Supabase production network recovery requires device testing."
+    }
+  ]
+}
