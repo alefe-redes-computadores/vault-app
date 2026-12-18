@@ -278,8 +278,10 @@ def verify_ds02_reconciliation(browser, out_dir: Path, ref_meta: dict):
     p.on('pageerror', lambda e: errors.append(str(e)[:400]))
     cells = []
     try:
+        h.AUTH_MODE = 'premium'
         q.login(p)
         seed_indexeddb(p, payload)
+        h.seed_device(p)
         before = read_store_snapshot(p)
 
         for width in (360, 430):
@@ -320,6 +322,7 @@ def verify_ds02_reconciliation(browser, out_dir: Path, ref_meta: dict):
         require(after['logs'] == before['logs'], 'DS02 mutated doseLogs in read-only route')
         require(not errors, f'DS02 runtime pageerror: {errors}')
     finally:
+        h.AUTH_MODE = 'legacy'
         ctx.close()
 
     comparison = {
@@ -498,6 +501,7 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
         p.locator('label:has-text("Tipo de documento") + button').click()
         p.get_by_role('dialog').get_by_role('button', name=re.compile(r'^CPF\b')).first.click()
+        expect(p.get_by_role('dialog')).to_have_count(0)
         p.get_by_label('Título do documento *').fill('Novo CPF Distinto QA')
         p.get_by_role('button', name='Próximo', exact=True).click()
         p.get_by_label('Número do CPF *').fill('11122233344')
@@ -581,6 +585,7 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
         expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
         p.locator('label:has-text("Tipo de documento") + button').click()
         p.get_by_role('dialog').get_by_role('button', name=re.compile(r'Documento de fornecimento SUS')).first.click()
+        expect(p.get_by_role('dialog')).to_have_count(0)
         p.get_by_label('Título do documento *').fill('Novo SUS Distinto QA')
         p.get_by_role('button', name='Próximo', exact=True).click()
         p.get_by_placeholder('DD/MM/AAAA').fill('20/11/2026')
@@ -616,7 +621,7 @@ def verify_ds03_journeys(browser, out_dir: Path, ref_meta: dict):
 
         # 4) /saude/documentos/editar: duplicate check -> safe inspection -> contextual open & return -> cancel -> distinct/foreign save preserving attachment
         p.goto(q.ORIGIN + f'/saude/documentos/editar?id={DOC_SAUDE_EDITABLE}')
-        expect(p.get_by_label('Título do documento *')).to_be_visible(timeout=45000)
+        expect(p.get_by_label('Título do documento *')).to_have_value('Protocolo SUS Editável QA', timeout=45000)
         p.get_by_role('button', name='Próximo', exact=True).click()
         p.get_by_label('Protocolo').fill('SUS-QA-9001')
         p.get_by_role('button', name='Próximo', exact=True).click()
@@ -676,8 +681,10 @@ def verify_lf01_lf04_continuity(browser, out_dir: Path):
     p.on('pageerror', lambda e: errors.append(str(e)[:400]))
     steps = []
     try:
+        h.AUTH_MODE = 'premium'
         q.login(p)
         seed_indexeddb(p, payload)
+        h.seed_device(p)
         routes = [
             ('Hoje', '/hoje', 'button', True),
             ('Saúde', '/saude/minha-saude', 'button', True),
@@ -705,6 +712,7 @@ def verify_lf01_lf04_continuity(browser, out_dir: Path):
             steps.append({'route': target, 'via': mode, 'elapsedMs': elapsed_ms, 'navCount': nav_count, 'expectNav': expect_nav})
         require(not errors, f'LF01/LF04 runtime pageerror: {errors}')
     finally:
+        h.AUTH_MODE = 'legacy'
         ctx.close()
 
     report = {'contract': 'LF01_LF04', 'steps': steps, 'singleNavStable': True, 'passed': True}
