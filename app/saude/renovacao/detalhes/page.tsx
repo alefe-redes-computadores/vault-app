@@ -1,5 +1,6 @@
 // app/saude/renovacao/detalhes/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import { prescriptionDay } from "@/lib/health-intelligence/prescription-lifecycle";
 import { safeReturnTarget, withReturnTarget } from "@/lib/navigation/return-context";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
@@ -240,6 +241,8 @@ function DetalhesRenovacaoContent() {
     useState(
       false
     );
+  const [attachmentViewerOpen, setAttachmentViewerOpen] =
+    useState(false);
 
   const [
     isMenuFlutuanteOpen,
@@ -1030,30 +1033,39 @@ function DetalhesRenovacaoContent() {
             {/* ANEXO */}
 
             {renovacao.anexo_url && (
-              <a
-                href={
-                  renovacao.anexo_url
-                }
-                target="_blank"
-                rel="noreferrer"
-                className="mt-4 flex items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-ice transition-colors hover:bg-ice/20"
-              >
-                <div className="flex items-center gap-2 text-xs font-semibold">
-                  <FileText
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentViewerOpen(true)}
+                  className="mt-4 flex w-full items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-left text-ice transition-colors hover:bg-ice/20"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <FileText
+                      size={
+                        16
+                      }
+                    />
+
+                    {eventPresentation?.attachmentLabel || "Ver anexo"}
+                  </div>
+
+                  <ExternalLink
                     size={
-                      16
+                      14
                     }
                   />
-
-                  {eventPresentation?.attachmentLabel || "Ver anexo"}
-                </div>
-
-                <ExternalLink
-                  size={
-                    14
-                  }
+                </button>
+                <VaultAttachmentViewer
+                  open={attachmentViewerOpen}
+                  onClose={() => setAttachmentViewerOpen(false)}
+                  items={[{
+                    id: renovacao.id || "renovacao-anexo",
+                    label: eventPresentation?.attachmentLabel || "Receita anexada",
+                    filename: `Receita — ${eventPresentation?.attachmentLabel || "Anexo"}.pdf`,
+                    url: renovacao.anexo_url,
+                  }]}
                 />
-              </a>
+              </>
             )}
           </motion.div>
         {(relationSnapshot?.documento || linkedWithdrawals.length > 0) && <section id="renovacao-relacoes" aria-label="Relações deste evento" className="scroll-mt-24 space-y-2 rounded-[24px] border border-surface-border/50 bg-surface p-4"><div><p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-ink-muted">Relações comprovadas</p><h2 className="mt-1 text-sm font-semibold text-ink-primary">Documento e retiradas</h2></div>{relationSnapshot?.documento?.type==="receita" && <div className="rounded-xl bg-surface-raised p-3 text-xs text-ink-muted"><p>Emissão registrada: {prescriptionDay(relationSnapshot.documento.metadata?.prescription_date) ? formatDateDisplay(prescriptionDay(relationSnapshot.documento.metadata?.prescription_date)!) : "Não informada"}</p><p className="mt-1">Vencimento registrado no documento: {prescriptionDay(relationSnapshot.documento.metadata?.expiry_date) ? formatDateDisplay(prescriptionDay(relationSnapshot.documento.metadata?.expiry_date)!) : "Não informado"}</p><p className="mt-1 text-[10px]">Datas documentais não confirmam, por si só, validade legal ou disponibilidade para nova dispensação.</p></div>}{relationSnapshot?.documento?.id && <button type="button" onClick={()=>router.push(withReturnTarget(`/saude/documentos/detalhes?id=${encodeURIComponent(relationSnapshot.documento!.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`))} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-400/[0.06] px-3 text-left text-xs font-semibold text-violet-200"><FileText size={14}/><span className="flex-1">{relationSnapshot.documento.title||"Documento de saúde vinculado"}</span><ChevronRight size={14}/></button>}{linkedWithdrawals.map(item=><button type="button" key={item.id} onClick={()=>router.push(withReturnTarget(`/saude/retiradas/detalhes?id=${encodeURIComponent(item.id!)}`,`/saude/renovacao/detalhes?id=${encodeURIComponent(renovacao.id!)}`))} className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.06] px-3 text-left text-xs font-semibold text-emerald-300"><Receipt size={14}/><span className="flex-1">{item.renovacao_realizada_id===renovacao.id?"Recebimento":"Origem"} · retirada de {formatDateDisplay(item.data)}</span><ChevronRight size={14}/></button>)}</section>}

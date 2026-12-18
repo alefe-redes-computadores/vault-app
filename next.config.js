@@ -30,6 +30,10 @@ const nextConfig = {
 
   reactStrictMode: true,
   env: { NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT: vaultEmbeddedCommit },
+  webpack: (config) => {
+    config.resolve.alias.canvas = false;
+    return config;
+  },
 
   // G4-01: mitigacao experimental APENAS no build PWA da Vercel.
   // Nao altera export Android, Sentry, sourcemaps ou desenvolvimento.

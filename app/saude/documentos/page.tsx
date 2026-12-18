@@ -1,5 +1,6 @@
 // app/saude/documentos/page.tsx
 "use client";
+import { regularizeScopedDocumentAttachmentNames } from "@/lib/repositories/documents";
 import { DOMAIN_CONFIG, DOMAIN_ORDER, normalizeSearch, getMetadataString, getDocumentDate, getSortableDate, formatFullDate, formatShortDate, getMonthKey, formatMonthLabel, getDocumentTypeLabel, getDocumentIcon, getCompactMedicationDocumentLabel, getMedicationColors, getMedicationPrimaryColor, extractLegacyPrescriptionMedicationName, findUniqueLegacyPrescriptionMedication, getPrescriptionMedicationId, getPrescriptionAlert, getRegistroDescription, documentSearchFields } from "@/lib/health-documents/archive-presentation";
 import type { ClinicalDomainId, PrescriptionStatus, PrescriptionAlert, DocumentViewModel, ParentGroup, DomainGroup, CardElementRef } from "@/lib/health-documents/archive-presentation";
 
@@ -3216,6 +3217,11 @@ export default function DocumentsPage() {
   // ==========================================================
   // ACTIVE PERSON CONTEXT RESET
   // ==========================================================
+
+  useEffect(() => {
+    if (!activePersonId) return;
+    void regularizeScopedDocumentAttachmentNames(activePersonId).catch(() => {});
+  }, [activePersonId]);
 
   useEffect(
     () => {

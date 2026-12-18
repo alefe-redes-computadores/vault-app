@@ -1,5 +1,6 @@
 // app/saude/exames/detalhes/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import {operationFeedback} from "@/lib/user-operation-feedback";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {treatmentColorR03} from "@/lib/health-profile/treatment-preferences-r03";
@@ -244,6 +245,8 @@ function DetalhesExameContent() {
     showDeleteModal,
     setShowDeleteModal,
   ] =
+    useState(false);
+  const [attachmentViewerOpen, setAttachmentViewerOpen] =
     useState(false);
 
   const [
@@ -1421,30 +1424,39 @@ function DetalhesExameContent() {
             )}
 
             {exame.anexo_url && (
-              <a
-                href={
-                  exame.anexo_url
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 flex items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-ice transition-colors hover:bg-ice/20"
-              >
-                <div className="flex min-w-0 items-center gap-2 text-xs font-semibold">
-                  <FileText
-                    size={16}
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentViewerOpen(true)}
+                  className="mt-2 flex w-full items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-left text-ice transition-colors hover:bg-ice/20"
+                >
+                  <div className="flex min-w-0 items-center gap-2 text-xs font-semibold">
+                    <FileText
+                      size={16}
+                      className="shrink-0"
+                    />
+
+                    <span className="truncate">
+                      Ver Anexo / Laudo
+                    </span>
+                  </div>
+
+                  <ExternalLink
+                    size={14}
                     className="shrink-0"
                   />
-
-                  <span className="truncate">
-                    Ver Anexo / Laudo
-                  </span>
-                </div>
-
-                <ExternalLink
-                  size={14}
-                  className="shrink-0"
+                </button>
+                <VaultAttachmentViewer
+                  open={attachmentViewerOpen}
+                  onClose={() => setAttachmentViewerOpen(false)}
+                  items={[{
+                    id: exame.id || "exame-anexo",
+                    label: exame.nome || "Anexo do exame",
+                    filename: `Exame — ${exame.nome || "Laudo"}.pdf`,
+                    url: exame.anexo_url,
+                  }]}
                 />
-              </a>
+              </>
             )}
           </motion.div>
 

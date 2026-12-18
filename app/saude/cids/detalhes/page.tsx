@@ -1,5 +1,6 @@
 // app/saude/cids/detalhes/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {treatmentColorR03} from "@/lib/health-profile/treatment-preferences-r03";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
@@ -710,6 +711,7 @@ function CidDetalhesContent() {
     useState<Cid | null>(
       null
     );
+  const [attachmentViewerOpen, setAttachmentViewerOpen] = useState(false);
 
   const [
     tratamentos,
@@ -1780,29 +1782,36 @@ function CidDetalhesContent() {
                 )}
 
                 {cid.anexo_url && (
-                  <a
-                    href={
-                      cid.anexo_url
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() =>
-                      trigger(
-                        "vibrate"
-                      )
-                    }
-                    className="flex items-center justify-between rounded-2xl border border-ice/15 bg-ice/5 p-3 transition-all active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Paperclip
-                        size={
-                          16
-                        }
-                        className="text-ice"
-                      />
-
-                      <div>
-                        <p className="text-[10px] uppercase tracking-wider text-ink-faint">
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        trigger("vibrate");
+                        setAttachmentViewerOpen(true);
+                      }}
+                      className="flex w-full items-center justify-between rounded-2xl border border-ice/15 bg-ice/5 p-3 text-left transition-all active:scale-[0.99]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Paperclip size={16} className="text-ice" />
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-ink-faint">Anexo</p>
+                          <p className="text-xs font-semibold text-ink-primary">Visualizar comprovante</p>
+                        </div>
+                      </div>
+                      <ExternalLink size={14} className="text-ink-muted" />
+                    </button>
+                    <VaultAttachmentViewer
+                      open={attachmentViewerOpen}
+                      onClose={() => setAttachmentViewerOpen(false)}
+                      items={[{
+                        id: cid.id || "cid-anexo",
+                        label: cid.descricao || cid.codigo || "Comprovante do diagnóstico",
+                        filename: `Diagnóstico — ${cid.codigo || "CID"}.pdf`,
+                        url: cid.anexo_url,
+                      }]}
+                    />
+                  </>
+                )}
                           Anexo
                         </p>
 

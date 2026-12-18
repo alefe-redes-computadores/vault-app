@@ -1577,3 +1577,112 @@ export const documentsRepository = {
     return safeId;
   },
 };
+
+export async function regularizeScopedDocumentAttachmentNames(personId: string): Promise<number> {
+  const safePersonId = personId.trim();
+  if (!safePersonId) return 0;
+  const { data: { user } } = await getLocalFirstAuthUser();
+  if (!user?.id) return 0;
+
+  const {
+    isGenericAttachmentName,
+    buildIntelligentAttachmentName,
+  } = await import("@/lib/health-documents/attachment-presentation-names");
+
+  const docs = await db.documents
+    .where("person_id")
+    .equals(safePersonId)
+    .filter((d) => d.user_id === user.id && !d.deleted_at && Array.isArray(d.attachments) && d.attachments.length > 0)
+    .toArray();
+
+  if (!docs.length) return 0;
+  const meds = await db.medicamentos.where("person_id").equals(safePersonId).filter((m) => m.user_id === user.id).toArray();
+  const medById = new Map(meds.filter((m) => m.id).map((m) => [m.id!, m]));
+
+  let regularized = 0;
+  const now = new Date().toISOString();
+
+  for (const doc of docs) {
+    if (!doc.id) continue;
+    const med =
+      (doc.entidade_tipo === "medicamento" && doc.entidade_id ? medById.get(doc.entidade_id) : undefined) ??
+      (typeof doc.metadata?.medicamento_id === "string" ? medById.get(doc.metadata.medicamento_id) : undefined);
+
+    const dateIso =
+      (typeof doc.metadata?.prescription_date === "string" && doc.metadata.prescription_date) ||
+      (typeof doc.metadata?.data_exame === "string" && doc.metadata.data_exame) ||
+      (typeof doc.metadata?.date === "string" && doc.metadata.date) ||
+      doc.created_at?.slice(0, 10) ||
+      undefined;
+
+    let changed = false;
+    const nextAttachments = doc.attachments.map((att, index) => {
+      if (!att || att.display_name_origin === "manual") return att;
+      if (att.display_name && !isGenericAttachmentName(att.display_name)) return att;
+      if (!isGenericAttachmentName(att.name)) return att;
+
+      const intelligent = buildIntelligentAttachmentName({
+        docType: doc.type,
+        docTitle: doc.title,
+        entityName: med?.nome,
+        presentation: med?.dosagem,
+        dateIso,
+        originalName: att.original_name || att.name,
+        index,
+        total: doc.attachments.length,
+      });
+
+      if (!intelligent || intelligent === att.name || isGenericAttachmentName(intelligent)) return att;
+      changed = true;
+      return {
+        ...att,
+        original_name: att.original_name || att.name,
+        display_name: intelligent,
+        display_name_origin: "document_context_v1" as const,
+        display_name_at: now,
+      };
+    });
+
+    if (changed) {
+      try {
+        await documentsRepository.update(doc.id, safePersonId, { attachments: nextAttachments });
+        regularized++;
+      } catch {
+        // Non-blocking best-effort per document; concurrent edits stay untouched.
+      }
+    }
+  }
+
+  return regularized;
+}
+
+export async function restoreOriginalAttachmentName(
+  docId: string,
+  personId: string,
+  attachmentId: string
+): Promise<boolean> {
+  const safePersonId = personId.trim();
+  if (!safePersonId || !docId) return false;
+  const { data: { user } } = await getLocalFirstAuthUser();
+  if (!user?.id) return false;
+
+  const doc = await db.documents.get(docId);
+  if (!doc || doc.user_id !== user.id || doc.person_id !== safePersonId) return false;
+
+  let changed = false;
+  const nextAttachments = doc.attachments.map((att) => {
+    if (att.id !== attachmentId || !att.original_name) return att;
+    changed = true;
+    return {
+      ...att,
+      name: att.original_name,
+      display_name: undefined,
+      display_name_origin: undefined,
+      display_name_at: undefined,
+    };
+  });
+
+  if (!changed) return false;
+  await documentsRepository.update(docId, safePersonId, { attachments: nextAttachments });
+  return true;
+}

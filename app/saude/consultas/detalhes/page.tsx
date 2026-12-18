@@ -1,5 +1,6 @@
 // app/saude/consultas/detalhes/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import {focusedVisitDocumentH} from "@/lib/health-intelligence/feature-discovery";
 import {useSharedHealthIntelligence} from "@/contexts/HealthIntelligenceContext";
 import {useVaultDiscoveryPreferences} from "@/hooks/useVaultDiscoveryPreferences";
@@ -401,6 +402,7 @@ function DetalhesConsultaContent() {
     );
 
   const [isDeleting,setIsDeleting]=useState(false);
+  const [attachmentViewerOpen,setAttachmentViewerOpen]=useState(false);
 
   // ==========================================================
   // PERSON-OWNED SECOND BARRIERS
@@ -1291,16 +1293,13 @@ function DetalhesConsultaContent() {
                   </p>
                 </div>
 
-                <a
-                  href={
-                    consulta.anexo_url
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-ice/20 bg-ice/5 px-4 py-3 text-sm font-medium text-ice transition-colors hover:bg-ice/10"
+                <button
+                  type="button"
+                  onClick={() => setAttachmentViewerOpen(true)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-ice/20 bg-ice/5 px-4 py-3 text-left text-sm font-medium text-ice transition-colors hover:bg-ice/10"
                 >
                   <span className="truncate">
-                    Abrir anexo
+                    Visualizar anexo
                   </span>
 
                   <ExternalLink
@@ -1309,7 +1308,17 @@ function DetalhesConsultaContent() {
                     }
                     className="shrink-0"
                   />
-                </a>
+                </button>
+                <VaultAttachmentViewer
+                  open={attachmentViewerOpen}
+                  onClose={() => setAttachmentViewerOpen(false)}
+                  items={[{
+                    id: consulta.id || "consulta-anexo",
+                    label: consulta.especialidade || "Anexo da consulta",
+                    filename: `Consulta — ${consulta.especialidade || "Registro"}.pdf`,
+                    url: consulta.anexo_url,
+                  }]}
+                />
               </div>
             )}
           </motion.div>

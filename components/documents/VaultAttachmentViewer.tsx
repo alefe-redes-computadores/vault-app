@@ -1,0 +1,384 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Loader2,
+  RotateCcw,
+  Share2,
+  ShieldCheck,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { useModalGuard } from "@/hooks/useModalGuard";
+import { useAndroidModalViewport } from "@/hooks/useAndroidModalViewport";
+import { deliverAttachmentFile } from "@/lib/documents/attachment-delivery";
+import { loadPdfDocumentFromBytes, renderPdfPageToCanvas } from "@/lib/documents/pdf-canvas-renderer";
+import { useToast } from "@/components/ToastProvider";
+
+export interface VaultViewerItem {
+  id: string;
+  label: string;
+  filename: string;
+  url: string;
+  mimeType?: string;
+}
+
+function isPdfItem(item: VaultViewerItem): boolean {
+  if (item.mimeType?.toLowerCase().includes("pdf")) return true;
+  if (/\.pdf(?:[?#]|$)/i.test(item.filename) || /\.pdf(?:[?#]|$)/i.test(item.url)) return true;
+  return false;
+}
+
+export function VaultAttachmentViewer({
+  open,
+  items,
+  initialIndex = 0,
+  onClose,
+}: {
+  open: boolean;
+  items: readonly VaultViewerItem[];
+  initialIndex?: number;
+  onClose: () => void;
+}) {
+  const [portalReady, setPortalReady] = useState(false);
+  const [index, setIndex] = useState(initialIndex);
+  const [zoom, setZoom] = useState(1);
+  const [pageNum, setPageNum] = useState(1);
+  const [numPages, setNumPages] = useState(1);
+  const [loadingPdf, setLoadingPdf] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<"download" | "share" | null>(null);
+  const [confirmExternal, setConfirmExternal] = useState(false);
+  const pdfDocRef = useRef<Awaited<ReturnType<typeof loadPdfDocumentFromBytes>> | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setIndex(Math.min(Math.max(0, initialIndex), Math.max(0, items.length - 1)));
+      setZoom(1);
+      setPageNum(1);
+      setErrorMsg(null);
+      setConfirmExternal(false);
+    }
+  }, [open, initialIndex, items.length]);
+
+  useModalGuard({ open: open && portalReady, dialogRef, layerRef, onClose });
+  const { layerStyle } = useAndroidModalViewport(open && portalReady);
+
+  const current = items[index] ?? null;
+  const pdfMode = current ? isPdfItem(current) : false;
+
+  useEffect(() => {
+    if (!open || !current || !pdfMode) {
+      pdfDocRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    setLoadingPdf(true);
+    setErrorMsg(null);
+    setPageNum(1);
+    setNumPages(1);
+
+    void (async () => {
+      try {
+        const res = await fetch(current.url, { credentials: "same-origin" });
+        if (!res.ok) throw new Error("Não foi possível carregar o PDF protegido.");
+        const buffer = await res.arrayBuffer();
+        if (cancelled) return;
+        const pdf = await loadPdfDocumentFromBytes(buffer);
+        if (cancelled) {
+          void pdf.destroy?.();
+          return;
+        }
+        pdfDocRef.current = pdf;
+        setNumPages(pdf.numPages || 1);
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : "Não foi possível renderizar o PDF.");
+        }
+      } finally {
+        if (!cancelled) setLoadingPdf(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      const doc = pdfDocRef.current;
+      pdfDocRef.current = null;
+      if (doc) void doc.destroy?.();
+    };
+  }, [open, current?.id, current?.url, pdfMode]);
+
+  useEffect(() => {
+    if (!open || !pdfMode || loadingPdf || errorMsg || !pdfDocRef.current || !canvasRef.current) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!pdfDocRef.current || !canvasRef.current) return;
+        await renderPdfPageToCanvas({
+          pdf: pdfDocRef.current,
+          pageNumber: pageNum,
+          canvas: canvasRef.current,
+          scale: Math.max(0.75, Math.min(3, zoom * 1.15)),
+        });
+      } catch {
+        if (!cancelled) setErrorMsg("Não foi possível exibir esta página do PDF.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, pdfMode, loadingPdf, errorMsg, pageNum, zoom, numPages]);
+
+  if (!open || !portalReady || !current) return null;
+
+  const handleDeliver = async (mode: "download" | "share") => {
+    if (busyAction) return;
+    setBusyAction(mode);
+    try {
+      await deliverAttachmentFile({
+        url: current.url,
+        filename: current.filename,
+        mode,
+      });
+      if (mode === "download") showToast("Arquivo salvo com nome inteligente.", "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Não foi possível concluir a ação.", "error");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return createPortal(
+    <div
+      ref={layerRef}
+      style={layerStyle}
+      role="presentation"
+      className="fixed inset-0 z-[120] flex flex-col bg-void/98 text-ink-primary backdrop-blur-md"
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={current.label}
+        className="flex h-full min-h-0 flex-col outline-none"
+      >
+        <header className="flex items-center gap-2 border-b border-surface-border/60 bg-surface/95 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar visualizador"
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-primary"
+          >
+            <X size={18} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-ink-primary">{current.label}</p>
+            <p className="text-[11px] text-ink-muted">
+              {items.length > 1 ? `Anexo ${index + 1} de ${items.length}` : pdfMode ? `PDF · Página ${pageNum} de ${numPages}` : "Imagem"}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Baixar arquivo"
+            disabled={busyAction !== null}
+            onClick={() => void handleDeliver("download")}
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-secondary disabled:opacity-45"
+          >
+            {busyAction === "download" ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
+          </button>
+          <button
+            type="button"
+            aria-label="Compartilhar arquivo"
+            disabled={busyAction !== null}
+            onClick={() => void handleDeliver("share")}
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-secondary disabled:opacity-45"
+          >
+            {busyAction === "share" ? <Loader2 size={17} className="animate-spin" /> : <Share2 size={17} />}
+          </button>
+          <button
+            type="button"
+            aria-label="Abrir fora do VAULT"
+            onClick={() => setConfirmExternal((v) => !v)}
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-muted"
+          >
+            <ExternalLink size={16} />
+          </button>
+        </header>
+
+        {confirmExternal && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/25 bg-amber-500/10 px-4 py-2 text-xs text-amber-100">
+            <span>Abrir fora do VAULT interrompe a visualização protegida.</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmExternal(false)}
+                className="min-h-9 rounded-lg border border-surface-border px-3 font-semibold text-ink-primary"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmExternal(false);
+                  void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
+                }}
+                className="min-h-9 rounded-lg bg-amber-400 px-3 font-semibold text-void"
+              >
+                Confirmar abertura
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3">
+          {errorMsg ? (
+            <div className="max-w-sm space-y-3 rounded-2xl border border-surface-border bg-surface p-5 text-center">
+              <p className="text-sm font-semibold text-ink-primary">Não foi possível exibir este anexo</p>
+              <p className="text-xs text-ink-muted">{errorMsg}</p>
+              <button
+                type="button"
+                onClick={() => void handleDeliver("download")}
+                className="min-h-11 w-full rounded-xl bg-ice px-4 text-xs font-semibold text-void"
+              >
+                Baixar para conferir ({current.filename})
+              </button>
+            </div>
+          ) : pdfMode ? (
+            loadingPdf ? (
+              <div className="flex items-center gap-2 text-sm text-ink-muted">
+                <Loader2 size={18} className="animate-spin text-emerald-300" />
+                Carregando documento...
+              </div>
+            ) : (
+              <div className="flex min-h-full items-start justify-center">
+                <canvas ref={canvasRef} className="max-w-none rounded-lg shadow-xl" />
+              </div>
+            )
+          ) : (
+            <img
+              src={current.url}
+              alt={current.label}
+              onError={() => setErrorMsg("Imagem indisponível offline ou expirada.")}
+              style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
+              className="max-h-full max-w-full rounded-lg object-contain transition-transform duration-150"
+            />
+          )}
+        </div>
+
+        <footer className="space-y-2 border-t border-surface-border/60 bg-surface/95 px-3 py-2 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Diminuir zoom"
+                onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-secondary"
+              >
+                <ZoomOut size={16} />
+              </button>
+              <span className="min-w-[3.25rem] text-center text-xs font-semibold tabular-nums text-ink-primary">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="Aumentar zoom"
+                onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-secondary"
+              >
+                <ZoomIn size={16} />
+              </button>
+              {zoom !== 1 && (
+                <button
+                  type="button"
+                  aria-label="Ajustar zoom"
+                  onClick={() => setZoom(1)}
+                  className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-muted"
+                >
+                  <RotateCcw size={15} />
+                </button>
+              )}
+            </div>
+
+            {pdfMode && numPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Página anterior"
+                  disabled={pageNum <= 1}
+                  onClick={() => setPageNum((p) => Math.max(1, p - 1))}
+                  className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised disabled:opacity-40"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <span className="px-2 text-xs tabular-nums text-ink-secondary">
+                  {pageNum}/{numPages}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Próxima página"
+                  disabled={pageNum >= numPages}
+                  onClick={() => setPageNum((p) => Math.min(numPages, p + 1))}
+                  className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised disabled:opacity-40"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {items.length > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Anexo anterior"
+                  disabled={index <= 0}
+                  onClick={() => {
+                    setIndex((i) => Math.max(0, i - 1));
+                    setZoom(1);
+                    setErrorMsg(null);
+                  }}
+                  className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised disabled:opacity-40"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Próximo anexo"
+                  disabled={index >= items.length - 1}
+                  onClick={() => {
+                    setIndex((i) => Math.min(items.length - 1, i + 1));
+                    setZoom(1);
+                    setErrorMsg(null);
+                  }}
+                  className="grid size-10 place-items-center rounded-xl border border-surface-border bg-surface-raised disabled:opacity-40"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-emerald-300/90">
+            <ShieldCheck size={14} aria-hidden="true" />
+            Visualização protegida dentro do VAULT
+          </p>
+        </footer>
+      </div>
+    </div>,
+    document.body
+  );
+}

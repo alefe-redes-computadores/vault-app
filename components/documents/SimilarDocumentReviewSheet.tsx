@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import { ExternalLink, Eye, FileText } from "lucide-react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -60,6 +61,7 @@ export function SimilarDocumentReviewSheet({
   const [detailError, setDetailError] = useState<string | null>(null);
   const [fullViewOpen, setFullViewOpen] = useState(false);
   const [previewAttachmentId, setPreviewAttachmentId] = useState<string | null>(null);
+  const [viewerModalOpen, setViewerModalOpen] = useState(false);
   const detailRequestRef = useRef(0);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
@@ -415,15 +417,27 @@ export function SimilarDocumentReviewSheet({
                       />
                     )}
                     {previewAttachment.previewUrl ? (
-                      <a
-                        href={previewAttachment.previewUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-surface-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-ice"
-                      >
-                        <ExternalLink size={14} />
-                        Abrir arquivo em aba segura
-                      </a>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setViewerModalOpen(true)}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-surface-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-ice"
+                        >
+                          <ExternalLink size={14} />
+                          Visualizar no VAULT
+                        </button>
+                        <VaultAttachmentViewer
+                          open={viewerModalOpen}
+                          onClose={() => setViewerModalOpen(false)}
+                          items={[{
+                            id: previewAttachment.id,
+                            label: previewAttachment.label,
+                            filename: previewAttachment.label + (previewAttachment.type === "pdf" ? ".pdf" : ".jpg"),
+                            url: previewAttachment.previewUrl,
+                            mimeType: previewAttachment.type === "pdf" ? "application/pdf" : undefined,
+                          }]}
+                        />
+                      </>
                     ) : (
                       <p className="text-ink-muted">
                         Arquivo registrado sem URL de pré-visualização disponível neste perfil.

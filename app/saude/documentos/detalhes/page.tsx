@@ -1,7 +1,8 @@
 // app/saude/documentos/detalhes/page.tsx
 "use client";
 import {operationFeedback} from "@/lib/user-operation-feedback";
-import {clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
+import {attachmentCanonicalFilename,attachmentUiLabel,clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
+import { VaultAttachmentViewer, type VaultViewerItem } from "@/components/documents/VaultAttachmentViewer";
 import {documentsRepository} from "@/lib/repositories/documents";
 import {useRef} from "react";
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
@@ -631,12 +632,13 @@ function DocumentoSaudeDetalhesContent() {
     persons,
   } =
     useActivePersonId();
-  const activePerson = persons.find((p) => p.id === (document?.person_id || activePersonId));
 
   const document =
     useDocument(
       id
     );
+  const activePerson = persons.find((p) => p.id === (document?.person_id || activePersonId));
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const {
     deleteDocument,
@@ -2344,7 +2346,8 @@ function DocumentoSaudeDetalhesContent() {
               <div className="space-y-3">
                 {attachments.map(
                   (
-                    attachment
+                    attachment,
+                    index
                   ) => {
                     const isImage =
                       attachment.type ===
@@ -2390,22 +2393,20 @@ function DocumentoSaudeDetalhesContent() {
                     }
 
                     return (
-                      <a
+                      <button
                         key={
                           attachment.id
                         }
-                        href={
-                          safeUrl
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        type="button"
                         onClick={
-                          () =>
+                          () => {
                             trigger(
                               "vibrate"
-                            )
+                            );
+                            setViewerIndex(index);
+                          }
                         }
-                        className="group flex items-center gap-3 rounded-[20px] border border-surface-border/40 bg-surface-raised/55 p-3 transition-all hover:border-ice/30 active:scale-[0.99]"
+                        className="group flex w-full items-center gap-3 rounded-[20px] border border-surface-border/40 bg-surface-raised/55 p-3 text-left transition-all hover:border-ice/30 active:scale-[0.99]"
                       >
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-surface-border/40 bg-surface">
                           {isImage ? (
@@ -2414,7 +2415,7 @@ function DocumentoSaudeDetalhesContent() {
                                 safeUrl
                               }
                               alt={
-                                clinicalAttachmentDisplayName(attachment)
+                                attachmentUiLabel(attachment, document)
                               }
                               loading="lazy"
                               className="h-full w-full object-cover"
@@ -2432,7 +2433,7 @@ function DocumentoSaudeDetalhesContent() {
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-semibold leading-snug text-ink-primary">
                             {
-                              clinicalAttachmentDisplayName(attachment)
+                              attachmentUiLabel(attachment, document)
                             }
                           </p>
 
@@ -2444,13 +2445,13 @@ function DocumentoSaudeDetalhesContent() {
                           {attachment.display_name&&<p className="mt-1 break-words text-xs text-ink-muted">Original: {attachment.original_name??attachment.name}</p>}
                         </div>
 
-                        <ExternalLink
+                        <Eye
                           size={
-                            15
+                            16
                           }
                           className="shrink-0 text-ink-muted transition-colors group-hover:text-ice"
                         />
-                      </a>
+                      </button>
                     );
                   }
                 )}
@@ -2597,6 +2598,24 @@ function DocumentoSaudeDetalhesContent() {
           </section>
         </section>
 
+        <VaultAttachmentViewer
+          open={viewerIndex !== null}
+          initialIndex={viewerIndex ?? 0}
+          onClose={() => setViewerIndex(null)}
+          items={attachments
+            .map((att): VaultViewerItem | null => {
+              const safeUrl = getSafeAttachmentUrl(att.url);
+              if (!safeUrl) return null;
+              return {
+                id: att.id,
+                label: attachmentUiLabel(att, document),
+                filename: attachmentCanonicalFilename(att, document),
+                url: safeUrl,
+                mimeType: att.type === "pdf" ? "application/pdf" : undefined,
+              };
+            })
+            .filter((item): item is VaultViewerItem => item !== null)}
+        />
         <BottomSheet
           isOpen={
             deleteOpen

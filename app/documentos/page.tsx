@@ -1,5 +1,6 @@
 // app/documentos/page.tsx
 "use client";
+import { regularizeScopedDocumentAttachmentNames } from "@/lib/repositories/documents";
 
 import {
   useCallback,
@@ -570,6 +571,11 @@ export default function DocumentsPage() {
    * categoria incompatível, não deixamos um filtro impossível
    * escondido na tela.
    */
+  useEffect(() => {
+    if (!activePersonId) return;
+    void regularizeScopedDocumentAttachmentNames(activePersonId).catch(() => {});
+  }, [activePersonId]);
+
   useEffect(() => {
     if (
       selectedType ===

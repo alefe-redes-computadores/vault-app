@@ -2,6 +2,9 @@
 "use client";
 
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
+import { buildIntelligentAttachmentName } from "@/lib/health-documents/attachment-presentation-names";
+import { deliverAttachmentFile } from "@/lib/documents/attachment-delivery";
 import {useModalGuard} from "@/hooks/useModalGuard";
 import {
   Suspense,
@@ -1248,11 +1251,15 @@ function GaleriaContent() {
           return;
         }
 
-        window.open(
-          item.url,
-          "_blank",
-          "noopener,noreferrer"
-        );
+        await deliverAttachmentFile({
+          url: item.url,
+          filename: buildIntelligentAttachmentName({
+            docTitle: item.title,
+            dateIso: item.date,
+            originalName: item.file_type === "pdf" ? "documento.pdf" : "imagem.jpg",
+          }),
+          mode: "share",
+        });
       } catch (error) {
         if (
           error instanceof
@@ -1696,22 +1703,27 @@ function GaleriaContent() {
         }
       />
 
-      {(!viewingItem||currentViewingItem)&&<AnimatePresence>
-        {currentViewingItem && (
-          <DocumentViewer
-            key={currentViewingItem.id}
-            item={currentViewingItem}
-            onClose={() =>
-              setViewingItem(
-                null
-              )
-            }
-            onShare={
-              handleShare
-            }
-          />
-        )}
-      </AnimatePresence>}
+      <VaultAttachmentViewer
+        open={Boolean(currentViewingItem)}
+        onClose={() => setViewingItem(null)}
+        items={
+          currentViewingItem
+            ? [
+                {
+                  id: currentViewingItem.id,
+                  label: currentViewingItem.title,
+                  filename: buildIntelligentAttachmentName({
+                    docTitle: currentViewingItem.title,
+                    dateIso: currentViewingItem.date,
+                    originalName: currentViewingItem.file_type === "pdf" ? "documento.pdf" : "imagem.jpg",
+                  }),
+                  url: currentViewingItem.url,
+                  mimeType: currentViewingItem.file_type === "pdf" ? "application/pdf" : undefined,
+                },
+              ]
+            : []
+        }
+      />
     </main>
   );
 }

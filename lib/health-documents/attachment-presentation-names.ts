@@ -56,3 +56,92 @@ export function preserveClinicalAttachmentNames(previous:readonly Attachment[],i
   return {...a,...(old.original_name?{original_name:old.original_name}:{}),...(old.display_name!==undefined?{display_name:old.display_name,display_name_origin:old.display_name_origin,display_name_at:old.display_name_at}:{})};
  });
 }
+
+const ALL_DOC_TYPE_LABELS:Partial<Record<Document['type'],string>>={
+ receita:'Receita Médica',
+ prontuario:'Prontuário Médico',
+ documento_sus:'Documento SUS',
+ lme:'LME',
+ laudo:'Laudo',
+ encaminhamento:'Encaminhamento',
+ consulta:'Consulta',
+ cirurgia:'Cirurgia',
+ exame_sangue:'Exame Laboratorial',
+ exame_imagem:'Exame de Imagem',
+ documento:'Documento',
+ outro:'Documento',
+};
+
+function sanitizeFilenameSegment(raw:string):string{
+ return text(raw).replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim();
+}
+
+export function isGenericAttachmentName(name:string):boolean{
+ if(isGenericClinicalAttachmentName(name))return true;
+ const base=name.replace(/\.[a-z0-9]{1,8}$/i,'').trim();
+ if(!base)return true;
+ return /^(?:IMG[-_]\d{8}[-_]WA\d+|Screenshot[_-]\d{8}(?:[_-]\d{6})?(?:[_-][A-Za-z0-9]+)*|CamScanner(?:\s+\d+)?|Scan(?:\s+\d+)?|download(?:\s*\(\d+\))?|arquivo(?:\s*\(\d+\))?|documento(?:\s*\(\d+\))?|anexo(?:\s*\(\d+\))?|image(?:\s*\(\d+\))?|photo(?:\s*\(\d+\))?|Receita(?:\s+Médica)?)$/i.test(base);
+}
+
+export function buildIntelligentAttachmentName({
+ docType,
+ docTitle,
+ entityName,
+ presentation,
+ dateIso,
+ originalName,
+ index,
+ total,
+}:{
+ docType?:Document['type']|null;
+ docTitle?:string|null;
+ entityName?:string|null;
+ presentation?:string|null;
+ dateIso?:string|null;
+ originalName:string;
+ index?:number;
+ total?:number;
+}):string{
+ const ext=(originalName.match(/\.[a-z0-9]{1,8}$/i)?.[0]??'').toLowerCase();
+ const typeLabel=sanitizeFilenameSegment((docType&&ALL_DOC_TYPE_LABELS[docType])||'Documento');
+ const cleanEntity=sanitizeFilenameSegment(entityName??'');
+ const cleanPres=sanitizeFilenameSegment(presentation??'');
+ const cleanTitle=sanitizeFilenameSegment(docTitle??'').replace(new RegExp('^'+typeLabel.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*[-—–:]\\s*','i'),'').trim();
+ const formattedDay=day(dateIso??undefined);
+
+ const parts:string[]=[typeLabel];
+ if(cleanEntity&&!uuid.test(cleanEntity)){
+  parts.push(cleanEntity);
+  if(cleanPres&&!cleanEntity.toLowerCase().includes(cleanPres.toLowerCase()))parts.push(cleanPres);
+ }else if(cleanTitle&&!uuid.test(cleanTitle)&&!/^(?:receita|documento|exame|laudo)$/i.test(cleanTitle)){
+  parts.push(cleanTitle.slice(0,80));
+ }
+ if(formattedDay)parts.push(formattedDay);
+ if(typeof index==='number'&&typeof total==='number'&&total>1)parts.push(`Anexo ${index+1}`);
+
+ if(parts.length<=1){
+  const fallbackBase=sanitizeFilenameSegment(originalName.replace(/\.[a-z0-9]{1,8}$/i,''))||typeLabel;
+  return `${fallbackBase}${ext}`;
+ }
+ return `${parts.join(' — ')}${ext}`;
+}
+
+export function attachmentCanonicalFilename(attachment:Attachment,doc?:Partial<Document>|null):string{
+ const preferred=text(attachment.display_name)||text(attachment.name);
+ const ext=(attachment.original_name||attachment.name).match(/\.[a-z0-9]{1,8}$/i)?.[0]??'';
+ if(preferred&&!isGenericAttachmentName(preferred)){
+  return preferred.match(/\.[a-z0-9]{1,8}$/i)?preferred:`${preferred}${ext}`;
+ }
+ const built=buildIntelligentAttachmentName({
+  docType:doc?.type,
+  docTitle:doc?.title,
+  dateIso:typeof doc?.metadata?.prescription_date==='string'?doc.metadata.prescription_date:typeof doc?.metadata?.data_exame==='string'?doc.metadata.data_exame:typeof doc?.metadata?.date==='string'?doc.metadata.date:doc?.created_at?.slice(0,10),
+  originalName:attachment.original_name||attachment.name,
+ });
+ return built;
+}
+
+export function attachmentUiLabel(attachment:Attachment,doc?:Partial<Document>|null):string{
+ const canonical=attachmentCanonicalFilename(attachment,doc);
+ return canonical.replace(/\.[a-z0-9]{1,8}$/i,'');
+}

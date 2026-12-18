@@ -1,5 +1,6 @@
 // app/saude/renovacao/editar/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
 import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
 import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
@@ -617,6 +618,7 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
     useState(
       ""
     );
+  const [attachmentViewerOpen, setAttachmentViewerOpen] = useState(false);
   const somenteReceita = Boolean(renovacao && isPrescriptionOnly(renovacao));
 
   // ==========================================================
@@ -2398,30 +2400,39 @@ function EditarRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 </button>}
               </div>
 
-              {anexoUrl && <a
-                href={
-                  anexoUrl
-                }
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-ice transition-colors hover:bg-ice/20"
-              >
-                <div className="flex items-center gap-2 text-xs font-semibold">
-                  <FileText
+              {anexoUrl && <>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentViewerOpen(true)}
+                  className="flex w-full items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-left text-ice transition-colors hover:bg-ice/20"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <FileText
+                      size={
+                        16
+                      }
+                    />
+
+                    Ver arquivo anexado
+                  </div>
+
+                  <ExternalLink
                     size={
-                      16
+                      14
                     }
                   />
-
-                  Ver arquivo anexado
-                </div>
-
-                <ExternalLink
-                  size={
-                    14
-                  }
+                </button>
+                <VaultAttachmentViewer
+                  open={attachmentViewerOpen}
+                  onClose={() => setAttachmentViewerOpen(false)}
+                  items={[{
+                    id: id || "renovacao-edit-anexo",
+                    label: "Receita anexada",
+                    filename: "Receita — Anexo.pdf",
+                    url: anexoUrl,
+                  }]}
                 />
-              </a>}
+              </>}
 
               <input ref={fileInputRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setNewAttachment(file); setRemoveAttachment(false); } event.target.value = ""; }} />
               <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) { setNewAttachment(file); setRemoveAttachment(false); } event.target.value = ""; }} />

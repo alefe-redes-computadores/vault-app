@@ -48,6 +48,9 @@ import {
 import {
   useToast,
 } from "@/components/ToastProvider";
+import { VaultAttachmentViewer, type VaultViewerItem } from "@/components/documents/VaultAttachmentViewer";
+import { attachmentCanonicalFilename, attachmentUiLabel } from "@/lib/health-documents/attachment-presentation-names";
+import type { Document as VaultDocument } from "@/lib/types";
 
 interface DocumentManagerProps {
   entidadeTipo:
@@ -78,6 +81,7 @@ export function DocumentManager({
     trigger,
   } =
     useHapticFeedback();
+  const [viewerDoc, setViewerDoc] = useState<VaultDocument | null>(null);
 
   const {
     showToast,
@@ -379,12 +383,8 @@ export function DocumentManager({
                     </button>
 
                     {firstAttachment?.url && (
-                      <a
-                        href={
-                          firstAttachment.url
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
                         onClick={(
                           event
                         ) => {
@@ -393,16 +393,17 @@ export function DocumentManager({
                           trigger(
                             "vibrate"
                           );
+                          setViewerDoc(doc);
                         }}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink-primary active:scale-95"
-                        aria-label="Abrir primeiro anexo"
+                        aria-label="Visualizar anexo"
                       >
                         <ExternalLink
                           size={
                             15
                           }
                         />
-                      </a>
+                      </button>
                     )}
 
                     <button
@@ -452,6 +453,23 @@ export function DocumentManager({
           documentToDelete
             ? `Tem certeza que deseja excluir "${documentToDelete.title}"? O documento e seus anexos serão removidos.`
             : "Tem certeza que deseja excluir este documento?"
+        }
+      />
+      <VaultAttachmentViewer
+        open={Boolean(viewerDoc)}
+        onClose={() => setViewerDoc(null)}
+        items={
+          viewerDoc
+            ? viewerDoc.attachments
+                .filter((a) => Boolean(a.url))
+                .map((att): VaultViewerItem => ({
+                  id: att.id,
+                  label: attachmentUiLabel(att, viewerDoc),
+                  filename: attachmentCanonicalFilename(att, viewerDoc),
+                  url: att.url,
+                  mimeType: att.type === "pdf" ? "application/pdf" : undefined,
+                }))
+            : []
         }
       />
     </>
