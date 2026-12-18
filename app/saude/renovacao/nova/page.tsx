@@ -1933,7 +1933,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           </div>
         </header>
 
-        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <p className="rounded-xl border border-ice/20 bg-ice/[0.06] px-3 py-2 text-xs leading-relaxed text-ink-secondary">Esta tela registra uma compra ou retirada que <strong>já aconteceu</strong>. Para uma data futura, use Agendar retirada/ida à farmácia; planejamento nunca adiciona estoque.</p>
           {receiptDocumentId&&<div className="rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-secondary" aria-label="Receita vinculada">{receiptDocumentsLoading?"Conferindo documento…":receiptDocumentValid?<><p className="font-semibold text-ink-primary">{receiptDocument?.title || "Receita registrada"}</p><label className="mt-2 flex min-h-11 items-center gap-2"><input type="checkbox" checked={confirmReceiptDocument} onChange={e=>setConfirmReceiptDocument(e.target.checked)}/> Confirmo que esta aquisição já realizada está vinculada a esta receita.</label><p>O vínculo não comprova saldo reutilizável nem altera a receita atual.</p></>:<p>Documento incompatível ou indisponível para este medicamento e pessoa.</p>}{errors.receiptDocument&&<p role="alert" className="mt-1 text-coral">{errors.receiptDocument}</p>}</div>}
           {/* ==================================================

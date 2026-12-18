@@ -576,3 +576,32 @@ export function getCustomFieldConflict(
 
   return null;
 }
+
+/** HF12: pure contextual title suggestion built strictly from confirmed form facts. */
+export function suggestContextualDocumentTitle({
+  docTypeLabel,
+  entityName,
+  presentation,
+  dateIso,
+}: {
+  docTypeLabel?: string | null;
+  entityName?: string | null;
+  presentation?: string | null;
+  dateIso?: string | null;
+}): string {
+  const parts: string[] = [];
+  const typeClean = docTypeLabel?.trim();
+  const entityClean = entityName?.trim();
+  const presClean = presentation?.trim();
+
+  if (typeClean) parts.push(typeClean);
+  if (entityClean) {
+    parts.push(presClean ? `${entityClean} ${presClean}` : entityClean);
+  }
+  if (dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso.trim())) {
+    const [y, m, d] = dateIso.trim().split("-");
+    parts.push(`${d}/${m}/${y}`);
+  }
+
+  return parts.join(" — ");
+}

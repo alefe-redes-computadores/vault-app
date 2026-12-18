@@ -61,6 +61,7 @@ import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
 import {readMedicationQueueRowsMany} from "@/lib/sync/medication-chain";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
+import { BatchProgressSheet } from "@/components/ui/BatchProgressSheet";
 
 export type PendingDose = {
   review:HomeDoseReview;
@@ -187,11 +188,11 @@ function PremiumPendingDosesModal({
       const firstError = dialogRef.current?.querySelector<HTMLElement>("[data-occurrence-error], [data-collective-error]");
       firstError?.scrollIntoView({ block: "nearest" });
     } } : undefined;
-    const message = pending ? (saved ? "Revisão parcialmente concluída." : "Revisão não concluída.") : "Revisão concluída.";
-    showToast(message, pending ? "warning" : "success", pending ? 7000 : 3000, details,undefined,undefined,[
-      `${saved} ${saved===1?"registro revisado":"registros revisados"} com leitura local confirmada.`,
+    const message = pending ? (saved ? `${saved} de ${total} confirmações salvas` : "Revisão não concluída.") : `${saved} ${saved === 1 ? "confirmação salva" : "confirmações salvas"}`;
+    showToast(message, pending ? "warning" : "success", pending ? 7000 : undefined, details,undefined,"collective-dose-review",[
+      `${saved} ${saved===1?"registro salvo":"registros salvos"} neste aparelho.`,
       `${pending} ${pending===1?"registro selecionado sem confirmação":"registros selecionados sem confirmação"}.`,
-      "O estado de sincronização de cada registro permanece disponível no histórico."
+      "Sincronização com a nuvem em andamento pela fila local."
     ]);
     trigger(pending ? "vibrate" : "success");
   };
@@ -734,6 +735,7 @@ function PremiumPendingDosesModal({
           }
         }catch(error){fail(target,error);}
       }
+      if(targets.length>1)setCollectiveProgress({total:targets.length,saved:0,failed:0,phase:"writing"});
       await runCollectiveStatusWaves(reviewScope,work,async({dose,resolution},ticket)=>{
         const key=homeReviewKey(dose.review);
         const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
@@ -741,12 +743,13 @@ function PremiumPendingDosesModal({
         assertHomeReviewScope(current.review,reviewScope,current);
         await onResolveDose(current,{...resolution,collectivePreparation:ticket},'collective');
         successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));
+        if(targets.length>1)setCollectiveProgress({total:targets.length,saved:successful.size,failed:failures.length,phase:"writing"});
         if(resolution.kind!=='ignored'&&resolution.confirmation?.unit&&current.review.stockRow){
           try{rememberConfirmedAdministrationUnit(current.review.stockRow,reviewScope,resolution.confirmation.unit,window.localStorage);}catch{/* optional memory */}
         }
-      },({dose},error)=>fail(dose,error));
+      },({dose},error)=>{fail(dose,error);if(targets.length>1)setCollectiveProgress({total:targets.length,saved:successful.size,failed:failures.length,phase:"writing"});});
       if(successful.size>0)setResolvedInSession(value=>value+successful.size);
-    }finally{resolutionLock.current=false;setIsProcessingAll(false);}
+    }finally{setCollectiveProgress(null);resolutionLock.current=false;setIsProcessingAll(false);}
     setBulkTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
     setBatchSelected(keys=>keys.filter(key=>!successful.has(key)));setBatchIgnored(keys=>keys.filter(key=>!successful.has(key)));
     setBatchTimes(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!successful.has(key))));
@@ -839,7 +842,6 @@ function PremiumPendingDosesModal({
     }
     finally{
       if(attempted)trigger(successful.size===selection.keys.length?"success":"vibrate");
-      if(successful.size)setCollectiveResult({saved:successful.size,unattempted:selection.keys.length-attempted,attention:attempted-successful.size,errors:failures});
       const panel=dialogRef.current;
       if(!successful.size&&panel)requestAnimationFrame(()=>{
         if(dialogRef.current===panel&&!resolutionLock.current)panel.scrollTop=scrollBefore;
@@ -850,6 +852,39 @@ function PremiumPendingDosesModal({
       setCollectiveChoices(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!successful.has(key))));
       setOccurrenceErrors(old=>Object.fromEntries(Object.entries(old).filter(([key])=>!successful.has(key))));
       setCollectiveProgress(null);resolutionLock.current=false;setIsProcessingAll(false);
+      const remainingAfter=liveDosesRef.current.filter(dose=>!resolvedKeysRef.current.has(pendingDoseKey(dose))).length;
+      if(successful.size>0&&failures.length===0){
+        setCollectiveResult(null);
+        showToast(
+          `${successful.size} ${successful.size===1?"confirmação salva":"confirmações salvas"}`,
+          "success",
+          undefined,
+          undefined,
+          undefined,
+          "collective-dose-review",
+          [
+            `${successful.size} ${successful.size===1?"registro salvo":"registros salvos"} neste aparelho.`,
+            "Sincronização com a nuvem em andamento pela fila local.",
+            ...(remainingAfter>0?[`${remainingAfter} ${remainingAfter===1?"pendência restante":"pendências restantes"} preservada(s).`]:[]),
+          ]
+        );
+        if(remainingAfter===0)onClose();
+      }else if(successful.size>0&&failures.length>0){
+        setCollectiveResult(null);
+        showToast(
+          `${successful.size} de ${selection.keys.length} confirmações salvas`,
+          "warning",
+          7000,
+          undefined,
+          undefined,
+          "collective-dose-review",
+          [
+            `${successful.size} ${successful.size===1?"registro salvo":"registros salvos"} neste aparelho.`,
+            ...failures,
+            "Os registros pendentes permanecem selecionados para revisão.",
+          ]
+        );
+      }
     }
   };
 
@@ -1038,20 +1073,16 @@ function PremiumPendingDosesModal({
         {resolvedInSession > 0 && (selectedDose||bulkResolutionOpen||stockConfirmationOpen) && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
 
         {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Verificando se já é possível salvar…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
-        {saving && (collectiveProgress?<section aria-label="Processamento da revisão" className="flex min-h-[min(42dvh,20rem)] flex-col justify-center gap-3 rounded-2xl bg-surface-raised p-4 text-sm">
-          <p role="status" className="flex items-center gap-2"><Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true"/>
-            {collectiveProgress.phase==="checking"?"Conferindo horários e estoque":"Salvando no aparelho"} · {collectiveProgress.total} selecionados
-          </p>
-          {collectiveProgress.phase==="checking" ? <>
-            <progress className="w-full accent-ice" aria-label="Conferência em andamento"/>
-            <p className="text-xs text-ink-secondary">Nenhum registro salvo nesta revisão.</p>
-          </> : <>
-            <progress className="w-full accent-ice" aria-label="Registros processados" max={collectiveProgress.total} value={collectiveProgress.saved+collectiveProgress.failed}/>
-            <p role="status" className="text-xs">{collectiveProgress.saved} {collectiveProgress.saved===1?"salvo":"salvos"} no aparelho · {collectiveProgress.total-collectiveProgress.saved-collectiveProgress.failed} em andamento · {collectiveProgress.failed} para revisar</p>
-          </>}
-        </section>:<p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>)}
+        {saving && !collectiveProgress && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>}
+        <BatchProgressSheet
+          open={Boolean(collectiveProgress)}
+          phase={collectiveProgress?.phase ?? "checking"}
+          total={collectiveProgress?.total ?? 0}
+          saved={collectiveProgress?.saved ?? 0}
+          failed={collectiveProgress?.failed ?? 0}
+        />
 
-        <div hidden={!!collectiveProgress} className={collectiveProgress?"hidden":"contents"}>
+        <div className="contents">
         {batchError && !bulkResolutionOpen && !stockConfirmationOpen && !selectedDose && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">
           <p role="alert">{batchError}</p>
           {batchDetails.length>0&&<details className="mt-1"><summary className="min-h-9 cursor-pointer py-2 text-ice">Ver detalhes</summary><ul className="space-y-1 break-words">{batchDetails.map((detail,index)=><li key={index}>{detail}</li>)}</ul></details>}

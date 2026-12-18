@@ -49,6 +49,7 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
     if (layers.length === 0) {
       previousBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+      document.body.setAttribute?.("data-vault-modal-open", "true");
     }
     const visualLayer=layerRef?.current;
     const backdrop=backdropRef?.current;
@@ -126,7 +127,10 @@ export function useModalGuard({ open, dialogRef, onClose, initialFocus, returnFo
       dismissals.delete(token);dialogs.delete(token);origins.delete(token);
       if(visualLayer&&oldZ!==undefined)visualLayer.style.zIndex=oldZ;
       if(backdrop&&oldBackdropZ!==undefined)backdrop.style.zIndex=oldBackdropZ;
-      if (layers.length === 0) document.body.style.overflow = previousBodyOverflow;
+      if (layers.length === 0) {
+        document.body.style.overflow = previousBodyOverflow;
+        document.body.removeAttribute?.("data-vault-modal-open");
+      }
       if(wasTop){
         const top=getTopVaultModalElement();
         const target=origin?.isConnected&&(!top||top.contains(origin))?origin:top?.isConnected?top:null;

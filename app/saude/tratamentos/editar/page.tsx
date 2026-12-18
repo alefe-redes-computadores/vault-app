@@ -1,5 +1,6 @@
 // app/saude/tratamentos/editar/page.tsx
 "use client";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
 import {TreatmentIdentityPickerR03} from "@/components/saude/TreatmentIdentityR03";
 import {getVaultTreatmentIcon} from "@/lib/health-profile/treatment-icon";
 import {treatmentColorR03,resolveTreatmentKeyR03,visualRevisionR03,readVisualIntentR03,type TreatmentVisualChoiceR03} from "@/lib/health-profile/treatment-preferences-r03";
@@ -1527,52 +1528,23 @@ function EditarTratamentoContent() {
                   (
                     currentStatus
                   ) => (
-                    <button
-                      key={
-                        currentStatus
+                    <SemanticStatusOption
+                      key={currentStatus}
+                      value={currentStatus}
+                      label={
+                        currentStatus === "ativo"
+                          ? "Em andamento"
+                          : currentStatus === "concluido"
+                            ? "Concluído"
+                            : "Suspenso"
                       }
-                      type="button"
-                      onClick={
-                        () => {
-                          trigger(
-                            "vibrate"
-                          );
-
-                          setStatus(
-                            currentStatus
-                          );
-                        }
-                      }
-                      className={`rounded-2xl border px-1 py-2.5 text-center text-xs font-medium transition-all active:scale-95 ${
-                        status ===
-                        currentStatus
-                          ? "border-transparent"
-                          : "border-surface-border/50 bg-surface-raised text-ink-muted hover:text-ink-primary"
-                      }`}
-                      style={
-                        status ===
-                        currentStatus
-                          ? {
-                              borderColor:
-                                treatmentColor,
-
-                              color:
-                                treatmentColor,
-
-                              backgroundColor:
-                                `${treatmentColor}20`,
-                            }
-                          : {}
-                      }
-                    >
-                      {currentStatus ===
-                      "ativo"
-                        ? "Em andamento"
-                        : currentStatus ===
-                            "concluido"
-                          ? "Concluído"
-                          : "Suspenso"}
-                    </button>
+                      selected={status === currentStatus}
+                      onClick={() => {
+                        trigger("vibrate");
+                        setStatus(currentStatus);
+                      }}
+                      className="justify-center rounded-2xl"
+                    />
                   )
                 )}
               </div>

@@ -283,6 +283,16 @@ export function BottomNav() {
   // IA 2.0: cinco raízes permanecem visíveis mesmo quando Compose está ativo.
   // O botão + é flutuante, acima da barra, e não oculta a aba Saúde.
   const composeInTodayNav = showCompose && normalizeNavPathname(pathname) === "/hoje";
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const syncKeyboard = () => {
+      const vv = window.visualViewport;
+      setKeyboardOpen(vv ? window.innerHeight - vv.height > 140 : false);
+    };
+    syncKeyboard();
+    window.visualViewport?.addEventListener("resize", syncKeyboard);
+    return () => window.visualViewport?.removeEventListener("resize", syncKeyboard);
+  }, []);
   const gridClass = "grid-cols-5";
 
   // UX360 P0: um único Compose, integrado ao rodapé na Home, flutuante onde necessário.
@@ -300,7 +310,7 @@ export function BottomNav() {
                     : composeOptions[0]
                         .label
                 }
-                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-sm transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
+                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} ${!embedded && !composeInTodayNav && keyboardOpen ? "pointer-events-none opacity-0" : ""} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-sm transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
               >
                 <motion.div
                   animate={{

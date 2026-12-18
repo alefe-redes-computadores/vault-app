@@ -4,6 +4,8 @@ import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
 import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
 import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
 import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
+import { FormStepHeader } from "@/components/ui/FormStepHeader";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
 
 import {
   useEffect,
@@ -1772,31 +1774,17 @@ export default function NovoDocumentoPage() {
                   ] === option;
 
                 return (
-                  <button
-                    key={
-                      option
-                    }
-                    type="button"
+                  <SemanticStatusOption
+                    key={option}
+                    value={option}
+                    label={option}
+                    selected={active}
                     onClick={() => {
-                      trigger(
-                        "vibrate"
-                      );
-
-                      handleMetadataChange(
-                        field.key,
-                        option
-                      );
+                      trigger("vibrate");
+                      handleMetadataChange(field.key, option);
                     }}
-                    className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                      active
-                        ? "border-ice bg-ice/12 text-ice"
-                        : "border-surface-border/50 bg-surface-raised text-ink-muted"
-                    }`}
-                  >
-                    {
-                      option
-                    }
-                  </button>
+                    className="rounded-full"
+                  />
                 );
               }
             )}
@@ -2009,35 +1997,23 @@ export default function NovoDocumentoPage() {
                 </h1>
               </div>
             </div>
-
-            <div className="shrink-0 rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1 font-mono text-xs font-medium text-ink-muted">
-              {currentStep} / 3
-            </div>
           </div>
 
-          <div className="mx-auto mt-4 h-1 max-w-3xl overflow-hidden rounded-full bg-surface-border/40">
-            <motion.div
-              className="h-full bg-ice"
-              initial={{
-                width:
-                  "33%",
-              }}
-              animate={{
-                width: `${
-                  (currentStep /
-                    3) *
-                  100
-                }%`,
-              }}
-              transition={{
-                duration:
-                  0.3,
-              }}
-            />
-          </div>
+          <FormStepHeader
+            step={currentStep}
+            total={3}
+            label={
+              currentStep === 1
+                ? "Identificação do documento"
+                : currentStep === 2
+                  ? "Detalhes do documento"
+                  : "Anexos & notas"
+            }
+            className="mx-auto mt-3 max-w-3xl"
+          />
         </header>
 
-        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <AnimatePresence
             initial={false}
             custom={

@@ -1708,7 +1708,7 @@ function EditarExameContent() {
           </div>
         </header>
 
-        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <motion.div
             variants={fadeUp}
             initial="initial"

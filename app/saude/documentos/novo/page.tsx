@@ -4,7 +4,10 @@ import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
 import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
 import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
 import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
-import { HEALTH_TYPES, HEALTH_TYPE_LABELS, HEALTH_TYPE_DESCRIPTIONS, TYPE_TITLE_PLACEHOLDERS, TYPE_ICONS, slideVariants, getMetadataString, buildMetadataForType, buildMetadataForTypePreservingSharedValues, isEntitySelectField, getFieldIcon, isSupportedFile, hasDocumentField, isPrescriptionExpiryField, getPrescriptionExpiryDate, requiresCanonicalEntity, getEntitySectionTitle, getEntitySectionDescription, shouldHideMetadataField, getCustomFieldConflict } from "@/lib/health-documents/new-document-form-presentation";
+import { HEALTH_TYPES, HEALTH_TYPE_LABELS, HEALTH_TYPE_DESCRIPTIONS, TYPE_TITLE_PLACEHOLDERS, TYPE_ICONS, slideVariants, getMetadataString, buildMetadataForType, buildMetadataForTypePreservingSharedValues, isEntitySelectField, getFieldIcon, isSupportedFile, hasDocumentField, isPrescriptionExpiryField, getPrescriptionExpiryDate, requiresCanonicalEntity, getEntitySectionTitle, getEntitySectionDescription, shouldHideMetadataField, getCustomFieldConflict, suggestContextualDocumentTitle } from "@/lib/health-documents/new-document-form-presentation";
+import { FormStepHeader } from "@/components/ui/FormStepHeader";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
+import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 import type { HealthDocumentType, HealthEntityType, ClinicalEntityItem, FormData, LocalAttachment, CustomField, SelectItem } from "@/lib/health-documents/new-document-form-presentation";
 import { handleDateMask, parseDateToISO, formatDateDisplay } from "@/lib/health-documents/new-document-date-presentation";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
@@ -3186,33 +3189,17 @@ export default function NovoDocumentoSaudePage() {
                     option;
 
                   return (
-                    <button
-                      key={
-                        option
-                      }
-                      type="button"
-                      onClick={
-                        () => {
-                          trigger(
-                            "vibrate"
-                          );
-
-                          handleMetadataChange(
-                            field.key,
-                            option
-                          );
-                        }
-                      }
-                      className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                        active
-                          ? "border-ice bg-ice/12 text-ice"
-                          : "border-surface-border/50 bg-surface-raised text-ink-muted"
-                      }`}
-                    >
-                      {
-                        option
-                      }
-                    </button>
+                    <SemanticStatusOption
+                      key={option}
+                      value={option}
+                      label={option}
+                      selected={active}
+                      onClick={() => {
+                        trigger("vibrate");
+                        handleMetadataChange(field.key, option);
+                      }}
+                      className="rounded-full"
+                    />
                   );
                 }
               )}
@@ -3537,41 +3524,23 @@ export default function NovoDocumentoSaudePage() {
                 </h1>
               </div>
             </div>
-
-            <div className="shrink-0 rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1 font-mono text-xs font-medium text-ink-muted">
-              {
-                currentStep
-              }{" "}
-              / 3
-            </div>
           </div>
 
-          <div className="mx-auto mt-4 h-1 max-w-3xl overflow-hidden rounded-full bg-surface-border/40">
-            <motion.div
-              className="h-full bg-ice"
-              initial={{
-                width:
-                  "33%",
-              }}
-              animate={{
-                width:
-                  `${
-                    (
-                      currentStep /
-                      3
-                    ) *
-                    100
-                  }%`,
-              }}
-              transition={{
-                duration:
-                  0.3,
-              }}
-            />
-          </div>
+          <FormStepHeader
+            step={currentStep}
+            total={3}
+            label={
+              currentStep === 1
+                ? "Identificação e vínculo"
+                : currentStep === 2
+                  ? "Dados clínicos"
+                  : "Anexos e notas"
+            }
+            className="mx-auto mt-3 max-w-3xl"
+          />
         </header>
 
-        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <AnimatePresence
             initial={
               false
@@ -3763,15 +3732,23 @@ export default function NovoDocumentoSaudePage() {
                       {selectedClinicalEntity &&
                       SelectedClinicalEntityIcon ? (
                         <>
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-400/10">
-                            <SelectedClinicalEntityIcon
-                              size={
-                                19
-                              }
-                              className={
-                                selectedClinicalEntity.colorClass
-                              }
-                            />
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/60 bg-surface">
+                            {selectedClinicalEntity.medicamento ? (
+                              <MedicationFormatIcon
+                                formato={selectedClinicalEntity.medicamento.formato}
+                                cores={selectedClinicalEntity.medicamento.cores}
+                                size={22}
+                              />
+                            ) : (
+                              <SelectedClinicalEntityIcon
+                                size={
+                                  19
+                                }
+                                className={
+                                  selectedClinicalEntity.colorClass
+                                }
+                              />
+                            )}
                           </div>
 
                           <div className="min-w-0">
@@ -3872,7 +3849,7 @@ export default function NovoDocumentoSaudePage() {
                   )}
                 </div>
 
-                <div className="rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm">
+                <div className="space-y-2.5 rounded-[28px] border border-surface-border/50 bg-surface p-4 shadow-sm">
                   <Input
                     label="Título do documento *"
                     placeholder={
@@ -3906,6 +3883,28 @@ export default function NovoDocumentoSaudePage() {
                     }
                     required
                   />
+                  {(() => {
+                    const suggestion = suggestContextualDocumentTitle({
+                      docTypeLabel: selectedTypeLabel,
+                      entityName: selectedClinicalEntity?.label,
+                      presentation: selectedClinicalEntity?.medicamento?.dosagem,
+                    });
+                    if (!suggestion || formData.title.trim() === suggestion) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          trigger("vibrate");
+                          setFormData((previous) => ({ ...previous, title: suggestion }));
+                          clearError("title");
+                        }}
+                        className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1 text-left text-xs text-violet-200 transition-colors hover:bg-violet-500/15"
+                      >
+                        <span className="shrink-0 font-semibold text-violet-300">Sugestão do Brain:</span>
+                        <span className="truncate">{suggestion}</span>
+                      </button>
+                    );
+                  })()}
                 </div>
               </motion.div>
             )}
@@ -4009,28 +4008,39 @@ export default function NovoDocumentoSaudePage() {
                   )}
 
                   <div className="space-y-4">
-                    {visibleFields.map(
-                      renderField
-                    )}
+                    {visibleFields
+                      .filter((f) => !["situacao_receita", "situacao_documento", "situacao", "status_uso", "reutilizavel"].includes(f.key))
+                      .map(renderField)}
                   </div>
                 </div>
 
-                <div className="space-y-4 rounded-[28px] border border-surface-border/50 bg-surface p-5 shadow-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-ink-primary">
-                        Informações adicionais
-                      </p>
+                {(() => {
+                  const statusFields = visibleFields.filter((f) =>
+                    ["situacao_receita", "situacao_documento", "situacao", "status_uso", "reutilizavel"].includes(f.key)
+                  );
+                  if (!statusFields.length) return null;
+                  return (
+                    <ClinicalDisclosure
+                      id="situacao-documental"
+                      title="Situação documental"
+                      description="Uso, validade e reutilização (opcional)"
+                      icon={<FileText size={16} />}
+                      defaultOpen={false}
+                    >
+                      <div className="space-y-4 pt-2">{statusFields.map(renderField)}</div>
+                    </ClinicalDisclosure>
+                  );
+                })()}
 
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        Até 5 campos personalizados (
-                        {
-                          customFields.length
-                        }
-                        /5)
-                      </p>
-                    </div>
-
+                <ClinicalDisclosure
+                  id="informacoes-adicionais"
+                  title="Informações adicionais"
+                  description={`Até 5 campos personalizados (${customFields.length}/5)`}
+                  icon={<Plus size={16} />}
+                  defaultOpen={false}
+                >
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-end gap-3">
                     {customFields.length <
                       5 && (
                       <button
@@ -4168,6 +4178,7 @@ export default function NovoDocumentoSaudePage() {
                     )}
                   </AnimatePresence>
                 </div>
+                </ClinicalDisclosure>
               </motion.div>
             )}
 

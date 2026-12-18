@@ -36,7 +36,7 @@ export function RecognizedUnitCard({
         </span>
         <div className="min-w-0">
           <p className="text-[11px] font-semibold text-emerald-300">Unidade reconhecida</p>
-          <p className="truncate text-sm font-semibold text-ink-primary">{unitLabel}</p>
+          <p className="truncate text-sm font-semibold text-ink-primary">Unidade: {unitLabel}</p>
           <p className="text-[10px] text-ink-muted">
             {source === "cadastro" ? "Preferência salva no cadastro" : "Lembrada neste aparelho"}
           </p>

@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardCheck, Info, PackageCheck, ShieldCheck } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
+import { BatchProgressSheet } from "@/components/ui/BatchProgressSheet";
 import { CustomDatePicker } from "@/components/DatePicker";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
@@ -59,6 +60,7 @@ function RetroBatchReviewContent() {
   const [confirmReal, setConfirmReal] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(stockMode === "manual");
   const [saving, setSaving] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ phase: "checking" | "writing"; total: number; saved: number; failed: number } | null>(null);
   const [result, setResult] = useState<{ saved: number; failed: number; message: string; reviewStock: number } | null>(null);
   const lock = useRef(false);
   const alive = useRef(true);
@@ -129,6 +131,7 @@ function RetroBatchReviewContent() {
     const confirmed = selectedSlots.map(slot => ({ ...slot }));
     lock.current = true;
     setSaving(true);
+    setBatchProgress({ phase: "checking", total: confirmed.length, saved: 0, failed: 0 });
     setResult(null);
     let saved = 0, movements=0, withoutMovement=0, reviewStock=0;
     let failed = 0;
@@ -169,6 +172,7 @@ function RetroBatchReviewContent() {
       if (!failure && work.length > 0) {
         let aborted = false;
         const succeededKeys: string[] = [];
+        setBatchProgress({ phase: "writing", total: work.length, saved: 0, failed: 0 });
         await runCollectiveStatusWaves(
           scope,
           work,
@@ -186,12 +190,14 @@ function RetroBatchReviewContent() {
             }
             saved++;
             succeededKeys.push(slot.key);
+            setBatchProgress({ phase: "writing", total: work.length, saved, failed });
           },
           (_slot, err) => {
             if (aborted) return;
             aborted = true;
             failed = confirmed.length - saved;
             failure = retroBatchFailureFeedback(err);
+            setBatchProgress({ phase: "writing", total: work.length, saved, failed });
           }
         );
         if (succeededKeys.length > 0) {
@@ -202,10 +208,25 @@ function RetroBatchReviewContent() {
       if (alive.current && identityRef.current === startIdentity) {
         if (saved > 0) {
           try { rememberConfirmedAdministrationUnit(latestMed, scope, unit, window.localStorage); } catch { /* optional memory */ }
-          trigger("vibrate");
-          showToast(`${saved} ${saved === 1 ? "tomada registrada" : "tomadas registradas"} neste aparelho. ${reviewStock ? "Há estoque para conferir." : "Confira a sincronização na fila."}`, reviewStock ? "warning" : "info");
         }
-        if (failed > 0) { trigger("error"); showToast(saved > 0 ? "Revisão parcial. Confira o histórico dos horários restantes." : "Nenhuma tomada confirmada nesta revisão. Confira o histórico.", "error"); }
+        trigger(failed > 0 ? "error" : "vibrate");
+        const toastMsg = saved > 0
+          ? (failed > 0 ? `${saved} de ${confirmed.length} confirmações salvas` : `${saved} ${saved === 1 ? "confirmação salva" : "confirmações salvas"}`)
+          : "Nenhuma confirmação salva";
+        showToast(
+          toastMsg,
+          failed > 0 ? (saved > 0 ? "warning" : "error") : (reviewStock ? "warning" : "success"),
+          failed > 0 || reviewStock ? 7000 : undefined,
+          undefined,
+          undefined,
+          "retro-dose-review",
+          [
+            `${saved} ${saved === 1 ? "tomada registrada" : "tomadas registradas"} neste aparelho.`,
+            `${movements} com movimentação · ${withoutMovement} sem nova baixa.`,
+            reviewStock ? "Há estoque para conferir." : "Sincronização com a nuvem em andamento pela fila local.",
+            ...(failure ? [failure] : []),
+          ]
+        );
         setResult({ saved, failed, reviewStock, message: `${movements} com movimentação · ${withoutMovement} sem nova baixa. ${reviewStock ? "Confira a contagem e a unidade do estoque. " : ""}${failure}` });
         setConfirmReal(false);
       }
@@ -214,14 +235,21 @@ function RetroBatchReviewContent() {
         failed = confirmed.length;
         failure = retroBatchFailureFeedback(err);
         trigger("error");
-        showToast("Nenhuma tomada confirmada nesta revisão. Confira o histórico.", "error");
+        showToast("Nenhuma confirmação salva", "error", 7000, undefined, undefined, "retro-dose-review", [failure]);
         setResult({ saved: 0, failed, reviewStock: 0, message: failure });
         setConfirmReal(false);
       }
-    } finally { lock.current = false; setSaving(false); }
+    } finally { setBatchProgress(null); lock.current = false; setSaving(false); }
   }
 
   return <PageTransition><main className="vault-adaptive-tail min-h-[100dvh] bg-void px-4 pt-5 header-safe-top text-ink-primary">
+    <BatchProgressSheet
+      open={Boolean(batchProgress)}
+      phase={batchProgress?.phase ?? "checking"}
+      total={batchProgress?.total ?? 0}
+      saved={batchProgress?.saved ?? 0}
+      failed={batchProgress?.failed ?? 0}
+    />
     <div className="mx-auto max-w-2xl space-y-4">
       <header className="flex items-center gap-3">
         <button type="button" onClick={goBack} aria-label="Voltar ao medicamento" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={18}/></button>

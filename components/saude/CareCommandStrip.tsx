@@ -21,9 +21,9 @@ export function CareCommandStrip({ command, onNavigate, insightHref }: {
   const date = action.dueDate ? action.dueDate.split("-").reverse().join("/") : null;
   const meta = [date, action.supplyRoute, action.relatedCount > 1 ? `${action.relatedCount} etapas relacionadas` : ""].filter(Boolean).join(" · ");
 
-  return <section aria-label="Próxima ação sugerida pelo VAULT Brain" className={`vault-brain-enter overflow-hidden rounded-[18px] border ${urgent ? "border-coral/25 bg-coral/[.055]" : "border-amber-300/20 bg-amber-300/[.045]"}`}>
+  return <section aria-label="Próxima ação sugerida pelo VAULT Brain" className={`vault-brain-enter overflow-hidden rounded-2xl border ${urgent ? "border-coral/25 bg-coral/[.055]" : "border-amber-300/20 bg-amber-300/[.045]"}`}>
     <button type="button" onClick={() => onNavigate(action.href)} aria-label={`Abrir próxima etapa: ${action.title}. Confiança ${confidenceLabel[action.confidence]}`}
-      className="flex min-h-14 w-full items-center gap-3 rounded-[18px] p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 active:scale-[.985]">
+      className="flex min-h-12 w-full items-center gap-2.5 rounded-2xl p-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 active:scale-[.985]">
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${urgent ? "bg-coral/12 text-coral" : "bg-amber-300/10 text-amber-300"}`}>
         <Icon size={17} aria-hidden="true" />
       </span>

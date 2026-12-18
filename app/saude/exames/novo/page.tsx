@@ -1605,7 +1605,7 @@ export default function NovoExamePage() {
           </div>
         </header>
 
-        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           {!activePersonId && (
             <div className="rounded-[24px] border border-coral/30 bg-coral/10 p-4">
               <p className="text-sm font-semibold text-coral">

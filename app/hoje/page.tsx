@@ -44,6 +44,7 @@ import { RecognizedUnitCard } from "@/components/hoje/RecognizedUnitCard";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { BatchProgressSheet } from "@/components/ui/BatchProgressSheet";
 import { PendingDosesModal, type PendingDose, type PendingDoseResolution } from "@/components/PendingDosesModal";
 import { pendingDoseKey } from "@/lib/pending-dose-review";
 import { adaptTodayDoseCenter } from "@/lib/dose-premium/today-adapter";
@@ -519,6 +520,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
   const [batchCustomTime, setBatchCustomTime] = useState("");
   const [batchUnits,setBatchUnits]=useState<Record<string,UnitDraft>>({});
   const [batchEditingUnits,setBatchEditingUnits]=useState<Record<string,boolean>>({});
+  const [batchProgress,setBatchProgress]=useState<{phase:'checking'|'writing';total:number;saved:number;failed:number}|null>(null);
   const [administrationSetupBusy,setAdministrationSetupBusy]=useState(false);
   const [historicalUnitDraft,setHistoricalUnitDraft]=useState<UnitDraft|null>(null);
   const [historicalReviewScope,setHistoricalReviewScope]=useState<string|null>(null);
@@ -1319,11 +1321,12 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     const entries=[...frozenEntries];let rows:NonNullable<typeof batchResults>['rows']=[];
     const confirmed=new Map<string,ReturnType<typeof reviewUnitFor>>();
     for(const entry of batchConfirmableEntries)confirmed.set(entry.key,reviewUnitFor(entry));
-    batchOperationLock.current=true;setProcessandoTodos(true);
+    batchOperationLock.current=true;setProcessandoTodos(true);setBatchProgress({phase:'checking',total:batchConfirmableEntries.length,saved:0,failed:0});
     try{
       rows=await executeTodayDoseBatch({kind:'taken',entries,scope:premiumScope,day:dataSelecionada,startedAt,actual,confirmed,deselected:new Set(batchDeselected),
-        stillCurrent:()=>batchOwnerRef.current===ownerAtStart&&committedTimeline.current?.scopeKey===contextAtStart,liveItems:()=>committedTimeline.current?.items??[]});
-    }finally{batchOperationLock.current=false;setProcessandoTodos(false);}
+        stillCurrent:()=>batchOwnerRef.current===ownerAtStart&&committedTimeline.current?.scopeKey===contextAtStart,liveItems:()=>committedTimeline.current?.items??[],
+        onProgress:p=>setBatchProgress(p)});
+    }finally{setBatchProgress(null);batchOperationLock.current=false;setProcessandoTodos(false);}
     if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){setIsBatchTimeModalOpen(false);return;}
     for(const entry of batchConfirmableEntries){
       if(rows.some(r=>r.key===entry.key&&r.state==='saved')&&entry.review.stockRow){
@@ -1331,9 +1334,36 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
         if(c?.unit){try{rememberConfirmedAdministrationUnit(entry.review.stockRow,premiumScope,c.unit,window.localStorage);}catch{/* optional memory */}}
       }
     }
-    setBatchResults({context:contextAtStart,rows});
-    const count=rows.filter(x=>x.state==='saved').length,remaining=rows.length-count;
-    trigger(remaining?'vibrate':'success');showToast(`${count} registro(s) local(is); ${remaining} não confirmado(s). Consulte o resultado.`,remaining?'info':'success');
+    const count=rows.filter(x=>x.state==='saved').length,failed=rows.filter(x=>x.state==='failed').length;
+    if(count>0&&failed===0){
+      setIsBatchTimeModalOpen(false);
+      setBatchResults(null);
+      trigger('success');
+      showToast(
+        `${count} ${count===1?'confirmação salva':'confirmações salvas'}`,
+        'success',
+        undefined,
+        undefined,
+        undefined,
+        'today-dose-batch',
+        [
+          `${count} ${count===1?'registro salvo':'registros salvos'} neste aparelho.`,
+          'Sincronização com a nuvem em andamento pela fila local.',
+        ]
+      );
+    }else{
+      setBatchResults({context:contextAtStart,rows});
+      trigger(count?'vibrate':'error');
+      showToast(
+        count>0?`${count} de ${rows.length} confirmações salvas`:'Nenhuma confirmação salva',
+        count>0?'warning':'error',
+        7000,
+        undefined,
+        undefined,
+        'today-dose-batch',
+        rows.filter(r=>r.state!=='saved').map(r=>`${r.name} · ${r.hour}: ${r.detail}`)
+      );
+    }
   };
 
   const stockNonTakeEntries=frozenEntries.filter(entry=>entry.knownEmpty&&!batchDeselected.includes(entry.key));
@@ -2296,6 +2326,13 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
           {premiumSelected&&<TodayDoseTimelineCard item={premiumSelected} scope={{...doseCardScope,abrirRevisaoHistorica:item=>{setPremiumReview(null);abrirRevisaoHistorica(item);}}}/>}
         </BottomSheet>
         <PendingDosesModal key={`${premiumUserId}:${premiumPersonId}:${individualReview?pendingDoseKey(individualReview.dose):''}`} isOpen={Boolean(individualReview)} doses={individualDoses} initialDoseKey={individualReview?pendingDoseKey(individualReview.dose):undefined} initialIntent={individualReview?.intent} isolatedMedicationId={isolatedMedicationId} authorityPending={authorityPending} authorityUnavailable={authorityUnavailable} returnTo={buildTimelineUrl(dataSelecionada)} onResolveDose={resolveIndividualPending} isProcessingDose={processandoDoseId} onClose={()=>{if(!individualLock.current)setPendingIndividual(null);}} onExpand={()=>setPendingIndividual(null)}/>
+        <BatchProgressSheet
+          open={Boolean(batchProgress)}
+          phase={batchProgress?.phase ?? "checking"}
+          total={batchProgress?.total ?? 0}
+          saved={batchProgress?.saved ?? 0}
+          failed={batchProgress?.failed ?? 0}
+        />
         <QuickDoseModal
           isOpen={isDoseModalOpen&&(!quickDoseSlot||quickDoseSlot.context===doseIdentityContext)}
           preselectedMedicamentoId={quickDoseSlot?.context===doseIdentityContext?quickDoseSlot.medicationId:undefined}

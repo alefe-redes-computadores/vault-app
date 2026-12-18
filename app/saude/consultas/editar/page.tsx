@@ -1,5 +1,6 @@
 // app/saude/consultas/editar/page.tsx
 "use client";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
 import {treatmentColorR03,type TreatmentVisualChoiceR03} from "@/lib/health-profile/treatment-preferences-r03";
 import {TreatmentIdentityIconR03,TreatmentIdentityPickerR03} from "@/components/saude/TreatmentIdentityR03";
 import {useMedicamentos} from "@/hooks/useMedicamentos";
@@ -1660,7 +1661,7 @@ function EditarConsultaContent() {
           </div>
         </header>
 
-        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           {errors.person_id && (
             <div className="rounded-2xl border border-coral/30 bg-coral/10 px-4 py-3">
               <p className="text-xs text-coral">
@@ -2427,37 +2428,17 @@ function EditarConsultaContent() {
                   (
                     item
                   ) => (
-                    <button
-                      key={
-                        item
-                      }
-                      type="button"
-                      onClick={
-                        () => {
-                          trigger(
-                            "vibrate"
-                          );
-
-                          setStatus(
-                            item
-                          );
-                        }
-                      }
-                      className={`rounded-xl py-2.5 text-[11px] font-bold uppercase tracking-wider transition-colors ${
-                        status ===
-                        item
-                          ? "bg-ice text-void shadow-sm"
-                          : "border border-surface-border/50 bg-surface-raised text-ink-muted"
-                      }`}
-                      aria-pressed={
-                        status ===
-                        item
-                      }
-                    >
-                      {
-                        item
-                      }
-                    </button>
+                    <SemanticStatusOption
+                      key={item}
+                      value={item}
+                      label={item === "agendada" ? "Agendada" : item === "realizada" ? "Realizada" : "Cancelada"}
+                      selected={status === item}
+                      onClick={() => {
+                        trigger("vibrate");
+                        setStatus(item);
+                      }}
+                      className="justify-center"
+                    />
                   )
                 )}
               </div>

@@ -36,7 +36,7 @@ const fixture=[
 "export const useMedicamentos=()=>({medicamentos:useLiveQuery(()=>db.table('medicamentos').toArray(),[],[])});",
 "export const useDoseLogs=(day)=>{const rows=useLiveQuery(()=>db.table('doseLogs').where('data').equals(day).toArray(),[day]);return {doseLogs:rows??[],isLoading:rows===undefined};};",
 "export const useRouter=()=>({push:(href)=>{window.qaNavigation=href},replace:()=>{},back:()=>{}});export const usePathname=()=>'/';export const useSearchParams=()=>new URLSearchParams(location.search);",
-"export const useToast=()=>({showToast:(message,type)=>{window.qaToast={message,type};}});",
+"export const useToast=()=>({showToast:(message,type,duration,action,icon,operationKey,detailLines)=>{window.qaToast={message,type,duration,operationKey,detailLines};window.qaToastCount=(window.qaToastCount||0)+1;}});",
 "export function DormantQuickDoseModal(){throw Error('unexpected legacy quick dose')} export function DormantSOSDoseModal(){throw Error('unexpected legacy SOS')}",
 "export const useActivePersonId=()=>({activePersonId:PERSON});",
 "export const useMacro02ModeR5=()=> 'premium';",
@@ -810,6 +810,8 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       // of the pre-persistence state. Do not include this screenshot hold
       // in the separately measured DP01-P sample loop.
       const processing=page.getByRole('region',{name:'Processamento da revisão'});await processing.waitFor();
+      const box=await processing.boundingBox();
+      assert(box&&box.height<360,'HF02 compact batch drawer keeps height compact');
       // Receipt preflight has unknown duration: an indeterminate progress bar
       // is truthful here. Do not fake a completed/estimated number of writes.
       const checking=processing.getByRole('progressbar',{name:'Conferência em andamento'});
@@ -818,7 +820,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       assert(await processing.getByText('Nenhum registro salvo nesta revisão.',{exact:true}).isVisible());
       assert.equal(await processing.getByRole('progressbar',{name:'Registros processados'}).count(),0);
       assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
-      assert.equal(await region.isVisible(),false);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
+      assert.equal(await region.isVisible(),true);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
       await page.screenshot({path:path.join(evidence,'dp01-r5-processing-held-proof.png')});
       await page.evaluate(()=>window.qa.openReceiptGate());
     }
@@ -843,11 +845,12 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       assert.equal(state.logs.filter(row=>row.estoque_movimento?.state==='applied').length,mode==='historical'?2:expected);
       assert.deepEqual(balances(state),mode==='historical'?[15,15,0]:mode==='specific'?[14,16,0]:[14,15,0]);
       if(mode==='historical'){assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.reason,'historical_review');assert.equal(new Set(state.logs.map(row=>row.data)).size,3);assert.equal(state.logs.find(row=>row.data==='2026-11-23').estoque_movimento.state,'not_applied');}
-      const outcome=page.getByRole('region',{name:'Resultado da revisão'});await outcome.waitFor();
-      assert.equal(await outcome.getByRole('heading',{name:mode==='specific'?'Revisão parcial':'Revisão concluída'}).count(),1);
-      assert.equal(await outcome.getByRole('button',{name:mode==='specific'?'Voltar às pendências':'Concluir',exact:true}).count(),1);
-      assert.equal(await outcome.getByText('Sincronização',{exact:true}).count(),1);
+      assert.equal(await page.getByRole('region',{name:'Resultado da revisão'}).count(),0,'HF02 closes without blocking result screen');
       assert.equal(await page.getByRole('region',{name:'Processamento da revisão'}).count(),0);
+      const toastInfo=await page.evaluate(()=>({toast:window.qaToast,count:window.qaToastCount}));
+      assert.equal(toastInfo.count,1,'HF02 emits exactly ONE TOAST');
+      assert.match(String(toastInfo.toast?.message??''),/^\d+ confirmaç(?:ão|ões) salvas?$/);
+      assert(Array.isArray(toastInfo.toast?.detailLines)&&toastInfo.toast.detailLines.some(line=>/neste aparelho/.test(line)));
       const trace=await page.evaluate(()=>window.qa.trace());collectiveMeasurements.push({mode,expected,runnerActionToVisibleResultMs:mode==='historical'?null:performance.now()-actionStart,controlledScreenshotHold:mode==='historical',preflight:trace.filter(x=>x.stage==='preflight'),writes:trace.filter(x=>x.stage==='writer'),receiptCalls:trace.filter(x=>x.stage==='receipt-rpc')});
       await page.screenshot({path:path.join(evidence,'collective-result-'+mode+'.png')});
       if(mode==='now')assert.equal(new Set(state.logs.map(row=>row.tomado_em)).size,1);

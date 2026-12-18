@@ -6,6 +6,9 @@ import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-doc
 import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import {useReturnContext} from "@/hooks/useReturnContext";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
+import { FormStepHeader } from "@/components/ui/FormStepHeader";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
+import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 
 import {
   Suspense,
@@ -4204,33 +4207,17 @@ function EditarDocumentoSaudeContent() {
                     option;
 
                   return (
-                    <button
-                      key={
-                        option
-                      }
-                      type="button"
-                      onClick={
-                        () => {
-                          trigger(
-                            "vibrate"
-                          );
-
-                          handleMetadataChange(
-                            field.key,
-                            option
-                          );
-                        }
-                      }
-                      className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                        active
-                          ? "border-ice bg-ice/12 text-ice"
-                          : "border-surface-border/50 bg-surface-raised text-ink-muted"
-                      }`}
-                    >
-                      {
-                        option
-                      }
-                    </button>
+                    <SemanticStatusOption
+                      key={option}
+                      value={option}
+                      label={option}
+                      selected={active}
+                      onClick={() => {
+                        trigger("vibrate");
+                        handleMetadataChange(field.key, option);
+                      }}
+                      className="rounded-full"
+                    />
                   );
                 }
               )}
@@ -4667,33 +4654,23 @@ function EditarDocumentoSaudeContent() {
                 </h1>
               </div>
             </div>
-
-            <div className="rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1 font-mono text-xs text-ink-muted">
-              {
-                currentStep
-              }{" "}
-              / 3
-            </div>
           </div>
 
-          <div className="mx-auto mt-4 h-1 max-w-3xl overflow-hidden rounded-full bg-surface-border/40">
-            <motion.div
-              className="h-full bg-ice"
-              animate={{
-                width:
-                  `${
-                    (
-                      currentStep /
-                      3
-                    ) *
-                    100
-                  }%`,
-              }}
-            />
-          </div>
+          <FormStepHeader
+            step={currentStep}
+            total={3}
+            label={
+              currentStep === 1
+                ? "Identificação e vínculo"
+                : currentStep === 2
+                  ? "Dados clínicos"
+                  : "Anexos e notas"
+            }
+            className="mx-auto mt-3 max-w-3xl"
+          />
         </header>
 
-        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <AnimatePresence
             initial={
               false
@@ -4869,15 +4846,23 @@ function EditarDocumentoSaudeContent() {
                       {selectedClinicalEntity &&
                       SelectedClinicalEntityIcon ? (
                         <>
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-400/10">
-                            <SelectedClinicalEntityIcon
-                              size={
-                                18
-                              }
-                              className={
-                                selectedClinicalEntity.colorClass
-                              }
-                            />
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/60 bg-surface">
+                            {selectedClinicalEntity.medicamento ? (
+                              <MedicationFormatIcon
+                                formato={selectedClinicalEntity.medicamento.formato}
+                                cores={selectedClinicalEntity.medicamento.cores}
+                                size={22}
+                              />
+                            ) : (
+                              <SelectedClinicalEntityIcon
+                                size={
+                                  18
+                                }
+                                className={
+                                  selectedClinicalEntity.colorClass
+                                }
+                              />
+                            )}
                           </div>
 
                           <div className="min-w-0">
@@ -5068,27 +5053,39 @@ function EditarDocumentoSaudeContent() {
                   )}
 
                   <div className="space-y-4">
-                    {visibleFields.map(
-                      renderField
-                    )}
+                    {visibleFields
+                      .filter((f) => !["situacao_receita", "situacao_documento", "situacao", "status_uso", "reutilizavel"].includes(f.key))
+                      .map(renderField)}
                   </div>
                 </div>
 
-                <div className="rounded-[28px] border border-surface-border/50 bg-surface p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-ink-primary">
-                        Informações adicionais
-                      </p>
+                {(() => {
+                  const statusFields = visibleFields.filter((f) =>
+                    ["situacao_receita", "situacao_documento", "situacao", "status_uso", "reutilizavel"].includes(f.key)
+                  );
+                  if (!statusFields.length) return null;
+                  return (
+                    <ClinicalDisclosure
+                      id="situacao-documental"
+                      title="Situação documental"
+                      description="Uso, validade e reutilização (opcional)"
+                      icon={<FileText size={16} />}
+                      defaultOpen={false}
+                    >
+                      <div className="space-y-4 pt-2">{statusFields.map(renderField)}</div>
+                    </ClinicalDisclosure>
+                  );
+                })()}
 
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        {
-                          customFields.length
-                        }
-                        /5 campos personalizados
-                      </p>
-                    </div>
-
+                <ClinicalDisclosure
+                  id="informacoes-adicionais"
+                  title="Informações adicionais"
+                  description={`${customFields.length}/5 campos personalizados`}
+                  icon={<Plus size={16} />}
+                  defaultOpen={customFields.length > 0}
+                >
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-end gap-3">
                     {customFields.length <
                       5 && (
                       <button
@@ -5195,6 +5192,7 @@ function EditarDocumentoSaudeContent() {
                     )}
                   </div>
                 </div>
+                </ClinicalDisclosure>
               </motion.div>
             )}
 

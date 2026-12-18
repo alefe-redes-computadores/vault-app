@@ -1773,7 +1773,7 @@ export default function EditarDocumentoPage() {
             </div>
           </header>
 
-          <div className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+          <div className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
             <div className="h-20 animate-pulse rounded-[22px] bg-surface" />
 
             <div className="h-40 animate-pulse rounded-[24px] bg-surface" />

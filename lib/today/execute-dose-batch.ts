@@ -7,7 +7,7 @@ import type { TodayTimelineItem } from "@/lib/today/build-timeline-items";
 
 export type TodayBatchEntry={item:TodayTimelineItem;review:HomeDoseReview;key:string;excluded:string|null;knownEmpty:boolean};
 export type TodayBatchResult={key:string;name:string;hour:string;state:'saved'|'excluded'|'failed';detail:string};
-type Shared={entries:readonly TodayBatchEntry[];scope:{user_id:string;person_id:string};day:string;stillCurrent:()=>boolean;liveItems:()=>readonly TodayTimelineItem[]};
+type Shared={entries:readonly TodayBatchEntry[];scope:{user_id:string;person_id:string};day:string;stillCurrent:()=>boolean;liveItems:()=>readonly TodayTimelineItem[];onProgress?:(progress:{phase:'checking'|'writing';total:number;saved:number;failed:number})=>void};
 type Input=Shared&({kind:'taken';startedAt:string;actual:string|null;confirmed:ReadonlyMap<string,HomeDoseConfirmation>;deselected:ReadonlySet<string>}|{kind:'ignored';selected:ReadonlySet<string>});
 
 // One explicit reviewed input per occurrence. Only preparation overlaps;
@@ -34,6 +34,9 @@ export async function executeTodayDoseBatch(options:Input):Promise<TodayBatchRes
       }
     }catch(error){fail(entry,error);}
   }
+  const total=work.length;
+  let savedCount=0,failedCount=0;
+  if(total>0)options.onProgress?.({phase:'writing',total,saved:0,failed:0});
   await runCollectiveStatusWaves(scope,work,async(entry,ticket,input)=>{
     const {item,review,key}=entry,hour=item.horario;
     if(!stillCurrent()){report(entry,'excluded','Contexto alterado durante o lote.');return;}
@@ -52,7 +55,9 @@ export async function executeTodayDoseBatch(options:Input):Promise<TodayBatchRes
       if(saved.quantidade!==dose.quantity||Boolean(saved.ignorado_em)||savedUnit.state!=='known'||savedUnit.fields.unidade_dose!==dose.unit.unidade_dose||savedUnit.fields.unidade_dose_rotulo!==dose.unit.unidade_dose_rotulo||savedUnit.fields.fonte_unidade!==dose.unit.fonte_unidade||Date.parse(saved.tomado_em??'')!==Date.parse(takenAt))throw mismatch();
       report(entry,'saved',new Date(takenAt).toLocaleString('pt-BR')+' · '+describeHistoricalDose(saved)+' · '+(saved.estoque_movimento?.state==='applied'?'movimentação registrada':'estoque requer conferência')+' · '+(saved.synced?'sincronizado':'aguardando sincronização'));
     }
-  },fail);
+    savedCount++;
+    options.onProgress?.({phase:'writing',total,saved:savedCount,failed:failedCount});
+  },(entry,error)=>{fail(entry,error);failedCount++;options.onProgress?.({phase:'writing',total,saved:savedCount,failed:failedCount});});
   const order=new Map(entries.map((entry,index)=>[entry.key,index]));
   return rows.sort((a,b)=>order.get(a.key)!-order.get(b.key)!);
 }
