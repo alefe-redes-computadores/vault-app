@@ -29,7 +29,7 @@ const treatmentEntity = (t: Tratamento): CanonicalEntityIdentity => ({
   kind: "tratamento",
   name: t.nome?.trim() || "Tratamento",
   semanticDomain: "saude",
-  avatar: { type: "treatment", cor: t.cor ?? undefined, icone: t.icone ?? undefined },
+  avatar: { type: "treatment", cor: t.cor ?? undefined },
 });
 const doctorEntity = (d: Medico): CanonicalEntityIdentity => ({
   id: d.id ?? "",

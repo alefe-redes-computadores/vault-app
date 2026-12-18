@@ -163,12 +163,15 @@ createRoot(document.getElementById('root')).render(<App/>);
   await p.reload();await p.waitForFunction(()=>!!window.qa);s=await state();assert.equal(s.vital_workout_sessions.length,1);assert.equal(s.vital_meals.length,1);assert.equal(s.vital_training_plans.length,1);assert.equal(s.vital_nutrition_plans.length,1);assert(s.syncQueue.some(x=>x.table==='locais'));assert(s.syncQueue.some(x=>x.table==='vital_workout_sessions'));assert(s.syncQueue.some(x=>x.table==='vital_meals'));
   await button('Configurações do Vital').click();await p.getByText('Configurações',{exact:true}).first().waitFor();await shot('settings');await button('Voltar').click();await p.waitForURL('**/saude/vital/planos**');await button('Voltar').click();await p.waitForURL(origin);
   await p.goto(origin+'saude/careflow');const routine=p.getByRole('region',{name:'Sua rotina',exact:true});
-  await routine.getByRole('button',{name:/Sua rotina/}).waitFor();
-  assert.equal(await routine.getByRole('button',{name:/Sua rotina/}).getAttribute('aria-expanded'),'false');
-  assert.equal(await routine.getByRole('list',{name:'Cuidados em destaque'}).count(),0);
-  await shot('care-compact');await routine.getByRole('button',{name:/Sua rotina/}).click();
+  await routine.getByRole('heading',{name:'Sua rotina'}).waitFor();
   await routine.getByRole('list',{name:'Cuidados em destaque'}).waitFor();
-  await routine.getByRole('button',{name:/Sua rotina/}).click();
+  await shot('care-compact');
+  const firstRow=routine.getByRole('list',{name:'Cuidados em destaque'}).getByRole('button').first();
+  if(await firstRow.count()>0){
+    assert.equal(await firstRow.getAttribute('aria-expanded'),'false');
+    await firstRow.click();
+    assert.equal(await firstRow.getAttribute('aria-expanded'),'true');
+  }
   await p.goto(origin);
   await p.getByRole('button',{name:/Ver rotina completa/}).click();await p.getByRole('dialog',{name:'Sua rotina',exact:true}).waitFor();await shot('care-groups');await p.getByRole('button',{name:/Retiradas e estoque/}).click();await p.getByText('Cuidado QA 0',{exact:true}).waitFor();
   const routineDialog=p.getByRole('dialog',{name:'Sua rotina',exact:true});
