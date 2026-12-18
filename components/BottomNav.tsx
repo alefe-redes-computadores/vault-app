@@ -136,6 +136,16 @@ export function BottomNav() {
   const composeButtonRef = useRef<HTMLButtonElement>(null);
   const composeMenuRef = useRef<HTMLDivElement>(null);
   const homeFallbackRef = useRef<number | null>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const syncKeyboard = () => {
+      const vv = window.visualViewport;
+      setKeyboardOpen(vv ? window.innerHeight - vv.height > 140 : false);
+    };
+    syncKeyboard();
+    window.visualViewport?.addEventListener("resize", syncKeyboard);
+    return () => window.visualViewport?.removeEventListener("resize", syncKeyboard);
+  }, []);
   // M53: the action sheet is a true keyboard-accessible dialog.
   useEffect(() => {
     if (!isComposeMenuOpen) {setComposeGroup(null);return;}
@@ -289,16 +299,6 @@ export function BottomNav() {
   // IA 2.0: cinco raízes permanecem visíveis mesmo quando Compose está ativo.
   // O botão + é flutuante, acima da barra, e não oculta a aba Saúde.
   const composeInTodayNav = showCompose && normalizeNavPathname(pathname) === "/hoje";
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  useEffect(() => {
-    const syncKeyboard = () => {
-      const vv = window.visualViewport;
-      setKeyboardOpen(vv ? window.innerHeight - vv.height > 140 : false);
-    };
-    syncKeyboard();
-    window.visualViewport?.addEventListener("resize", syncKeyboard);
-    return () => window.visualViewport?.removeEventListener("resize", syncKeyboard);
-  }, []);
   const gridClass = "grid-cols-5";
 
   // UX360 P0: um único Compose, integrado ao rodapé na Home, flutuante onde necessário.
