@@ -149,6 +149,9 @@ export function BottomNav() {
   // M53: the action sheet is a true keyboard-accessible dialog.
   useEffect(() => {
     if (!isComposeMenuOpen) {setComposeGroup(null);return;}
+    if (composeGroups.length > 1) {
+      setComposeGroup((current) => current ?? composeGroups[0]?.id ?? null);
+    }
     const unregisterOverlay = registerOverlayCloseHandler(() => {
       setIsComposeMenuOpen(false);
       composeButtonRef.current?.focus();
@@ -409,7 +412,7 @@ export function BottomNav() {
                 </div>
 
                 <div className="scrollbar-hide max-h-[min(65dvh,550px)] overflow-y-auto overscroll-contain px-3 pb-4 pt-1">
-                  {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=>{const selected=activeComposeGroup===group.id;return <button key={group.id} type="button" aria-expanded={selected} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${selected?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] opacity-75">{group.options.length}</span></button>;})}</div>}
+                  {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${composeGroup===group.id?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] opacity-75">{group.options.length}</span></button>)}</div>}
                   <div id="vault-compose-destinations" className="grid grid-cols-2 gap-2">
                     {visibleComposeOptions.map(
                       (

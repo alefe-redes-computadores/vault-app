@@ -1414,7 +1414,7 @@ export default function HomePage() {
                 pendingDoses={dosesPendentesAtrasadas.length} medications={medicamentosAtivos.length}
                 completedDoses={dosesTomadasDaRotinaHoje}
                 extrasTaken={extrasTakenToday} doseReady={homeRoutineReady} reviewReady={doseProjectionReady}
-                onNavigate={href=>{trigger("vibrate");router.push(href);}}
+                onNavigate={href=>{trigger("vibrate"); router.push(href);}}
                 onOpenPending={()=>{trigger("vibrate");if(doseProjectionReady)setModalPendenciasAberto(true);else router.push("/hoje?focus=doses");}}
               />}
             />

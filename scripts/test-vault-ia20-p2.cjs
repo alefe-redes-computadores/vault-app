@@ -116,7 +116,7 @@ const homeCenter=read('components/home/HomeCommandCenter.tsx');
 const homeSupply=read('components/home/HomeSupplyAccessTiles.tsx');
 const homeCare=read('components/home/HomeCareOrganizationTiles.tsx');
 const homePage=read('app/page.tsx');
-ok(homeCenter.includes('border-emerald-300/25 bg-emerald-300/[.06]')&&homeCenter.includes('bg-emerald-300/10 text-emerald-300'),'Home medicamento com identidade esmeralda');
+ok(homeCenter.includes('border-amber-400/25 bg-amber-400/[.06]')&&homeCenter.includes('bg-amber-400/10 text-amber-300'),'Home medicamento com identidade âmbar');
 ok(homeCenter.includes('tone: "border-sky-400/20 bg-sky-400/[0.06] text-sky-300"'),'Home consultas azul');
 ok(homeCenter.includes('tone: "border-cyan-400/20 bg-cyan-400/[0.06] text-cyan-300"'),'Home exames ciano');
 ok(homeCenter.includes('networkTone="text-sky-300/80"'),'Home profissionais azul');
