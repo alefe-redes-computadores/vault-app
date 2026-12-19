@@ -5,6 +5,8 @@ import { AlertTriangle, ChevronRight } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { useSyncQueueSummary } from "@/hooks/useSyncQueueSummary";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { describeSyncAuthority } from "@/lib/sync/presentation-m103";
 
 // VAULT_SYNC_TRUTH_V95_2
 // Atividade saudável é silenciosa fora de Mais.
@@ -13,11 +15,21 @@ export function GlobalSyncIssueAlert() {
   const router = useRouter();
   const pathname = usePathname().replace(/\/+$/, "") || "/";
   const runtime = useVaultSyncRuntime();
-  const { failed: failedCount, unavailable: queueUnavailable } = useSyncQueueSummary();
+  const { pending: pendingCount, failed: failedCount, unavailable: queueUnavailable } = useSyncQueueSummary();
+  const authority = describeSyncAuthority({
+    online: typeof navigator === "undefined" ? true : navigator.onLine,
+    phase: runtime.phase,
+    pending: pendingCount,
+    failed: failedCount,
+    pullIssue: getPullFailureMessage(),
+    runtimeError: runtime.error,
+    queueUnavailable,
+    lastSyncedAt: runtime.lastSyncedAt,
+  });
 
   // A fixed warning must not obscure the very screen used to inspect or recover the failure.
   if (pathname === "/diagnostico" || pathname === "/recuperacao") return null;
-  if (failedCount <= 0 && runtime.phase !== "error" && !queueUnavailable) return null;
+  if (!authority.hasIssue) return null;
 
   return (
     <button
@@ -32,9 +44,7 @@ export function GlobalSyncIssueAlert() {
       <span className="min-w-0 flex-1">
         <strong className="block text-xs">Sincronização precisa de atenção</strong>
         <span className="block truncate text-[10px] text-ink-muted">
-          {failedCount > 0
-            ? `${failedCount} ${failedCount === 1 ? "registro requer conferência" : "registros requerem conferência"}`
-            : queueUnavailable ? "Não foi possível consultar a fila local" : "A conferência da nuvem ainda não foi concluída"}
+          {authority.detail}
         </span>
       </span>
       <ChevronRight size={15} className="shrink-0" />

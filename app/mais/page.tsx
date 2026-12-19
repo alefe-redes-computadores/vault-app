@@ -76,6 +76,7 @@ import { pullAllData } from "@/lib/sync/pull";
 import { runManualVaultSync } from "@/lib/sync/manual-sync";
 import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
 import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { describeSyncAuthority } from "@/lib/sync/presentation-m103";
 import { syncAttemptFeedback } from "@/lib/sync/attempt-feedback";
 import { useLiveQuery } from "dexie-react-hooks";
 import { APP_VERSION } from "@/lib/app-version";
@@ -1089,11 +1090,27 @@ export default function MaisPage() {
               {/* P4: fila e status de sincronização junto de recuperação, backup e exportação. */}
             <div className="col-span-full min-w-0">
               <h3 className="mb-1 text-xs font-semibold text-ink-primary">Sincronização</h3>
-              <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => pendingQueueCount > 0 ? router.push("/diagnostico") : handleSync()} disabled={!queueKnown||!isOnline && pendingQueueCount === 0} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${pendingQueueCount > 0 || syncRuntime.phase === "error" ? "border-coral/30 bg-coral/[0.06]" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "border-emerald-400/15 bg-emerald-400/[0.035]" : "border-surface-border/50 bg-surface/40"}`}>
-                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${pendingQueueCount > 0 || syncRuntime.phase === "error" ? "bg-coral/10 text-coral" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "bg-emerald-400/10 text-emerald-400" : "bg-surface-raised text-ink-muted"}`}>{isSyncing ? <Loader2 size={17} className="animate-spin" /> : pendingQueueCount > 0 || syncRuntime.phase === "error" ? <AlertTriangle size={17} /> : queueKnown && syncRuntime.phase === "synced" && isOnline ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
-                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{!queueKnown?"Consultando fila":isSyncing ? "Sincronizando" : syncRuntime.phase === "error" ? "Conferir sincronização" : pendingQueueCount > 0 ? "Envios aguardando confirmação" : queueKnown && syncRuntime.phase === "synced" && isOnline ? "Sincronização concluída" : "Conferir sincronização"}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : !queueKnown ? "Aguardando conferência local" : pendingQueueCount > 0 ? `${formatPtBrQuantity(pendingQueueCount, "item", "itens")} aguardando · abrir diagnóstico` : `${totalLocalItems} registros locais · toque para sincronizar`}</p></div>
-                <ChevronRight size={16} className="text-ink-faint" />
-              </button>
+              {(() => {
+                const syncAuth = describeSyncAuthority({
+                  online: isOnline,
+                  queueKnown,
+                  phase: syncRuntime.phase,
+                  pending: pendingQueueCount,
+                  failed: 0,
+                  pullIssue: getPullFailureMessage(),
+                  runtimeError: syncRuntime.error,
+                  lastSyncedAt: syncRuntime.lastSyncedAt,
+                  isProcessing: isSyncing,
+                });
+                const isIssueOrPending = syncAuth.hasIssue || syncAuth.state === "pending";
+                return (
+                  <button type="button" id="mais-recurso-sync" data-more-search="Sincronização" data-more-terms="sync fila nuvem pendências" onClick={() => (pendingQueueCount > 0 || syncAuth.hasIssue) ? router.push("/diagnostico") : handleSync()} disabled={!queueKnown || (!isOnline && pendingQueueCount === 0)} className={`flex w-full items-center gap-3 rounded-[20px] border p-3 text-left active:scale-[0.985] ${isIssueOrPending ? "border-coral/30 bg-coral/[0.06]" : syncAuth.verified ? "border-emerald-400/15 bg-emerald-400/[0.035]" : "border-surface-border/50 bg-surface/40"}`}>
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-full ${isIssueOrPending ? "bg-coral/10 text-coral" : syncAuth.verified ? "bg-emerald-400/10 text-emerald-400" : "bg-surface-raised text-ink-muted"}`}>{syncAuth.state === "syncing" ? <Loader2 size={17} className="animate-spin" /> : isIssueOrPending ? <AlertTriangle size={17} /> : syncAuth.verified ? <CheckCircle2 size={17} /> : <RefreshCw size={17} />}</div>
+                    <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-ink-primary">{syncAuth.headline}</p><p className="text-xs leading-snug text-ink-muted">{!isOnline ? "Sem conexão" : !queueKnown ? "Aguardando conferência local" : isIssueOrPending ? `${syncAuth.detail} · abrir diagnóstico` : `${totalLocalItems} registros locais · ${syncAuth.detail}`}</p></div>
+                    <ChevronRight size={16} className="text-ink-faint" />
+                  </button>
+                );
+              })()}
             </div>
               <button type="button" id="mais-recurso-central-diagnostico" data-more-search="Central de Diagnóstico" data-more-terms="histórico falhas confirmação integridade sincronização" onClick={()=>router.push("/diagnostico")} className="col-span-full flex min-h-14 w-full items-center gap-3 rounded-[18px] border border-surface-border/50 bg-surface/40 p-3 text-left active:scale-[0.985]">
                 <Activity size={20} className="shrink-0 text-ice" aria-hidden="true"/>

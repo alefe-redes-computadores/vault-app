@@ -17,18 +17,26 @@ export function BrainAttentionOverview({userId,personId,contextReady,onNavigate}
  const visible=expanded?rows:initialVisible;
  const hidden=rows.length-initialVisible.length;
  const pending=!scoped||ledger.isLoading||!contextReady;
- return <section id="brain-attention" aria-labelledby="brain-attention-heading" className="mx-auto mt-4 max-w-2xl scroll-mt-24 space-y-3">
-  <h2 id="brain-attention-heading" className="flex items-center gap-2 text-lg font-semibold"><ShieldAlert size={20} aria-hidden="true" className="text-coral"/>Atenção prioritária</h2>
-  {(pending||ledger.error)&&<p role="status" className="rounded-xl border border-surface-border bg-surface p-3 text-xs leading-relaxed text-ink-muted">{ledger.error?"Não foi possível atualizar todas as análises. Consulte as evidências já registradas.":scoped?"Atualizando o contexto. As condições já registradas continuam disponíveis.":"Carregando a análise da pessoa ativa."}</p>}
-  {!rows.length&&!pending&&!ledger.error&&<p className="rounded-xl border border-surface-border bg-surface p-3 text-sm text-ink-muted">Nenhuma condição prioritária registrada nesta análise. Isso não representa uma avaliação clínica completa.</p>}
+ return <section id="brain-attention" aria-labelledby="brain-attention-heading" className="mx-auto mt-3 max-w-2xl scroll-mt-24 space-y-2.5">
+  <h2 id="brain-attention-heading" className="flex items-center gap-2 text-base font-semibold"><ShieldAlert size={18} aria-hidden="true" className="text-coral"/>Atenção prioritária</h2>
+  {(pending||ledger.error)&&<p role="status" className="rounded-xl border border-surface-border bg-surface p-2.5 text-xs leading-relaxed text-ink-muted">{ledger.error?"Não foi possível atualizar todas as análises. Consulte as evidências já registradas.":scoped?"Atualizando o contexto. As condições já registradas continuam disponíveis.":"Carregando a análise da pessoa ativa."}</p>}
+  {!rows.length&&!pending&&!ledger.error&&<p className="rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted">Nenhuma condição prioritária registrada nesta análise. Isso não representa uma avaliação clínica completa.</p>}
   {visible.map(row=>{
    const surface=brainPrioritySurface(row),presentation=brainV5Presentation(row),operational=row.snapshot.categoria==="estoque"||row.snapshot.categoria==="renovacao";
    const Icon=operational?Package:surface.rank>=2?ShieldAlert:BrainCircuit;
-   return <article key={row.key} data-br04-condition className={"overflow-hidden rounded-[22px] border p-3.5 "+surface.card}>
-    <div className="flex items-start gap-3"><span className={"grid size-11 shrink-0 place-items-center rounded-xl border "+presentation.tone}><Icon size={21} aria-hidden="true"/></span><div className="min-w-0 flex-1"><p className={"text-xs font-semibold "+surface.ink}>{surface.label}</p><h3 className="mt-1 break-words text-base font-semibold text-ink-primary">{row.snapshot.titulo}</h3></div></div>
-    <p className={"mt-3 inline-flex rounded-lg border border-current/20 px-2 py-1 text-xs "+surface.ink}>Em acompanhamento</p>
-    <p className="mt-2 break-words text-sm leading-relaxed text-ink-secondary">{row.snapshot.mensagem}</p>
-    <button type="button" onClick={()=>onNavigate(brainExactAnalysisHref(row))} className={"mt-3 flex min-h-12 w-full items-center justify-between gap-2 border-t border-current/15 pt-2 text-left text-sm font-semibold focus-visible:outline focus-visible:outline-ice "+surface.ink}>Consultar análise e evidências<ChevronRight size={18} className="shrink-0" aria-hidden="true"/></button>
+   return <article key={row.key} data-br04-condition className={"overflow-hidden rounded-[18px] border p-3 "+surface.card}>
+    <div className="flex items-start gap-2.5">
+     <span className={"grid size-9 shrink-0 place-items-center rounded-xl border "+presentation.tone}><Icon size={18} aria-hidden="true"/></span>
+     <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+       <p className={"text-[11px] font-semibold "+surface.ink}>{surface.label}</p>
+       <span className={"rounded-md border border-current/20 px-1.5 py-0.5 text-[10px] "+surface.ink}>Em acompanhamento</span>
+      </div>
+      <h3 className="mt-0.5 break-words text-sm font-semibold text-ink-primary">{row.snapshot.titulo}</h3>
+      <p className="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-ink-secondary">{row.snapshot.mensagem}</p>
+     </div>
+    </div>
+    <button type="button" onClick={()=>onNavigate(brainExactAnalysisHref(row))} className={"mt-2 flex min-h-10 w-full items-center justify-between gap-2 border-t border-current/15 pt-1.5 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-ice "+surface.ink}>Consultar análise e evidências<ChevronRight size={16} className="shrink-0" aria-hidden="true"/></button>
    </article>;
   })}
   {hidden>0&&<button type="button" aria-expanded={expanded} onClick={()=>setExpandedScope(expanded?null:expected)} className="min-h-11 w-full rounded-xl border border-surface-border bg-surface text-sm text-ink-secondary">{expanded?"Mostrar menos":"Mostrar outras "+hidden+" condições"}</button>}

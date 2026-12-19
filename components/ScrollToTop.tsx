@@ -63,10 +63,10 @@ export function ScrollToTop({
           aria-label="Voltar ao topo"
           style={{
             bottom: hasFloatingCompose
-              ? "calc(var(--vault-footer-obstruction-r03, 5.75rem) + 3.75rem)"
+              ? "calc(var(--vault-footer-obstruction-r03, 5.75rem) + 4.25rem)"
               : "calc(var(--vault-footer-obstruction-r03, 5.75rem) + 0.75rem)",
           }}
-          className={`fixed right-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-ice/15 bg-surface/92 text-ice shadow-lg shadow-black/15 backdrop-blur-xl transition-all active:scale-95 hover:bg-surface-raised ${className}`}
+          className={`fixed right-3 z-30 flex h-11 w-11 items-center justify-center rounded-full border border-surface-border bg-surface-raised/95 text-ink-primary shadow-xl shadow-black/35 backdrop-blur-xl transition-all active:scale-95 hover:bg-surface-raised ${className}`}
         >
           <ArrowUp size={19} strokeWidth={2.4} />
         </motion.button>

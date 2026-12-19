@@ -75,11 +75,11 @@ function sanitizeFilenameSegment(raw:string):string{
  return text(raw).replace(/[\\/:*?"<>|]/g,'-').replace(/\s+/g,' ').trim();
 }
 
-export function isGenericAttachmentName(name:string):boolean{
+export function isGenericAttachmentName(name:string){
  if(isGenericClinicalAttachmentName(name))return true;
  const base=name.replace(/\.[a-z0-9]{1,8}$/i,'').trim();
  if(!base)return true;
- return /^(?:IMG[-_]\d{8}[-_]WA\d+|Screenshot[_-]\d{8}(?:[_-]\d{6})?(?:[_-][A-Za-z0-9]+)*|CamScanner(?:\s+\d+)?|Scan(?:\s+\d+)?|download(?:\s*\(\d+\))?|arquivo(?:\s*\(\d+\))?|documento(?:\s*\(\d+\))?|anexo(?:\s*\(\d+\))?|image(?:\s*\(\d+\))?|photo(?:\s*\(\d+\))?|Receita(?:\s+Médica)?)$/i.test(base);
+ return /^(?:IMG[-_]\d{8}[-_]WA\d+|Screenshot[_-]\d{8}(?:[_-]\d{6})?(?:[_-][A-Za-z0-9]+)*|CamScanner(?:[_ -].*)?|Adobe\s+Scan(?:[_ -].*)?|Scan(?:[_ -].*)?|Untitled(?:[_ -]\d+)?|Sem\s+t[ií]tulo(?:[_ -]\d+)?|\d{10,14}(?:[_-].*)?|\d{4}[-_]?\d{2}[-_]?\d{2}[_-]\d{4,6}(?:[_-].*)?|download(?:\s*\(\d+\))?|arquivo(?:\s*\(\d+\))?|documento(?:\s*\(\d+\))?|anexo(?:\s*\(\d+\))?|image(?:\s*\(\d+\))?|photo(?:\s*\(\d+\))?|file(?:\s*\(\d+\))?|doc(?:\s*\(\d+\))?|pdf(?:\s*\(\d+\))?|comprovante(?:\s*\(\d+\))?|laudo(?:\s*\(\d+\))?|exame(?:\s*\(\d+\))?|Receita(?:\s+Médica)?)$/i.test(base);
 }
 
 export function buildIntelligentAttachmentName({
@@ -131,9 +131,14 @@ export function attachmentCanonicalFilename(attachment:Attachment,doc?:Partial<D
  if(preferred&&!isGenericAttachmentName(preferred)){
   return preferred.match(/\.[a-z0-9]{1,8}$/i)?preferred:`${preferred}${ext}`;
  }
+ const meta=(doc?.metadata??{}) as Record<string,unknown>;
+ const entityName=text(meta.medication_name)||text(meta.medicamento_nome)||text(meta.medicamento)||text(meta.entity_name)||text(meta.profissional)||text(meta.medico)||text(meta.hospital)||text(meta.laboratorio)||undefined;
+ const presentation=text(meta.presentation)||text(meta.apresentacao)||text(meta.concentracao)||undefined;
  const built=buildIntelligentAttachmentName({
   docType:doc?.type,
   docTitle:doc?.title,
+  entityName,
+  presentation,
   dateIso:typeof doc?.metadata?.prescription_date==='string'?doc.metadata.prescription_date:typeof doc?.metadata?.data_exame==='string'?doc.metadata.data_exame:typeof doc?.metadata?.date==='string'?doc.metadata.date:doc?.created_at?.slice(0,10),
   originalName:attachment.original_name||attachment.name,
  });

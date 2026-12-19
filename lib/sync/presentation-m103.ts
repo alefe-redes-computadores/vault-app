@@ -34,3 +34,144 @@ export function describeRecoveryStatusM103(input: {
   }
   return {tone:"waiting",title:"Aguardando conferência",detail:"Nenhum envio pendente não significa que a nuvem foi conferida nesta sessão."};
 }
+
+export type SyncAuthorityTone = "confirmed" | "working" | "waiting" | "issue" | "offline";
+export type SyncAuthorityState = "synced" | "syncing" | "pending" | "error" | "offline" | "unknown";
+
+export type SyncAuthorityProjection = Readonly<{
+  state: SyncAuthorityState;
+  tone: SyncAuthorityTone;
+  verified: boolean;
+  hasIssue: boolean;
+  shortLabel: string;
+  headline: string;
+  detail: string;
+  localNote: string;
+}>;
+
+/**
+ * HR01 — Shared semantic sync authority across SyncStatus, SyncStatusIndicator,
+ * GlobalSyncIssueAlert, Mais, Diagnostico, and Recuperacao.
+ */
+export function describeSyncAuthority(input: {
+  online: boolean;
+  queueKnown?: boolean;
+  phase: VaultSyncPhase;
+  pending: number;
+  failed: number;
+  deferred?: number;
+  pullIssue?: string | null;
+  runtimeError?: string | null;
+  queueUnavailable?: boolean;
+  lastSyncedAt?: string | null;
+  isProcessing?: boolean;
+}): SyncAuthorityProjection {
+  const clean = (v?: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0);
+  const pending = clean(input.pending);
+  const failed = clean(input.failed);
+  const queueKnown = input.queueKnown !== false;
+  const isWorking = Boolean(input.isProcessing) || input.phase === "pulling" || input.phase === "background" || input.phase === "pushing";
+  const hasPullIssue = Boolean(input.pullIssue);
+  const hasRuntimeError = input.phase === "error";
+  const hasIssue = Boolean(input.queueUnavailable) || failed > 0 || hasPullIssue || hasRuntimeError;
+
+  const lastSyncTime = input.lastSyncedAt
+    ? new Date(input.lastSyncedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : null;
+
+  if (!input.online) {
+    return {
+      state: "offline",
+      tone: "offline",
+      verified: false,
+      hasIssue: false,
+      shortLabel: "Offline",
+      headline: "Sem conexão",
+      detail: pending > 0
+        ? `${pending} ${pending === 1 ? "registro salvo" : "registros salvos"} localmente aguardando conexão.`
+        : "Dados locais disponíveis. A nuvem será conferida ao reconectar.",
+      localNote: "Persistência local ativa.",
+    };
+  }
+
+  if (!queueKnown) {
+    return {
+      state: "unknown",
+      tone: "waiting",
+      verified: false,
+      hasIssue: false,
+      shortLabel: "Consultando...",
+      headline: "Consultando fila local",
+      detail: "Aguardando conferência dos envios salvos neste aparelho.",
+      localNote: "Persistência local em verificação.",
+    };
+  }
+
+  if (isWorking) {
+    return {
+      state: "syncing",
+      tone: "working",
+      verified: false,
+      hasIssue: false,
+      shortLabel: "Sincronizando...",
+      headline: "Sincronizando",
+      detail: "Conferência com a nuvem em andamento.",
+      localNote: "Registros locais preservados.",
+    };
+  }
+
+  if (hasIssue) {
+    const detail = input.queueUnavailable
+      ? "Não foi possível consultar a fila local."
+      : failed > 0
+        ? `${failed} ${failed === 1 ? "envio requer revisão" : "envios requerem revisão"}.`
+        : input.pullIssue || input.runtimeError || "A conferência da nuvem ainda não foi concluída.";
+    return {
+      state: "error",
+      tone: "issue",
+      verified: false,
+      hasIssue: true,
+      shortLabel: failed > 0 ? `${failed} com erro` : "Conferir sync",
+      headline: "Sincronização precisa de revisão",
+      detail,
+      localNote: "Registros locais preservados; falha de leitura não apaga dados.",
+    };
+  }
+
+  if (pending > 0) {
+    return {
+      state: "pending",
+      tone: "waiting",
+      verified: false,
+      hasIssue: false,
+      shortLabel: `${pending} pendente${pending === 1 ? "" : "s"}`,
+      headline: "Envios aguardando confirmação",
+      detail: `${pending} ${pending === 1 ? "item" : "itens"} na fila local aguardando envio.`,
+      localNote: "Salvo no aparelho.",
+    };
+  }
+
+  if (input.phase === "synced") {
+    return {
+      state: "synced",
+      tone: "confirmed",
+      verified: true,
+      hasIssue: false,
+      shortLabel: lastSyncTime ? `Sync ${lastSyncTime}` : "Sincronizado",
+      headline: "Sincronização concluída",
+      detail: lastSyncTime ? `Última conferência confirmada às ${lastSyncTime}.` : "Nuvem conferida sem pendências.",
+      localNote: "Local e nuvem alinhados na última conferência.",
+    };
+  }
+
+  return {
+    state: "unknown",
+    tone: "waiting",
+    verified: false,
+    hasIssue: false,
+    shortLabel: "Pronto",
+    headline: "Aguardando conferência",
+    detail: "Fila local vazia; conferência com a nuvem ainda não confirmada nesta sessão.",
+    localNote: "Persistência local ativa.",
+  };
+}

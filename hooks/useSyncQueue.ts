@@ -84,6 +84,7 @@ import {
 } from "@/lib/sync/queue-health";
 import { flushPendingHabitualUnitSync } from "@/lib/sync/unit-memory";
 import { setVaultSyncRuntime } from "@/lib/sync/runtime-status";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
 import { clinicalExamDependenciesM1 } from "@/lib/clinical-exams-m1/dependencies";
 import { syncClinicalExamM1 } from "@/lib/clinical-exams-m1/sync";
 import { syncSurgeryConsultationLinkM4P2 } from "@/lib/clinical-journey-m4/sync-links-p2";
@@ -6201,7 +6202,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           } else if (result.offline || result.remaining > 0) {
             setVaultSyncRuntime({ phase: "idle", error: null });
           } else {
-            setVaultSyncRuntime({ phase: "synced", error: null });
+            const pullIssue = getPullFailureMessage();
+            if (pullIssue) {
+              setVaultSyncRuntime({ phase: "error", error: pullIssue });
+            } else {
+              setVaultSyncRuntime({ phase: "synced", error: null });
+            }
           }
           return result;
         } catch (error) {

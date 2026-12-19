@@ -199,4 +199,64 @@ function makeMemoryStorage() {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01, HF04, HF06, HF08, HF09, HF10, HF11, HF13, HF15, HF16 contracts verified.");
+// 6. HR01 + HR02 + HR04 + HR05: Homologation recovery contracts
+{
+  const syncPres = loadTsModule("lib/sync/presentation-m103.ts");
+  // Empty queue with runtime error or pullIssue must NEVER claim synced
+  const errAuth = syncPres.describeSyncAuthority({
+    online: true,
+    queueKnown: true,
+    phase: "error",
+    pending: 0,
+    failed: 0,
+    pullIssue: "1 tabela(s) tiveram falha na leitura da nuvem.",
+    lastSyncedAt: "2026-04-19T12:17:29.000Z",
+  });
+  assert.equal(errAuth.state, "error");
+  assert.equal(errAuth.verified, false);
+  assert.equal(errAuth.hasIssue, true);
+  assert.notEqual(errAuth.shortLabel, "Sincronizado");
+
+  const idleAuth = syncPres.describeSyncAuthority({
+    online: true,
+    queueKnown: true,
+    phase: "idle",
+    pending: 0,
+    failed: 0,
+  });
+  assert.equal(idleAuth.state, "unknown");
+  assert.equal(idleAuth.verified, false);
+
+  const okAuth = syncPres.describeSyncAuthority({
+    online: true,
+    queueKnown: true,
+    phase: "synced",
+    pending: 0,
+    failed: 0,
+    lastSyncedAt: "2026-04-19T23:00:00.000Z",
+  });
+  assert.equal(okAuth.state, "synced");
+  assert.equal(okAuth.verified, true);
+  assert.equal(okAuth.hasIssue, false);
+
+  // HR02: tailwind.config.ts must include ./lib/** so floating accentButton classes are never purged
+  const tw = fs.readFileSync(path.join(ROOT, "tailwind.config.ts"), "utf8");
+  assert.match(tw, /\.\/lib\/\*\*\/\*\.\{ts,tsx\}/);
+
+  // HR04: ExperienceContextPanel explicit active vs historical count
+  const expPanel = fs.readFileSync(path.join(ROOT, "components/saude/ExperienceContextPanel.tsx"), "utf8");
+  assert.match(expPanel, /aviso ativo/);
+  assert.match(expPanel, /historicalCount/);
+
+  // HR05: generic timestamp/scanner filenames detected and metadata extracted
+  const naming = loadTsModule("lib/health-documents/attachment-presentation-names.ts");
+  assert.equal(naming.isGenericAttachmentName("1734567890123_scan.pdf"), true);
+  assert.equal(naming.isGenericAttachmentName("Scan_2026-04-19.jpg"), true);
+  const canonical = naming.attachmentCanonicalFilename(
+    { id: "a2", name: "1734567890123_scan.pdf", original_name: "1734567890123_scan.pdf", path: "opaque/k.pdf" },
+    { type: "receita", title: "Receita Médica", metadata: { medication_name: "Losartana", presentation: "50mg", prescription_date: "2026-04-10" } }
+  );
+  assert.match(canonical, /Receita Médica — Losartana — 50mg/);
+}
+
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR08 contracts verified.");

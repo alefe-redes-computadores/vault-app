@@ -91,6 +91,7 @@ import {
 } from "@/lib/sync/coordinator";
 
 import {
+  getVaultSyncRuntime,
   setVaultSyncRuntime,
   setVaultSyncRuntimeOwner,
 } from "@/lib/sync/runtime-status";
@@ -785,14 +786,26 @@ export function Providers({
     let lastAttempt = Date.now(); // boot completo já fez pull; evitar duplicidade.
     const refresh = () => {
       if (!alive || document.visibilityState !== "visible" || !navigator.onLine) return;
-      if (Date.now() - lastAttempt < 90_000) return;
+      const minInterval = getVaultSyncRuntime().phase === "error" ? 15_000 : 90_000;
+      if (Date.now() - lastAttempt < minInterval) return;
       lastAttempt = Date.now();
-      void refreshRecentCloudDoses(userId).catch((cause: unknown) => {
-        if (!alive) return;
-        const message = cause instanceof Error ? cause.message : "Não foi possível atualizar doses entre dispositivos.";
-        console.warn("[Vault V234] Atualização de doses falhou:", message);
-        setVaultSyncRuntime({ phase: "error", error: message });
-      });
+      void refreshRecentCloudDoses(userId)
+        .then(async () => {
+          if (!alive) return;
+          if (getVaultSyncRuntime().phase !== "error") return;
+          if (getPullFailureMessage()) return;
+          const rows = await db.syncQueue.toArray();
+          const hasPendingOrFailed = rows.some((row) => row.payload.user_id === userId);
+          if (!hasPendingOrFailed) {
+            setVaultSyncRuntime({ phase: "synced", error: null }, userId);
+          }
+        })
+        .catch((cause: unknown) => {
+          if (!alive) return;
+          const message = cause instanceof Error ? cause.message : "Não foi possível atualizar doses entre dispositivos.";
+          console.warn("[Vault V234] Atualização de doses falhou:", message);
+          setVaultSyncRuntime({ phase: "error", error: message });
+        });
     };
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("focus", refresh);

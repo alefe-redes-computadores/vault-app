@@ -32,6 +32,7 @@ import { getSyncQueueState, summarizeSyncQueue, queueEligibilityText } from "@/l
 import { runManualVaultSync } from "@/lib/sync/manual-sync";
 import { runVaultPullSingleFlight } from "@/lib/sync/coordinator";
 import { readOperationEvidence, type OperationEvidence, getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { describeSyncAuthority } from "@/lib/sync/presentation-m103";
 import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
 import { SyncDoseRefreshSummary } from "@/components/SyncDoseRefreshSummary";
 import { Macro02ActiveDeviceVerificationR5 } from "@/components/saude/Macro02ActiveDeviceVerificationR5";
@@ -109,11 +110,12 @@ function validLocalDose(log: DoseLog, userId: string) {
 const operationNames:Record<OperationEvidence["operation"],string>={"medication-create":"Cadastro de medicamento","medication-edit":"Edição de medicamento",form:"Formulário","manual-sync":"Sincronização manual",pull:"Leitura da nuvem"};
 const stageNames:Record<OperationEvidence["stage"],string>={validation:"Validação",catalog:"Referência farmacêutica",local:"Gravação local",relation:"Vínculo",rollback:"Reversão",pull:"Leitura da nuvem",push:"Envio",confirmation:"Confirmação",complete:"Conclusão",unknown:"Etapa não confirmada"};
 const reasonNames:Record<OperationEvidence["reason"],string>={validation:"Confira os campos informados.",catalog:"Confira a referência escolhida.","local-rejection":"O aparelho rejeitou a gravação. Confira o cadastro antes de tentar novamente.",authorization:"Confira a sessão e a autorização do aparelho.",timeout:"A resposta não foi confirmada. Confira a conexão e a lista antes de repetir.","remote-rejection":"O servidor rejeitou a operação. Confira a sincronização.",conflict:"Os dados mudaram. Confira a versão atual.",concurrent:"Outra operação estava em andamento.",pending:"Aguardando confirmação.",unknown:"Resultado não comprovado. Confira os registros antes de repetir.",none:"Tentativa concluída."};
-function OperationEvidenceRow({entry}:{entry:OperationEvidence}){
+function OperationEvidenceRow({entry,lastSyncedAt}:{entry:OperationEvidence;lastSyncedAt?:string|null}){
+  const recovered = entry.result === "failed" && Boolean(lastSyncedAt) && new Date(lastSyncedAt as string).getTime() > new Date(entry.at).getTime();
   return <div className="min-w-0 rounded-xl border border-surface-border/60 bg-void p-3">
-    <div className="flex items-start justify-between gap-2"><strong className="min-w-0 text-sm">{operationNames[entry.operation]}</strong><span className={entry.result==="confirmed"?"shrink-0 text-xs text-emerald-300":"shrink-0 text-xs text-amber-300"}>{entry.result==="confirmed"?"Concluída":entry.result==="failed"?"Rejeitada":entry.result==="pending"?"Pendente":"Não confirmada"}</span></div>
+    <div className="flex items-start justify-between gap-2"><strong className="min-w-0 text-sm">{operationNames[entry.operation]}</strong><span className={entry.result==="confirmed"?"shrink-0 text-xs text-emerald-300":recovered?"shrink-0 text-xs text-ink-muted":"shrink-0 text-xs text-amber-300"}>{entry.result==="confirmed"?"Concluída":recovered?"Recuperada depois":entry.result==="failed"?"Rejeitada":entry.result==="pending"?"Pendente":"Não confirmada"}</span></div>
     <p className="mt-1 text-xs text-ink-muted">{stageNames[entry.stage]} · {new Date(entry.at).toLocaleString("pt-BR")}</p>
-    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{reasonNames[entry.reason]}</p>
+    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{recovered?"Falha histórica superada por sincronização posterior.":reasonNames[entry.reason]}</p>
     <p className="mt-1 text-[10px] text-ink-muted">Referência: {entry.id.slice(0,8)}</p>
   </div>;
 }
@@ -165,27 +167,26 @@ export default function DiagnosticoPage() {
       }, {}),
     [queue]
   );
-  const syncBusy = syncing || isProcessing || syncRuntime.phase === "pulling" || syncRuntime.phase === "background" || syncRuntime.phase === "pushing";
-  const syncWarning=failed>0||unknownOwnerQueue>0||syncRuntime.phase==='error';
-  const syncVerified=queueKnown&&!syncWarning&&!syncBusy&&isOnline&&queueHealth.total===0&&syncRuntime.phase==='synced';
-  const syncHeadline = !isOnline
-    ? "Trabalhando offline"
-    : syncBusy
-      ? "Conferindo e enviando"
-      : failed > 0 || syncRuntime.phase === "error"
-        ? "Sincronização precisa de revisão"
-        : !queueKnown ? "Consultando fila local" : unknownOwnerQueue>0 ? "Há envios sem vínculo confirmado" : queueHealth.total > 0
-          ? "Alterações protegidas no aparelho"
-          : syncVerified ? "Sincronização concluída" : "Fila local vazia";
-  const syncDescription = !isOnline
-    ? "A fila está preservada e será retomada quando a conexão voltar."
-    : syncBusy
-      ? "Primeiro conferimos a nuvem; depois enviamos a fila local."
-      : failed > 0
-        ? `${failed} item(ns) precisam de conferência. A fila preservou os dados.`
-        : syncRuntime.phase==="error" ? "A última tentativa não foi concluída. Consulte as operações recentes, mesmo sem envios pendentes." : !queueKnown ? "Aguarde a leitura dos envios deste aparelho." : unknownOwnerQueue>0 ? "Alguns itens não têm conta identificada. Confira as ferramentas de recuperação antes de alterar qualquer dado." : queueHealth.total > 0
-          ? `${queueHealth.total} item(ns) aguardam envio ou nova tentativa.`
-          : "Este dispositivo não tem envios pendentes. Registros de outro aparelho dependem da confirmação de envio e atualização na nuvem.";
+  const syncAuthority = describeSyncAuthority({
+    online: isOnline,
+    queueKnown,
+    phase: syncRuntime.phase,
+    pending: queueHealth.total - failed,
+    failed,
+    pullIssue: getPullFailureMessage(),
+    runtimeError: syncRuntime.error,
+    lastSyncedAt: syncRuntime.lastSyncedAt,
+    isProcessing: syncing || isProcessing,
+  });
+  const syncBusy = syncAuthority.state === "syncing";
+  const syncWarning = syncAuthority.hasIssue || unknownOwnerQueue > 0;
+  const syncVerified = syncAuthority.verified && unknownOwnerQueue === 0;
+  const syncHeadline = unknownOwnerQueue > 0 && isOnline && !syncBusy && !syncAuthority.hasIssue
+    ? "Há envios sem vínculo confirmado"
+    : syncAuthority.headline;
+  const syncDescription = unknownOwnerQueue > 0 && isOnline && !syncBusy && !syncAuthority.hasIssue
+    ? "Alguns itens não têm conta identificada. Confira as ferramentas de recuperação antes de alterar qualquer dado."
+    : `${syncAuthority.detail} ${syncAuthority.localNote}`;
 
   const runDoseAudit = useCallback(async (): Promise<DoseAudit | null> => {
     if (!user?.id || !isOnline) return null;
@@ -426,8 +427,8 @@ export default function DiagnosticoPage() {
           <h2 className="font-semibold">Operações recentes e falhas</h2>
           <p className="mt-1 text-xs leading-relaxed text-ink-muted">O histórico deste aparelho não é apagado por uma sincronização posterior. Uma fila vazia não comprova que todas as operações foram concluídas.</p>
           {recentOperations.length===0?<p className="mt-3 text-sm text-ink-muted">Nenhuma evidência operacional registrada neste aparelho.</p>:<div className="mt-3 grid gap-2">
-            {recentOperations.slice(0,8).map(entry=><OperationEvidenceRow key={entry.id} entry={entry}/>)}
-            {recentOperations.length>8&&<details className="rounded-xl border border-surface-border p-2"><summary className="cursor-pointer py-2 text-xs font-semibold text-ice">Ver operações anteriores ({recentOperations.length-8})</summary><div className="grid gap-2">{recentOperations.slice(8).map(entry=><OperationEvidenceRow key={entry.id} entry={entry}/>)}</div></details>}
+            {recentOperations.slice(0,8).map(entry=><OperationEvidenceRow key={entry.id} entry={entry} lastSyncedAt={syncRuntime.lastSyncedAt}/>)}
+            {recentOperations.length>8&&<details className="rounded-xl border border-surface-border p-2"><summary className="cursor-pointer py-2 text-xs font-semibold text-ice">Ver operações anteriores ({recentOperations.length-8})</summary><div className="grid gap-2">{recentOperations.slice(8).map(entry=><OperationEvidenceRow key={entry.id} entry={entry} lastSyncedAt={syncRuntime.lastSyncedAt}/>)}</div></details>}
           </div>}
         </section>
 

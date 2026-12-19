@@ -46,4 +46,5 @@ function subscribe(listener: () => void) { listeners.add(listener); return () =>
 function getSnapshot() { return state; }
 const serverSnapshot: VaultSyncRuntimeState = { phase: "idle", error: null, lastSyncedAt: null };
 function getServerSnapshot() { return serverSnapshot; }
+export function getVaultSyncRuntime(): VaultSyncRuntimeState { return state; }
 export function useVaultSyncRuntime() { return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot); }

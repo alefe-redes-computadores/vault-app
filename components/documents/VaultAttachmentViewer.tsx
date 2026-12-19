@@ -19,6 +19,7 @@ import { useModalGuard } from "@/hooks/useModalGuard";
 import { useAndroidModalViewport } from "@/hooks/useAndroidModalViewport";
 import { deliverAttachmentFile } from "@/lib/documents/attachment-delivery";
 import { loadPdfDocumentFromBytes, renderPdfPageToCanvas } from "@/lib/documents/pdf-canvas-renderer";
+import { isGenericAttachmentName } from "@/lib/health-documents/attachment-presentation-names";
 import { useToast } from "@/components/ToastProvider";
 
 export interface VaultViewerItem {
@@ -187,7 +188,15 @@ export function VaultAttachmentViewer({
             <X size={18} />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-ink-primary">{current.label}</p>
+            <p className="truncate text-sm font-semibold text-ink-primary">
+              {(() => {
+                const rawLabel = (current.label || "").trim();
+                const cleanFile = (current.filename || "").replace(/\.[a-z0-9]{1,8}$/i, "").trim();
+                if (rawLabel && !isGenericAttachmentName(rawLabel)) return rawLabel.replace(/\.[a-z0-9]{1,8}$/i, "");
+                if (cleanFile && !isGenericAttachmentName(cleanFile)) return cleanFile;
+                return pdfMode ? "Documento protegido" : "Imagem protegida";
+              })()}
+            </p>
             <p className="text-[11px] text-ink-muted">
               {items.length > 1 ? `Anexo ${index + 1} de ${items.length}` : pdfMode ? `PDF · Página ${pageNum} de ${numPages}` : "Imagem"}
             </p>

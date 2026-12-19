@@ -20,6 +20,8 @@ import { useSyncQueueSummary } from "@/hooks/useSyncQueueSummary";
 import {
   useVaultSyncRuntime,
 } from "@/lib/sync/runtime-status";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { describeSyncAuthority } from "@/lib/sync/presentation-m103";
 
 function useOnlineStatus() {
   const [
@@ -255,11 +257,35 @@ export function SyncStatusIndicator({
   // VAULT_SYNC_IDLE_TRUTH_V63
   // "idle" significa que nenhuma operação está rodando. Nunca mostrar
   // spinner nesse estado, mesmo antes da primeira sincronização da sessão.
-  if (syncRuntime.phase === "idle") {
+  const authority = describeSyncAuthority({
+    online: isOnline,
+    phase: syncRuntime.phase,
+    pending: pendingCount,
+    failed: failedCount,
+    pullIssue: getPullFailureMessage(),
+    runtimeError: syncRuntime.error,
+    lastSyncedAt: syncRuntime.lastSyncedAt,
+  });
+
+  if (authority.state === "error") {
     return (
-      <div className="flex items-center gap-1.5 text-ink-muted" role="status">
+      <button
+        type="button"
+        onClick={handleClick}
+        className="flex cursor-pointer items-center gap-1.5 text-coral transition-opacity hover:opacity-80"
+        title={authority.detail}
+      >
+        <AlertTriangle size={14} />
+        <span className="text-[11px] font-medium">{authority.shortLabel}</span>
+      </button>
+    );
+  }
+
+  if (authority.state === "unknown") {
+    return (
+      <div className="flex items-center gap-1.5 text-ink-muted" role="status" title={authority.detail}>
         <RefreshCw size={14} />
-        <span className="text-[11px] font-medium">Pronto</span>
+        <span className="text-[11px] font-medium">{authority.shortLabel}</span>
       </div>
     );
   }
@@ -270,7 +296,7 @@ export function SyncStatusIndicator({
   return (
     <div className="flex items-center gap-1.5 text-emerald-400" title={lastSyncLabel ? `Última sincronização concluída às ${lastSyncLabel}` : "Sincronização concluída"}>
       <CheckCircle2 size={14} />
-      <span className="text-[11px] font-medium">{lastSyncLabel ? `Sync ${lastSyncLabel}` : "Sincronizado"}</span>
+      <span className="text-[11px] font-medium">{authority.shortLabel}</span>
     </div>
   );
 }
