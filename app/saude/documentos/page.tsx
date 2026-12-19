@@ -3636,10 +3636,10 @@ export default function DocumentsPage() {
             HEADER
             ==================================================== */}
 
-        <header className="sticky top-0 z-30 border-b border-surface-border/40 bg-void/90 px-4 pb-4 pt-4 header-safe-top backdrop-blur-xl sm:px-5">
-          {/* IA20_P3B_CLINICAL_TOOLS: no celular, titulo e acoes nao disputam a mesma linha. */}
-           <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
+        <header className="sticky top-0 z-30 border-b border-surface-border/40 bg-void/90 px-4 pb-2.5 pt-2.5 header-safe-top backdrop-blur-xl sm:px-5">
+          {/* IA20_P3B_CLINICAL_TOOLS: titulo e acoes compactas na mesma linha superior (HR10). */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <button
                 type="button"
                 onClick={
@@ -3682,7 +3682,7 @@ export default function DocumentsPage() {
               </div>
             </div>
 
-            <div role="group" aria-label="Ferramentas do Acervo Clínico" className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto sm:shrink-0">
+            <div role="group" aria-label="Ferramentas do Acervo Clínico" className="flex shrink-0 items-center justify-end gap-1.5">
               {uniqueDocumentViewModels.length >
                 0 && (
                 <ExportCardButton

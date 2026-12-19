@@ -32,6 +32,7 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { PageTransition } from "@/components/PageTransition";
 import { UploadGaleriaModal } from "@/components/UploadGaleriaModal";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
+import { useReturnContext } from "@/hooks/useReturnContext";
 import {useAuth} from "@/hooks/useAuth";
 import {isCivilDate} from "@/lib/forms/civil-date-time";
 
@@ -1307,10 +1308,14 @@ function GaleriaContent() {
       activeTab,
     ]);
 
+  const { goBack } = useReturnContext(
+    activeTab === "saude" ? "/saude/documentos" : "/documentos"
+  );
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-void pb-[calc(6rem+env(safe-area-inset-bottom))]">
-      <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 pt-4 backdrop-blur-xl">
-        <div className="flex items-center justify-between px-5 pb-3 pt-4">
+      <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 header-safe-top backdrop-blur-xl">
+        <div className="flex items-center justify-between px-4 pb-2.5 pt-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -1319,10 +1324,9 @@ function GaleriaContent() {
                   "vibrate"
                 );
 
-                // VAULT_RELIABLE_PARENT_NAV_V72: /galeria
-                router.replace("/galeria");
+                goBack();
               }}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-ink-primary transition-transform active:scale-95"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-ink-primary transition-transform active:scale-95"
               aria-label="Voltar"
             >
               <ArrowLeft
@@ -1349,9 +1353,9 @@ function GaleriaContent() {
 
           <button
             type="button"
-            className={`flex h-10 w-10 items-center justify-center rounded-full border transition-all active:scale-95 ${
+            className={`flex h-11 w-11 items-center justify-center rounded-full border transition-all active:scale-95 ${
               isSearchOpen
-                ? "border-ice/30 bg-ice/10 text-ice"
+                ? "border-ink-primary/35 bg-surface-raised text-ink-primary"
                 : "border-surface-border/50 bg-surface-raised text-ink-primary"
             }`}
             aria-label={

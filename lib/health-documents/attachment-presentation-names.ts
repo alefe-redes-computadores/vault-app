@@ -20,9 +20,9 @@ function day(value:unknown){
  * A descriptive name may be a manual choice; leave it intact. Original name,
  * URL, storage object, attachment ID and extension are never rewritten. */
 export function isGenericClinicalAttachmentName(name:string){
- const base=name.replace(/\.[a-z0-9]{1,8}$/i,'');
- return uuid.test(base)||/^(?:IMG|DSC|PXL|SCAN|Screenshot|receita|documento|exame|consulta|foto_saude|foto)[ _-]?\d{6,}(?:[ _-]\d{2,})*(?:\s*\(\d+\))?$/i.test(base)
- ||/^(?:WhatsApp Image|WhatsApp Document) \d{4}-\d{2}-\d{2}(?: at [\d.]+)?(?:\s*\(\d+\))?$/i.test(base);
+ const base=name.replace(/\.[a-z0-9]{1,8}$/i,'').replace(/\.MP$/i,'');
+ return uuid.test(base)||/^(?:IMG|DSC|PXL|SCAN|Screenshot|receita|documento|exame|consulta|laudo|foto_saude|foto|photo|image|file|doc|page|pagina|p[aá]gina)[ _-]?\d{3,}(?:[ _-]\d{2,})*(?:\s*\(\d+\))?$/i.test(base)
+ ||/^(?:WhatsApp (?:Image|Document)|Telegram) \d{4}-\d{2}-\d{2}(?: (?:at|às) [\d.:]+)?(?:\s*\(\d+\))?$/i.test(base);
 }
 export function clinicalAttachmentDisplayName(attachment:Attachment):string{
  return text(attachment.display_name)||attachment.name;
@@ -77,9 +77,9 @@ function sanitizeFilenameSegment(raw:string):string{
 
 export function isGenericAttachmentName(name:string){
  if(isGenericClinicalAttachmentName(name))return true;
- const base=name.replace(/\.[a-z0-9]{1,8}$/i,'').trim();
+ const base=name.replace(/\.[a-z0-9]{1,8}$/i,'').replace(/\.MP$/i,'').trim();
  if(!base)return true;
- return /^(?:IMG[-_]\d{8}[-_]WA\d+|Screenshot[_-]\d{8}(?:[_-]\d{6})?(?:[_-][A-Za-z0-9]+)*|CamScanner(?:[_ -].*)?|Adobe\s+Scan(?:[_ -].*)?|Scan(?:[_ -].*)?|Untitled(?:[_ -]\d+)?|Sem\s+t[ií]tulo(?:[_ -]\d+)?|\d{10,14}(?:[_-].*)?|\d{4}[-_]?\d{2}[-_]?\d{2}[_-]\d{4,6}(?:[_-].*)?|download(?:\s*\(\d+\))?|arquivo(?:\s*\(\d+\))?|documento(?:\s*\(\d+\))?|anexo(?:\s*\(\d+\))?|image(?:\s*\(\d+\))?|photo(?:\s*\(\d+\))?|file(?:\s*\(\d+\))?|doc(?:\s*\(\d+\))?|pdf(?:\s*\(\d+\))?|comprovante(?:\s*\(\d+\))?|laudo(?:\s*\(\d+\))?|exame(?:\s*\(\d+\))?|Receita(?:\s+Médica)?)$/i.test(base);
+ return /^(?:IMG[-_]?\d{6,}(?:[-_]WA\d+|[-_]\d+)?|PXL[-_]\d{6,}.*|Screenshot[_-]\d{6,}(?:[_-]\d{4,6})?(?:[_-][A-Za-z0-9]+)*|CamScanner(?:[_ -].*)?|Adobe\s+Scan(?:[_ -].*)?|Scan(?:[_ -].*)?|Untitled(?:[_ -]\d+)?|Sem\s+t[ií]tulo(?:[_ -]\d+)?|\d{5,}(?:[_-].*)?|\d{4}[-_]?\d{2}[-_]?\d{2}[_-]\d{4,6}(?:[_-].*)?|download(?:\s*\(\d+\))?|arquivo(?:\s*\(\d+\))?|documento(?:\s*\(\d+\))?|anexo(?:\s*\(\d+\))?|image(?:[_ -]*\d+)?(?:\s*\(\d+\))?|photo(?:[_ -]*\d+)?(?:\s*\(\d+\))?|foto(?:[_ -]*\d+)?(?:\s*\(\d+\))?|file(?:[_ -]*\d+)?(?:\s*\(\d+\))?|doc(?:[_ -]*\d+)?(?:\s*\(\d+\))?|pdf(?:\s*\(\d+\))?|comprovante(?:\s*\(\d+\))?|laudo(?:\s*\(\d+\))?|exame(?:\s*\(\d+\))?|Receita(?:\s+Médica)?)$/i.test(base);
 }
 
 export function buildIntelligentAttachmentName({
@@ -126,22 +126,31 @@ export function buildIntelligentAttachmentName({
 }
 
 export function attachmentCanonicalFilename(attachment:Attachment,doc?:Partial<Document>|null):string{
- const preferred=text(attachment.display_name)||text(attachment.name);
  const ext=(attachment.original_name||attachment.name).match(/\.[a-z0-9]{1,8}$/i)?.[0]??'';
- if(preferred&&!isGenericAttachmentName(preferred)){
-  return preferred.match(/\.[a-z0-9]{1,8}$/i)?preferred:`${preferred}${ext}`;
+ const explicitDisplay=text(attachment.display_name);
+ if(attachment.display_name_origin==='manual'||(explicitDisplay&&!isGenericAttachmentName(explicitDisplay))){
+  const chosen=explicitDisplay||text(attachment.name);
+  if(chosen)return chosen.match(/\.[a-z0-9]{1,8}$/i)?chosen:`${chosen}${ext}`;
  }
  const meta=(doc?.metadata??{}) as Record<string,unknown>;
- const entityName=text(meta.medication_name)||text(meta.medicamento_nome)||text(meta.medicamento)||text(meta.entity_name)||text(meta.profissional)||text(meta.medico)||text(meta.hospital)||text(meta.laboratorio)||undefined;
+ const entityName=text(meta.medication_name)||text(meta.medicamento_nome)||text(meta.medicamento)||text(meta.entity_name)||text(meta.profissional)||text(meta.medico)||text(meta.doctor_name)||text(meta.hospital)||text(meta.laboratorio)||text(meta.farmacia)||text(meta.pharmacy_name)||undefined;
  const presentation=text(meta.presentation)||text(meta.apresentacao)||text(meta.concentracao)||undefined;
+ const dateIso=typeof meta.prescription_date==='string'?meta.prescription_date:typeof meta.data_exame==='string'?meta.data_exame:typeof meta.date==='string'?meta.date:typeof meta.data==='string'?meta.data:doc?.created_at?.slice(0,10);
  const built=buildIntelligentAttachmentName({
   docType:doc?.type,
   docTitle:doc?.title,
   entityName,
   presentation,
-  dateIso:typeof doc?.metadata?.prescription_date==='string'?doc.metadata.prescription_date:typeof doc?.metadata?.data_exame==='string'?doc.metadata.data_exame:typeof doc?.metadata?.date==='string'?doc.metadata.date:doc?.created_at?.slice(0,10),
+  dateIso,
   originalName:attachment.original_name||attachment.name,
  });
+ if(doc&&(entityName||text(doc.title)||dateIso)&&!isGenericAttachmentName(built)){
+  return built;
+ }
+ const preferred=explicitDisplay||text(attachment.name);
+ if(preferred&&!isGenericAttachmentName(preferred)){
+  return preferred.match(/\.[a-z0-9]{1,8}$/i)?preferred:`${preferred}${ext}`;
+ }
  return built;
 }
 

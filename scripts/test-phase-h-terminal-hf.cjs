@@ -259,4 +259,35 @@ function makeMemoryStorage() {
   assert.match(canonical, /Receita Médica — Losartana — 50mg/);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR08 contracts verified.");
+// 7. HR05-R2 + HR06-R2 + HR09 + HR10: Residual homologation closure
+{
+  const naming = loadTsModule("lib/health-documents/attachment-presentation-names.ts");
+  assert.equal(naming.isGenericAttachmentName("WhatsApp Image 2026-04-10 às 14.22.01.jpeg"), true);
+  assert.equal(naming.isGenericAttachmentName("PXL_20260410_142201123.MP.jpg"), true);
+  assert.equal(naming.isGenericAttachmentName("1000012345.jpg"), true);
+  const derived = naming.attachmentCanonicalFilename(
+    { id: "a3", name: "photo_2026-04-10_14-22-01.jpg", original_name: "photo_2026-04-10_14-22-01.jpg", path: "opaque/k.jpg" },
+    { type: "exame_sangue", title: "Hemograma", metadata: { data_exame: "2026-04-10" } }
+  );
+  assert.match(derived, /Exame Laboratorial — Hemograma — 10-04-2026\.jpg$/);
+  // Negative control: manual choice preserved with extension
+  const manual = naming.attachmentCanonicalFilename(
+    { id: "a4", name: "Receita Cardiologia", display_name: "Receita Cardiologia", display_name_origin: "manual", original_name: "scan.pdf", path: "opaque/m.pdf" },
+    { type: "receita", title: "Outro", metadata: { prescription_date: "2026-04-10" } }
+  );
+  assert.equal(manual, "Receita Cardiologia.pdf");
+
+  // HR09: Gallery Voltar uses contextual return, never self-replacing /galeria
+  const galeria = fs.readFileSync(path.join(ROOT, "app/galeria/page.tsx"), "utf8");
+  assert.match(galeria, /useReturnContext\(/);
+  assert.match(galeria, /goBack\(\)/);
+  assert.doesNotMatch(galeria, /router\.replace\(["']\/galeria["']\)/);
+
+  // HR10 + HR06-R2: ListPageHeader + Documentos + Saude Documentos single-row top bar & neutral Documentos palette
+  const listHeader = fs.readFileSync(path.join(ROOT, "components/list/ListPageHeader.tsx"), "utf8");
+  assert.match(listHeader, /flex-nowrap items-center justify-between/);
+  const docsPage = fs.readFileSync(path.join(ROOT, "app/documentos/page.tsx"), "utf8");
+  assert.doesNotMatch(docsPage, /text-ice\/90|bg-ice\/5|bg-ice\/10|bg-ice\/8/);
+}
+
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 contracts verified.");

@@ -14,11 +14,11 @@ for(const p of names.slice(0,3)){
   ok(parsed.parseDiagnostics.length===0,`JSX/TSX sem erro sintatico em ${p}: ${parsed.parseDiagnostics.map(x=>ts.flattenDiagnosticMessageText(x.messageText,' ')).join(', ')}`);
 }
 function portion(source,a,b){const start=source.indexOf(a),end=source.indexOf(b,start);ok(start>=0&&end>start,`regiao isolada ${a}`);return source.slice(start,end);}
-const personalHeader=portion(personal,'<div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">','INDICADOR DE FILTROS');
+const personalHeader=portion(personal,'<header className="sticky top-0 z-20','INDICADOR DE FILTROS');
 const clinicalHeader=portion(clinical,'IA20_P3B_CLINICAL_TOOLS','{/* ====================================================\n            CONTENT');
 ok(personal.includes('header-safe-top')&&personal.includes('pb-[calc(7.5rem+env(safe-area-inset-bottom))]'),'Cofre Pessoal respeita safe areas');
 ok(clinical.includes('header-safe-top')&&clinical.includes('pb-[calc(7.5rem+env(safe-area-inset-bottom))]'),'Acervo Clinico respeita safe areas');
-ok(personalHeader.includes('flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center'),'Cofre divide busca e ferramentas em telas compactas');
+ok(personalHeader.includes('flex min-w-0 items-center gap-2'),'Cofre alinha busca e filtros na mesma linha');
 ok(personalHeader.includes('<VaultSearchField aria-label="Buscar em Documentos"'),'busca pessoal visivel e utilizavel');
 ok(personalHeader.includes('role="group" aria-label="Ferramentas do Cofre Pessoal"'),'acoes pessoais com rotulo acessivel');
 for(const action of ['setShowFilters(true)','onClick={openGallery}','onClick={toggleViewMode}','<ExportCardButton cards={getExportCards()}'])ok(personalHeader.includes(action),`acao pessoal preservada ${action}`);
@@ -28,7 +28,7 @@ ok(personal.includes('<FilterSheet')&&personal.includes('id="p5-filtros-cofre"')
 ok(personal.includes('grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'),'grade mostra um documento por linha ate 479px, sem comprimir leitura');
 ok(personal.includes('viewMode ===')&&personal.includes('filteredDocs.map')&&personal.includes('InfiniteScrollTrigger'),'lista/grade e paginacao intactas');
 ok(personal.includes('exportDocumentSummariesToPDF(filteredDocs)')&&personal.includes('router.push(\n          "/documentos/novo"'),'exportacao e cadastro pessoal originais');
-ok(clinicalHeader.includes('flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between'),'Acervo separa cabecalho dos botoes a 320px');
+ok(clinicalHeader.includes('flex items-center justify-between gap-2'),'Acervo alinha cabecalho e acoes compactas na mesma linha');
 ok(clinicalHeader.includes('role="group" aria-label="Ferramentas do Acervo Clínico"'),'ferramentas clinicas agrupadas');
 ok(clinicalHeader.includes('label="Exportar"')&&clinicalHeader.includes('className="min-h-11"'),'Exportar clinico com nome e minimo 44px');
 ok(clinicalHeader.includes('onBeforeExport={prepareExportSurface}')&&clinicalHeader.includes('onAfterExport={releaseExportSurface}'),'ciclo de exportacao preservado');

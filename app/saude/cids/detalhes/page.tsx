@@ -1805,8 +1805,8 @@ function CidDetalhesContent() {
                       onClose={() => setAttachmentViewerOpen(false)}
                       items={[{
                         id: cid.id || "cid-anexo",
-                        label: cid.descricao || cid.codigo || "Comprovante do diagnóstico",
-                        filename: `Diagnóstico — ${cid.codigo || "CID"}.pdf`,
+                        label: `Diagnóstico — ${cid.descricao || cid.codigo || "CID"}`,
+                        filename: `Diagnóstico — ${cid.codigo || cid.descricao || "CID"}${cid.anexo_url.match(/\.(?:pdf|png|jpe?g|webp)(?:[?#]|$)/i)?.[0]?.replace(/[?#].*$/, "") || ".pdf"}`,
                         url: cid.anexo_url,
                       }]}
                     />

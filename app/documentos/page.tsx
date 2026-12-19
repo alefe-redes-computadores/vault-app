@@ -911,7 +911,7 @@ export default function DocumentsPage() {
         );
 
         router.push(
-          "/galeria"
+          "/galeria?tab=pessoal&return_to=%2Fdocumentos"
         );
       },
       [
@@ -989,19 +989,19 @@ export default function DocumentsPage() {
             HEADER
             ==================================================== */}
 
-        <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/95 px-4 pb-2 pt-3 backdrop-blur-xl header-safe-top sm:px-5">
+        <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/95 px-4 pb-2.5 pt-2.5 backdrop-blur-xl header-safe-top sm:px-5">
           <div className="mx-auto max-w-5xl">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-xs uppercase tracking-[0.24em] text-ice/90">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-muted">
                   Documentos
                 </p>
 
-                <h1 className="mt-1 font-display text-xl font-semibold text-ink-primary">
+                <h1 className="mt-0.5 truncate font-display text-xl font-semibold text-ink-primary">
                   Cofre Pessoal
                 </h1>
 
-                <p className="mt-1 text-xs text-ink-muted">
+                <p className="mt-0.5 text-xs text-ink-muted">
                   {!hasResolvedDocuments ? (readStatus === "error" ? "Consulta indisponível" : readStatus === "unavailable" ? "Pessoa ativa indisponível" : "Consultando documentos…") : <>{displayedCount}{" "}
                   documento
                   {displayedCount !==
@@ -1019,7 +1019,15 @@ export default function DocumentsPage() {
                 </p>
               </div>
 
-              {/* M93: criação permanece no FAB e no estado vazio; remover duplicidade do cabeçalho. */}
+              <div role="group" aria-label="Ferramentas do Cofre Pessoal" className="flex shrink-0 items-center gap-1.5">
+                <button type="button" onClick={openGallery} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border/45 bg-surface-raised text-ink-secondary active:scale-95" aria-label="Abrir galeria"><Images size={16} /></button>
+                <button type="button" onClick={toggleViewMode} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border/45 bg-surface-raised text-ink-secondary active:scale-95" aria-label={viewMode === "list" ? "Usar visualização em grade" : "Usar visualização em lista"} aria-pressed={viewMode === "grid"}>
+                  {viewMode === "list" ? <Grid3X3 size={16} /> : <LayoutList size={16} />}
+                </button>
+                {filteredDocs.length > 0 && (
+                  <ExportCardButton cards={getExportCards()} onExport={() => exportDocumentSummariesToPDF(filteredDocs)} title="Resumo de documentos sem anexos" variant="secondary" size="sm" label="" touchTarget="comfortable" className="h-11 w-11 shrink-0 rounded-xl p-0" />
+                )}
+              </div>
             </div>
 
             {/* ==================================================
@@ -1028,22 +1036,15 @@ export default function DocumentsPage() {
 
             {/* VAULT_DOCUMENT_TOOLBAR_V79 */}
             {/* VAULT_DOCUMENT_TOOLBAR_V80 */}
-            <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-               {/* IA20_P3B_DOCS_TOOLS: busca completa em telas estreitas. */}
-               <VaultSearchField aria-label="Buscar em Documentos" contextualSearch value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar em Documentos" />
-               <div role="group" aria-label="Ferramentas do Cofre Pessoal" className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto sm:shrink-0">
-              <button type="button" onClick={() => { setFilterDraft({ category: selectedCategory, type: selectedType, date: dateFilter }); setShowFilters(true); }} id="p5-toggle-filtros" aria-haspopup="dialog" aria-expanded={showFilters} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border active:scale-95 ${hasActiveFilters || showFilters ? "border-ice/30 bg-ice/10 text-ice" : "border-surface-border/45 bg-surface-raised text-ink-muted"}`} aria-label="Abrir filtros" aria-pressed={showFilters}>
+            <div className="mt-2 flex min-w-0 items-center gap-2">
+              {/* IA20_P3B_DOCS_TOOLS: busca e filtros na mesma linha sem espaço ocioso. */}
+              <div className="min-w-0 flex-1">
+                <VaultSearchField aria-label="Buscar em Documentos" contextualSearch value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar em Documentos" />
+              </div>
+              <button type="button" onClick={() => { setFilterDraft({ category: selectedCategory, type: selectedType, date: dateFilter }); setShowFilters(true); }} id="p5-toggle-filtros" aria-haspopup="dialog" aria-expanded={showFilters} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border active:scale-95 ${hasActiveFilters || showFilters ? "border-ink-primary/35 bg-surface-raised text-ink-primary" : "border-surface-border/45 bg-surface-raised text-ink-muted"}`} aria-label="Abrir filtros" aria-pressed={showFilters}>
                 <SlidersHorizontal size={16} />
-                {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-ice px-1 text-[9px] font-bold text-void">{activeFilterCount}</span>}
+                {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink-primary px-1 text-[9px] font-bold text-void">{activeFilterCount}</span>}
               </button>
-              <button type="button" onClick={openGallery} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border/45 bg-surface-raised text-ink-muted active:scale-95" aria-label="Abrir galeria"><Images size={16} /></button>
-              <button type="button" onClick={toggleViewMode} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border/45 bg-surface-raised text-ink-muted active:scale-95" aria-label={viewMode === "list" ? "Usar visualização em grade" : "Usar visualização em lista"} aria-pressed={viewMode === "grid"}>
-                {viewMode === "list" ? <Grid3X3 size={16} /> : <LayoutList size={16} />}
-              </button>
-              {filteredDocs.length > 0 && (
-                <ExportCardButton cards={getExportCards()} onExport={() => exportDocumentSummariesToPDF(filteredDocs)} title="Resumo de documentos sem anexos" variant="secondary" size="sm" label="" touchTarget="comfortable" className="h-11 w-11 shrink-0 rounded-xl p-0" />
-              )}
-               </div>
             </div>
 
             {/* ==================================================
@@ -1052,8 +1053,8 @@ export default function DocumentsPage() {
 
             {(hasActiveFilters ||
               hasSearch) && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-ice/20 bg-ice/[.07] px-3 py-1.5 text-xs font-medium text-ice">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-surface-border bg-surface-raised px-3 py-1 text-xs font-medium text-ink-primary">
                   <Sparkles
                     size={
                       11
@@ -1188,13 +1189,13 @@ export default function DocumentsPage() {
                       ease:
                         "linear",
                     }}
-                    className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-ice/15 bg-ice/5"
+                    className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-surface-border bg-surface-raised"
                   >
                     <Search
                       size={
                         16
                       }
-                      className="text-ice"
+                      className="text-ink-primary"
                     />
                   </motion.div>
 
@@ -1230,14 +1231,14 @@ export default function DocumentsPage() {
                 }}
                 className={`flex flex-col items-center justify-center rounded-[26px] border border-surface-border/40 bg-surface/85 px-6 text-center shadow-sm ${hasSearch || hasActiveFilters ? "py-8" : "py-12"}`}
               >
-                <div className="flex h-16 w-16 items-center justify-center rounded-[22px] border border-ice/15 bg-ice/5">
+                <div className="flex h-16 w-16 items-center justify-center rounded-[22px] border border-surface-border bg-surface-raised">
                   {hasActiveFilters ||
                   hasSearch ? (
                     <Search
                       size={
                         24
                       }
-                      className="text-ice/65"
+                      className="text-ink-secondary"
                     />
                   ) : (
                     <FileText
@@ -1286,7 +1287,7 @@ export default function DocumentsPage() {
                     onClick={
                       openNewDocument
                     }
-                    className="mt-5 inline-flex items-center gap-2 rounded-full border border-ice/20 bg-ice/10 px-5 py-2.5 text-xs font-semibold text-ice transition-all active:scale-95"
+                    className="mt-5 inline-flex items-center gap-2 rounded-full border border-surface-border bg-surface-raised px-5 py-2.5 text-xs font-semibold text-ink-primary transition-all active:scale-95"
                   >
                     <Plus
                       size={
@@ -1479,12 +1480,12 @@ export default function DocumentsPage() {
                               />
                             ) : (
                               <div className="flex h-full w-full items-center justify-center">
-                                <div className="flex h-12 w-12 items-center justify-center rounded-[17px] bg-ice/8">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-[17px] bg-surface-raised-2">
                                   <FileText
                                     size={
                                       22
                                     }
-                                    className="text-ice/60"
+                                    className="text-ink-secondary"
                                   />
                                 </div>
                               </div>

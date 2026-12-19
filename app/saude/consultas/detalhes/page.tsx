@@ -1314,8 +1314,8 @@ function DetalhesConsultaContent() {
                   onClose={() => setAttachmentViewerOpen(false)}
                   items={[{
                     id: consulta.id || "consulta-anexo",
-                    label: consulta.especialidade || "Anexo da consulta",
-                    filename: `Consulta — ${consulta.especialidade || "Registro"}.pdf`,
+                    label: `Consulta — ${consulta.especialidade || "Registro"}${consulta.data ? ` — ${consulta.data.split("-").reverse().join("-")}` : ""}`,
+                    filename: `Consulta — ${consulta.especialidade || "Registro"}${consulta.data ? ` — ${consulta.data.split("-").reverse().join("-")}` : ""}${consulta.anexo_url.match(/\.(?:pdf|png|jpe?g|webp)(?:[?#]|$)/i)?.[0]?.replace(/[?#].*$/, "") || ".pdf"}`,
                     url: consulta.anexo_url,
                   }]}
                 />

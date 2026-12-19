@@ -123,22 +123,22 @@ export function ListPageHeader({
         sticky top-0 z-30
         border-b border-surface-border/45
         bg-void/90
-        px-3.5 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4
+        px-3.5 pb-2.5 pt-2.5 sm:px-5 sm:pb-3 sm:pt-3
         header-safe-top
         backdrop-blur-xl
         shadow-[0_12px_30px_-24px_rgba(0,0,0,0.95)]
         ${className}
       `}
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2.5 sm:flex-nowrap sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
           {showBack && (
             <button
               type="button"
               onClick={handleBack}
               aria-label="Voltar"
               title="Voltar para a área anterior"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/70 bg-surface-raised/85 text-ink-primary shadow-sm transition-all hover:border-ice/35 hover:bg-surface-raised active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/70 bg-surface-raised/85 text-ink-primary shadow-sm transition-all hover:border-surface-border hover:bg-surface-raised active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70"
             >
               <ArrowLeft size={18} />
             </button>
@@ -176,7 +176,7 @@ export function ListPageHeader({
         </div>
 
         {rightAction && (
-          <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 self-start">
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5">
             {rightAction}
           </div>
         )}
@@ -192,7 +192,7 @@ export function ListPageHeader({
       )}
 
       {children && (
-        <div role="group" aria-label={`Ferramentas de ${title}`} className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+        <div role="group" aria-label={`Ferramentas de ${title}`} className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
           {children}
         </div>
       )}
