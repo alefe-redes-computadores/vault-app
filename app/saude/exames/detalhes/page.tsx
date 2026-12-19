@@ -1451,8 +1451,8 @@ function DetalhesExameContent() {
                   onClose={() => setAttachmentViewerOpen(false)}
                   items={[{
                     id: exame.id || "exame-anexo",
-                    label: `Exame — ${exame.nome || "Laudo"}${exame.data_realizacao ? ` — ${exame.data_realizacao.split("-").reverse().join("-")}` : ""}`,
-                    filename: `Exame — ${exame.nome || "Laudo"}${exame.data_realizacao ? ` — ${exame.data_realizacao.split("-").reverse().join("-")}` : ""}${exame.anexo_url.match(/\.(?:pdf|png|jpe?g|webp)(?:[?#]|$)/i)?.[0]?.replace(/[?#].*$/, "") || ".pdf"}`,
+                    label: `Exame — ${exame.nome || "Laudo"}${exame.data ? ` — ${exame.data.split("-").reverse().join("-")}` : ""}`,
+                    filename: `Exame — ${exame.nome || "Laudo"}${exame.data ? ` — ${exame.data.split("-").reverse().join("-")}` : ""}${exame.anexo_url.match(/\.(?:pdf|png|jpe?g|webp)(?:[?#]|$)/i)?.[0]?.replace(/[?#].*$/, "") || ".pdf"}`,
                     url: exame.anexo_url,
                   }]}
                 />
