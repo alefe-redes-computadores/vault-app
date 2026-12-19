@@ -130,7 +130,7 @@ export function ListPageHeader({
         ${className}
       `}
     >
-      <div className="flex min-w-0 flex-nowrap items-center justify-between gap-2 sm:gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2 sm:flex-nowrap sm:gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
           {showBack && (
             <button
@@ -176,7 +176,7 @@ export function ListPageHeader({
         </div>
 
         {rightAction && (
-          <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5">
+          <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
             {rightAction}
           </div>
         )}

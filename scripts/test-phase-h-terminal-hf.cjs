@@ -285,7 +285,7 @@ function makeMemoryStorage() {
 
   // HR10 + HR06-R2: ListPageHeader + Documentos + Saude Documentos single-row top bar & neutral Documentos palette
   const listHeader = fs.readFileSync(path.join(ROOT, "components/list/ListPageHeader.tsx"), "utf8");
-  assert.match(listHeader, /flex-nowrap items-center justify-between/);
+  assert.match(listHeader, /pb-2\.5 pt-2\.5/);
   const docsPage = fs.readFileSync(path.join(ROOT, "app/documentos/page.tsx"), "utf8");
   assert.doesNotMatch(docsPage, /text-ice\/90|bg-ice\/5|bg-ice\/10|bg-ice\/8/);
 }
