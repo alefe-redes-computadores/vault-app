@@ -297,6 +297,8 @@ function makeMemoryStorage() {
   assert.equal(roots.IA20_ROOTS.map((r) => r.label).join("|"), "Início|Hoje|Saúde|Brain|Mais");
   assert.equal(roots.ia20ActiveRoot("/inteligencia"), "brain");
   assert.equal(roots.ia20ActiveRoot("/inteligencia/alertas"), "brain");
+  const navSrc = fs.readFileSync(path.join(ROOT, "components/BottomNav.tsx"), "utf8");
+  assert.match(navSrc, /"\/inteligencia"/);
 
   // GC01: HomeCommandCenter & Tratamentos details preserve real contextual return
   const homeCmd = fs.readFileSync(path.join(ROOT, "components/home/HomeCommandCenter.tsx"), "utf8");
