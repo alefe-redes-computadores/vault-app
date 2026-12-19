@@ -916,7 +916,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
             el.addEventListener('click',()=>{window.qaActionAt=performance.now();window.qaPerf09.clickAt=window.qaActionAt;window.qaPerf09.clickRect=rectSnapshot();window.qa.openReceiptGate();},{capture:true,once:true});
           });
           await page.evaluate(()=>{window.qaBeforeClick=performance.now()});
-          const start=performance.now();await save.click();await page.waitForFunction(()=>window.qaToastCount>=1||!!document.querySelector('[role="region"][aria-label="Resultado da revisão"]'));
+          const start=performance.now();await save.click();await page.waitForFunction(()=>window.qaToastCount>=1||!!document.querySelector('[aria-label="Resultado da revisão"]'));
           const actionToVisibleMs=performance.now()-start;
           const clickTiming=await page.evaluate(()=>{
             window.qaStopPerf09Tasks?.();
