@@ -1026,7 +1026,7 @@ def verify_lf01_lf04_continuity(browser, out_dir: Path):
             ('/saude/medicamentos/historico', 'hoje-stock-review-button', False, 0, 1),
             ('/hoje', 'historico-warm-ui-back', True, 1, 1),
             ('/saude/minha-saude', 'bottom-nav-saude', True, 1, 1),
-            ('/documentos', 'bottom-nav-documentos', True, 1, 1),
+            ('/inteligencia', 'bottom-nav-brain', True, 1, 1),
             ('/', 'bottom-nav-inicio', True, 1, 1),
         ]
 
@@ -1041,8 +1041,8 @@ def verify_lf01_lf04_continuity(browser, out_dir: Path):
                 p.get_by_role('button', name='Voltar à origem do histórico de medicamentos', exact=True).click()
             elif action == 'bottom-nav-saude':
                 bar.get_by_role('button', name='Saúde', exact=True).click()
-            elif action == 'bottom-nav-documentos':
-                bar.get_by_role('button', name='Documentos', exact=True).click()
+            elif action == 'bottom-nav-brain':
+                bar.get_by_role('button', name='Brain', exact=True).click()
             elif action == 'bottom-nav-inicio':
                 bar.get_by_role('button', name='Início', exact=True).click()
             else:
