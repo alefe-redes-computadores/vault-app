@@ -54,7 +54,7 @@ const center = expand(HomeCommandCenter({ gastoMes: 20, diferencaMes: -2, totalR
 const primary = nodes(center).filter(n => n.type === 'button' && /^(Medicamentos|Retiradas de medicamentos|Fornecimento SUS e documentos)/.test(text(n).trim()));
 check(primary.length === 3, 'Operational routes stay mounted and navigable in their documented sections');
 primary.forEach(n => n.props.onClick());
-assert.deepEqual(routes, ['/saude/medicamentos', '/saude/retiradas', '/saude/fornecimento']); checks++;
+assert.deepEqual(routes, ['/saude/medicamentos?return_to=%2F', '/saude/retiradas?return_to=%2F', '/saude/fornecimento?return_to=%2F']); checks++;
 check(haptics.length === 3, 'Every operational route retains haptic feedback');
 check(nodes(center).some(n => n.props.id === 'home-organizacao'), 'Organization anchor preserved');
 const { HomeClinicalAreaTile } = load('components/home/HomeClinicalAreaTile.tsx');

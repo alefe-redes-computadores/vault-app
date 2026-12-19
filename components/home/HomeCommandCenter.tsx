@@ -114,13 +114,16 @@ export function HomeCommandCenter({
   viva,
   medicationAccessAlreadyShown = false,
 }: Props) {
-  const router = useRouter();
+  const rawRouter = useRouter();
+  const router = {
+    ...rawRouter,
+    push: (href: string) => rawRouter.push(withReturnTarget(href, "/")),
+  };
   const { trigger } = useHapticFeedback();
   const go = (path: string) => {
     trigger("vibrate");
     router.push(path);
   };
-  const goFromHome = (path: string) => go(withReturnTarget(path, "/"));
   const {values,temporaryHomeComplete}=useExperiencePreferences();
   const essential=values.home_mode==="essential"&&!temporaryHomeComplete;
 
@@ -167,9 +170,9 @@ export function HomeCommandCenter({
               }`}
               aria-label="Medicamentos e acompanhamento contextual"
             >
-              {!medicationAccessAlreadyShown&&<HomeMedicationAccess onNavigate={goFromHome} viva={Boolean(viva)}/>}
+              {!medicationAccessAlreadyShown&&<HomeMedicationAccess onNavigate={go} viva={Boolean(viva)}/>}
               {viva ? (
-                <HomeVivaP4 data={viva} key={viva.userId+':'+viva.personId} onNavigate={goFromHome} />
+                <HomeVivaP4 data={viva} key={viva.userId+':'+viva.personId} onNavigate={go} />
               ) : (
                 <HomeClinicalAreaTile
                   label="Minha saúde"
@@ -177,7 +180,7 @@ export function HomeCommandCenter({
                   path="/saude/minha-saude"
                   Icon={HeartPulse}
                   tone="border-coral/20 bg-coral/[0.06] text-coral"
-                  onNavigate={goFromHome}
+                  onNavigate={go}
                 />
               )}
             </div>
@@ -203,7 +206,7 @@ export function HomeCommandCenter({
               </summary>
               <div className="border-t border-emerald-300/10 p-2">
                 <HomeSupplyAccessTiles
-                  onNavigate={goFromHome}
+                  onNavigate={go}
                   withdrawalPath="/saude/retiradas"
                   supplyPath="/saude/fornecimento"
                 />
@@ -216,7 +219,7 @@ export function HomeCommandCenter({
         <>
           <button
             type="button"
-            onClick={() => goFromHome("/saude/plano-seguranca")}
+            onClick={() => go("/saude/plano-seguranca")}
             className="flex min-h-12 w-full items-center gap-2.5 rounded-[18px] border border-rose-300/20 bg-rose-300/[0.045] px-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-200"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-rose-300/10 text-rose-200">
@@ -251,7 +254,7 @@ export function HomeCommandCenter({
                     Icon={Syringe}
                     tone="border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300"
                     onNavigate={(path) =>
-                      onOpenOccurrences ? onOpenOccurrences() : goFromHome(path)
+                      onOpenOccurrences ? onOpenOccurrences() : go(path)
                     }
                   />
                   {clinical.map(({ label, sub, path, icon: Icon, tone }) => (
@@ -262,7 +265,7 @@ export function HomeCommandCenter({
                       path={path}
                       Icon={Icon}
                       tone={tone}
-                      onNavigate={goFromHome}
+                      onNavigate={go}
                     />
                   ))}
                   <HomeClinicalAreaTile
@@ -271,7 +274,7 @@ export function HomeCommandCenter({
                     path="/saude/cirurgias"
                     Icon={Syringe}
                     tone="border-rose-400/20 bg-rose-400/[0.06] text-rose-300"
-                    onNavigate={goFromHome}
+                    onNavigate={go}
                   />
                 </div>
               )}
@@ -289,7 +292,7 @@ export function HomeCommandCenter({
               {() => (
                 <div className="space-y-2">
                   <HomeCareOrganizationTiles
-                    onNavigate={goFromHome}
+                    onNavigate={go}
                     gastoMes={gastoMes}
                     diferencaMes={diferencaMes}
                     totalRede={totalRede}
@@ -300,7 +303,7 @@ export function HomeCommandCenter({
                   />
                   <button
                     type="button"
-                    onClick={() => goFromHome("/ajuda?topico=home")}
+                    onClick={() => go("/ajuda?topico=home")}
                     className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border border-surface-border/50 bg-surface-raised/35 px-3 text-xs font-semibold text-emerald-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
                   >
                     Como usar a Home e organizar o cuidado
