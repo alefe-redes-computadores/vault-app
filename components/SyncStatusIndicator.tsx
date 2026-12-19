@@ -258,7 +258,7 @@ export function SyncStatusIndicator({
   // "idle" significa que nenhuma operação está rodando. Nunca mostrar
   // spinner nesse estado, mesmo antes da primeira sincronização da sessão.
   const authority = describeSyncAuthority({
-    online: isOnline,
+    online,
     phase: syncRuntime.phase,
     pending: pendingCount,
     failed: failedCount,
