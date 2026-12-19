@@ -300,7 +300,7 @@ function makeMemoryStorage() {
 
   // GC01: HomeCommandCenter & Tratamentos details preserve real contextual return
   const homeCmd = fs.readFileSync(path.join(ROOT, "components/home/HomeCommandCenter.tsx"), "utf8");
-  assert.match(homeCmd, /withReturnTarget\(path,\s*"\/"\)/);
+  assert.match(homeCmd, /withReturnTarget\(href,\s*"\/"\)/);
   // GC02: HomeMedicationAccess uses amber identity matching Global Search
   assert.match(homeCmd, /border-amber-400\/25 bg-amber-400\/\[\.06\]/);
 
