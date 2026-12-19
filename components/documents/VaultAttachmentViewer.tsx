@@ -155,7 +155,8 @@ export function VaultAttachmentViewer({
         filename: current.filename,
         mode,
       });
-      if (mode === "download") showToast("Arquivo salvo com nome inteligente.", "success");
+      if (mode === "download") showToast("Arquivo salvo em Documentos/VAULT.", "success");
+      else showToast("Compartilhamento pronto.", "success");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Não foi possível concluir a ação.", "error");
     } finally {
@@ -254,7 +255,7 @@ export function VaultAttachmentViewer({
           </div>
         )}
 
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3">
+        <div className={`relative flex min-h-0 flex-1 overflow-auto p-3 ${!pdfMode && zoom > 1 ? "items-start justify-start" : "items-center justify-center"}`}>
           {errorMsg ? (
             <div className="max-w-sm space-y-3 rounded-2xl border border-surface-border bg-surface p-5 text-center">
               <p className="text-sm font-semibold text-ink-primary">Não foi possível exibir este anexo</p>
@@ -283,8 +284,8 @@ export function VaultAttachmentViewer({
               src={current.url}
               alt={current.label}
               onError={() => setErrorMsg("Imagem indisponível offline ou expirada.")}
-              style={{ transform: `scale(${zoom})`, transformOrigin: "center center" }}
-              className="max-h-full max-w-full rounded-lg object-contain transition-transform duration-150"
+              style={zoom > 1 ? { width: `${Math.round(zoom * 100)}%`, maxWidth: "none", maxHeight: "none" } : undefined}
+              className={zoom > 1 ? "h-auto shrink-0 rounded-lg object-contain" : "max-h-full max-w-full rounded-lg object-contain"}
             />
           )}
         </div>

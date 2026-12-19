@@ -15,16 +15,16 @@ const ex={};vm.runInNewContext(compiled.outputText,{exports:ex},{filename:'ia20-
 const {IA20_ROOTS,ia20ActiveRoot,ia20IsCareflowOverview,normalizeIa20Route}=ex;
 check(Array.isArray(IA20_ROOTS)&&IA20_ROOTS.length===5,'cinco raízes');
 check(new Set(IA20_ROOTS.map(x=>x.id)).size===5,'identidade das abas única');
-check(IA20_ROOTS.map(x=>x.label).join('|')==='Início|Hoje|Saúde|Documentos|Mais','rótulos humanos');
+check(IA20_ROOTS.map(x=>x.label).join('|')==='Início|Hoje|Saúde|Brain|Mais','rótulos humanos');
 for(const item of IA20_ROOTS)check(ia20ActiveRoot(item.href)===item.id,'destino ativo '+item.id);
 for(const [url,expected] of [
  ['/','home'],['/hoje','hoje'],['/hoje?focus=doses','hoje'],['/saude','saude'],
  ['/saude/minha-saude','saude'],['/saude/careflow','saude'],['/saude/careflow/pressao','saude'],
  ['/saude/medicamentos','saude'],['/saude/rede','saude'],['/saude/pharmalens','saude'],
- ['/documentos','documentos'],['/documentos/detalhes?id=x','documentos'],
- ['/saude/documentos','documentos'],['/saude/documentos/novo','documentos'],
+ ['/inteligencia','brain'],['/inteligencia/alertas','brain'],
+ ['/saude/documentos','saude'],['/saude/documentos/novo','saude'],
  ['/mais','mais'],['/mais/privacidade','mais'],
- ['/auth/login',null],['/login',null],['/pessoas',null],['/inteligencia/alertas',null],
+ ['/auth/login',null],['/login',null],['/pessoas',null],['/documentos',null],['/documentos/detalhes?id=x',null],
  ]) check(ia20ActiveRoot(url)===expected,'aba para '+url);
 check(normalizeIa20Route('/saude/careflow/?n=1')==='/saude/careflow','normalização sem query');
 for(const route of ['/login','/auth/callback'])for(const suffix of ['', '/', '/?code=fixture'])check(ex.isVaultAuthEntryRoute(route+suffix),'entrada pública normalizada '+route+suffix);

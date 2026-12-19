@@ -1548,9 +1548,9 @@ export default function HomePage() {
                   treatmentId={followUpTreatments.length === 1 ? followUpTreatments[0].id : undefined}
                   doctorId={followUpDoctor?.id}
                   onMarkChecked={async insight => { await healthIntelligence.sendExperienceFeedback(insight, "already_knew"); }}
-                  onNavigate={href => { trigger("vibrate"); router.push(href); }}
+                  onNavigate={href => { trigger("vibrate"); router.push(withReturnTarget(href, "/")); }}
                 />
-                <button type="button" onClick={()=>{trigger("vibrate");router.push("/inteligencia/alertas");}} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-violet-300/20 bg-violet-300/[.055] px-3 text-xs font-semibold text-violet-200"><Activity size={14}/>Explorar observações no VAULT Brain</button>
+                <button type="button" onClick={()=>{trigger("vibrate");router.push(withReturnTarget("/inteligencia/alertas", "/"));}} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-violet-300/20 bg-violet-300/[.055] px-3 text-xs font-semibold text-violet-200"><Activity size={14}/>Explorar observações no VAULT Brain</button>
               </div>
             </details>
           )}
@@ -2111,7 +2111,7 @@ export default function HomePage() {
                   <div id="home-continuity-other">
                     <MedicationCareOpportunityQueue
                       items={medicationCareOpportunities.slice(1).filter(item => !continuationWithdrawalAlreadyVisibleP5(item.actionHref, retiradasAgendaM147)&&!continuityAlreadyPresented(item,unifiedAlerts))}
-                      onNavigate={(href)=>{trigger("vibrate");router.push(href);}}
+                      onNavigate={(href)=>{trigger("vibrate");router.push(withReturnTarget(href, "/"));}}
                     />
                   </div>
                 </div>
@@ -2119,7 +2119,7 @@ export default function HomePage() {
             </motion.section>
           )}
 
-          {(duplicatePrimaryWithdrawalP5||duplicatePrimaryStockUXR4)&&medicationCareOpportunities.length>1&&<div data-vault-home-optional-p6="continuity"><MedicationCareOpportunityQueue items={medicationCareOpportunities.slice(1).filter(item=>!continuationWithdrawalAlreadyVisibleP5(item.actionHref,retiradasAgendaM147)&&!continuityAlreadyPresented(item,unifiedAlerts))} onNavigate={href=>{trigger("vibrate");router.push(href);}}/></div>}
+          {(duplicatePrimaryWithdrawalP5||duplicatePrimaryStockUXR4)&&medicationCareOpportunities.length>1&&<div data-vault-home-optional-p6="continuity"><MedicationCareOpportunityQueue items={medicationCareOpportunities.slice(1).filter(item=>!continuationWithdrawalAlreadyVisibleP5(item.actionHref,retiradasAgendaM147)&&!continuityAlreadyPresented(item,unifiedAlerts))} onNavigate={href=>{trigger("vibrate");router.push(withReturnTarget(href, "/"));}}/></div>}
 
           {/* ===================================================
               TRATAMENTOS

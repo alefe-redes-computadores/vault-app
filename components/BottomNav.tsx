@@ -10,7 +10,7 @@ import { ia20P2HeaderOwnsCreate, ia20P3SuppressFallbackCompose } from "@/lib/nav
 // VAULT_CONTEXTUAL_FAB_PATH_NORMALIZATION_V44: a rota é normalizada antes do catálogo M6.
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Home, LayoutGrid, Plus, Clock, FolderOpen, HeartPulse } from "lucide-react";
+import { Home, LayoutGrid, Plus, Clock, BrainCircuit, HeartPulse } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useState, useEffect, useRef } from "react";
 import { registerOverlayCloseHandler } from "@/lib/navigation/overlay-stack";
@@ -28,10 +28,10 @@ const navItems: NavItem[] = [
   { id: "hoje", icon: Clock, label: "Hoje", path: "/hoje" },
   { id: "saude", icon: HeartPulse, label: "Saúde", path: "/saude/minha-saude" },
   {
-    id: "documentos",
-    icon: FolderOpen,
-    label: "Documentos",
-    path: "/documentos",
+    id: "brain",
+    icon: BrainCircuit,
+    label: "Brain",
+    path: "/inteligencia",
   },
   { id: "mais", icon: LayoutGrid, label: "Mais", path: "/mais" },
 ];
@@ -241,7 +241,8 @@ export function BottomNav() {
   // IA 2.0: one existing destination shows its own icon/label; multiple actions open
   // the same accessible Compose sheet. Clinical forms still own data creation.
   const composeGroups=groupExperienceCompose(composeOptions);
-  const visibleComposeOptions=composeGroups.length===1?composeOptions:composeGroups.find(group=>group.id===composeGroup)?.options??[];
+  const activeComposeGroup = composeGroup ?? composeGroups[0]?.id ?? null;
+  const visibleComposeOptions=composeGroups.length===1?composeOptions:composeGroups.find(group=>group.id===activeComposeGroup)?.options??[];
   const ComposeIcon = composeOptions.length === 1 ? composeOptions[0].icon : Plus;
   const createTitle = composeOptions.length === 1 ? composeOptions[0].label : "Adicionar";
   const createAccent = getIa20CreateAccent(composeOptions.length === 1 ? composeOptions[0].id : "multi");
@@ -408,7 +409,7 @@ export function BottomNav() {
                 </div>
 
                 <div className="scrollbar-hide max-h-[min(65dvh,550px)] overflow-y-auto overscroll-contain px-3 pb-4 pt-1">
-                  {composeGroups.length>1&&<div className="mb-2 grid grid-cols-1 gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-surface-border px-3 py-2 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span>{group.label}</span><span className="text-ink-muted">{group.options.length} {group.options.length===1?"destino":"destinos"}</span></button>)}</div>}
+                  {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=>{const selected=activeComposeGroup===group.id;return <button key={group.id} type="button" aria-expanded={selected} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${selected?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] opacity-75">{group.options.length}</span></button>;})}</div>}
                   <div id="vault-compose-destinations" className="grid grid-cols-2 gap-2">
                     {visibleComposeOptions.map(
                       (
@@ -502,14 +503,14 @@ export function BottomNav() {
                       relative isolate flex min-h-11 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl px-0.5 min-[360px]:px-2 py-1 transition-all duration-200 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 motion-reduce:transition-none
                       ${
                         active
-                          ? "text-ink-primary"
+                          ? item.id === "brain" ? "text-violet-300" : "text-ink-primary"
                           : "text-ink-muted/85 hover:text-ink-primary"
                       }
                     `}
                   >
                     {active && (
                       <motion.div
-                        className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-400/70"
+                        className={`pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full ${item.id === "brain" ? "bg-violet-400/75" : "bg-emerald-400/70"}`}
                         transition={{
                           type: "spring",
                           stiffness: 320,
@@ -533,7 +534,7 @@ export function BottomNav() {
                       <span
                         className={`text-[9px] min-[360px]:text-[10px] font-medium ${
                           active
-                            ? "text-ink-primary"
+                            ? item.id === "brain" ? "text-violet-300" : "text-ink-primary"
                             : "text-ink-muted/85"
                         }`}
                       >

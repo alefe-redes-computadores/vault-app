@@ -56,6 +56,19 @@ export async function deliverAttachmentFile({
 
   if (Capacitor.isNativePlatform()) {
     const base64 = await blobToBase64(resolvedBlob);
+    if (mode === "download") {
+      try {
+        await Filesystem.writeFile({
+          path: `VAULT/${targetFilename}`,
+          data: base64,
+          directory: Directory.Documents,
+          recursive: true,
+        });
+        return;
+      } catch {
+        // Fallback to cache + share sheet only if scoped Documents write is unavailable
+      }
+    }
     const saved = await Filesystem.writeFile({
       path: targetFilename,
       data: base64,

@@ -20,6 +20,7 @@
    ============================================================ */
 :root,
 html.dark {
+  background-color: #06090e;
   --bg-void: 6 9 14;
   --bg-surface: 15 19 26;
   --bg-surface-raised: 22 27 36;

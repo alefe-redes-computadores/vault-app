@@ -47,9 +47,8 @@ export function BatchProgressSheet({
           {phase === "writing" && (
             <div className="shrink-0 text-right tabular-nums">
               <p className="text-sm font-bold text-ink-primary">
-                {saved} de {total}
+                {saved}/{total}
               </p>
-              <p className="text-[11px] font-semibold text-emerald-300">{percent}%</p>
             </div>
           )}
         </div>
@@ -73,7 +72,7 @@ export function BatchProgressSheet({
               aria-valuemin={0}
               aria-valuemax={total}
               aria-valuenow={completed}
-              className="h-2 overflow-hidden rounded-full bg-surface-raised"
+              className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
             >
               <div
                 className="h-full rounded-full bg-emerald-400 transition-[width] duration-200 motion-reduce:transition-none"

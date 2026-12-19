@@ -1928,7 +1928,7 @@ export default function DormantHojePage() {
                     event={evento}
                     onOpen={() => {
                       trigger("vibrate");
-                      router.push(evento.actionHref);
+                      router.push(withReturnTarget(evento.actionHref, "/hoje"));
                     }}
                   />
                 ))}
@@ -2012,7 +2012,7 @@ export default function DormantHojePage() {
                 personId={activePersonId}
                 today={hoje}
                 context={healthIntelligence.context}
-                onNavigate={(href) => router.push(href)}
+                onNavigate={(href) => router.push(withReturnTarget(href, "/hoje"))}
               />
             </ClinicalDisclosure>
           )}

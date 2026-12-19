@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useExperiencePreferences } from "@/components/ExperiencePreferencesProvider";
 import {
   Activity,
@@ -80,10 +81,10 @@ export function HomeMedicationAccess({onNavigate:go,viva=true}:{onNavigate:(href
  return <button
                 type="button" id="home-acessos-medicamentos"
                 onClick={() => go("/saude/medicamentos")}
-                className={`group flex ${viva ? "h-auto self-start" : "h-full"} min-h-[76px] w-full min-w-0 items-center gap-2 rounded-[18px] border border-emerald-300/25 bg-emerald-300/[.06] px-2.5 py-2.5 text-left touch-manipulation shadow-sm transition-colors hover:bg-surface-raised motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300`}
+                className={`group flex ${viva ? "h-auto self-start" : "h-full"} min-h-[76px] w-full min-w-0 items-center gap-2 rounded-[18px] border border-amber-400/25 bg-amber-400/[.06] px-2.5 py-2.5 text-left touch-manipulation shadow-sm transition-colors hover:bg-surface-raised motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300`}
               >
                 <span
-                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-300"
+                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-400/10 text-amber-300"
                   aria-hidden="true"
                 >
                   <Pill size={17} />
@@ -98,7 +99,7 @@ export function HomeMedicationAccess({onNavigate:go,viva=true}:{onNavigate:(href
                 </span>
                 <ChevronRight
                   size={15}
-                  className="shrink-0 text-emerald-200"
+                  className="shrink-0 text-amber-200"
                   aria-hidden="true"
                 />
               </button>;
@@ -117,7 +118,7 @@ export function HomeCommandCenter({
   const { trigger } = useHapticFeedback();
   const go = (path: string) => {
     trigger("vibrate");
-    router.push(path);
+    router.push(withReturnTarget(path, "/"));
   };
   const {values,temporaryHomeComplete}=useExperiencePreferences();
   const essential=values.home_mode==="essential"&&!temporaryHomeComplete;

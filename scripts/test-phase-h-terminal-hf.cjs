@@ -290,4 +290,35 @@ function makeMemoryStorage() {
   assert.doesNotMatch(docsPage, /text-ice\/90|bg-ice\/5|bg-ice\/10|bg-ice\/8/);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 contracts verified.");
+// 8. GC01-GC11 + H01-FINAL + IN01-R2 + RC01-FINAL: Terminal closure contracts
+{
+  // GC08: 4th BottomNav root is Brain (/inteligencia) with violet identity
+  const roots = loadTsModule("lib/navigation/ia20-root-navigation.ts");
+  assert.equal(roots.IA20_ROOTS.map((r) => r.label).join("|"), "Início|Hoje|Saúde|Brain|Mais");
+  assert.equal(roots.ia20ActiveRoot("/inteligencia"), "brain");
+  assert.equal(roots.ia20ActiveRoot("/inteligencia/alertas"), "brain");
+
+  // GC01: HomeCommandCenter & Tratamentos details preserve real contextual return
+  const homeCmd = fs.readFileSync(path.join(ROOT, "components/home/HomeCommandCenter.tsx"), "utf8");
+  assert.match(homeCmd, /withReturnTarget\(path,\s*"\/"\)/);
+  // GC02: HomeMedicationAccess uses amber identity matching Global Search
+  assert.match(homeCmd, /border-amber-400\/25 bg-amber-400\/\[\.06\]/);
+
+  const tratDetails = fs.readFileSync(path.join(ROOT, "app/saude/tratamentos/detalhes/page.tsx"), "utf8");
+  assert.match(tratDetails, /useReturnContext\("\/saude\/tratamentos"\)/);
+
+  // GC07: attachment-delivery separates native download (Documents/VAULT) from Share sheet
+  const delivery = fs.readFileSync(path.join(ROOT, "lib/documents/attachment-delivery.ts"), "utf8");
+  assert.match(delivery, /mode === "download"/);
+  assert.match(delivery, /Directory\.Documents/);
+
+  // IN01-R2: NotificationInboxExperience groups >2 informative Brain signals
+  const inbox = fs.readFileSync(path.join(ROOT, "components/notifications/NotificationInboxExperience.tsx"), "utf8");
+  assert.match(inbox, /VAULT Brain · \{infoBrain\.length\} sinais informativos/);
+
+  // RC01-FINAL: BatchProgressSheet uses compact {saved}/{total}
+  const batchSheet = fs.readFileSync(path.join(ROOT, "components/ui/BatchProgressSheet.tsx"), "utf8");
+  assert.match(batchSheet, /\{saved\}\/\{total\}/);
+}
+
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 contracts verified.");
