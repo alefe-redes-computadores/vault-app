@@ -178,7 +178,7 @@ export default function DiagnosticoPage() {
     lastSyncedAt: syncRuntime.lastSyncedAt,
     isProcessing: syncing || isProcessing,
   });
-  const syncBusy = syncAuthority.state === "syncing";
+  const syncBusy = syncAuthority.state === "syncing" || syncRuntime.phase === "background";
   const syncWarning = syncAuthority.hasIssue || unknownOwnerQueue > 0;
   const syncVerified = syncAuthority.verified && unknownOwnerQueue === 0;
   const syncHeadline = unknownOwnerQueue > 0 && isOnline && !syncBusy && !syncAuthority.hasIssue

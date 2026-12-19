@@ -316,7 +316,7 @@ export function BottomNav() {
                     : composeOptions[0]
                         .label
                 }
-                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute bottom-[calc(100%+0.625rem)] right-3 z-20"} ${!embedded && !composeInTodayNav && keyboardOpen ? "pointer-events-none opacity-0" : ""} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-lg shadow-black/35 ring-1 ring-white/10 transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
+                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} ${!embedded && !composeInTodayNav && keyboardOpen ? "pointer-events-none opacity-0" : ""} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-lg shadow-black/35 ring-1 ring-white/10 transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
               >
                 <motion.div
                   animate={{

@@ -20,8 +20,6 @@ import { useSyncQueueSummary } from "@/hooks/useSyncQueueSummary";
 import {
   useVaultSyncRuntime,
 } from "@/lib/sync/runtime-status";
-import { getPullFailureMessage } from "@/lib/sync/diagnostics";
-import { describeSyncAuthority } from "@/lib/sync/presentation-m103";
 
 function useOnlineStatus() {
   const [
@@ -257,35 +255,11 @@ export function SyncStatusIndicator({
   // VAULT_SYNC_IDLE_TRUTH_V63
   // "idle" significa que nenhuma operação está rodando. Nunca mostrar
   // spinner nesse estado, mesmo antes da primeira sincronização da sessão.
-  const authority = describeSyncAuthority({
-    online,
-    phase: syncRuntime.phase,
-    pending: pendingCount,
-    failed: failedCount,
-    pullIssue: getPullFailureMessage(),
-    runtimeError: syncRuntime.error,
-    lastSyncedAt: syncRuntime.lastSyncedAt,
-  });
-
-  if (authority.state === "error") {
+  if (syncRuntime.phase === "idle") {
     return (
-      <button
-        type="button"
-        onClick={handleClick}
-        className="flex cursor-pointer items-center gap-1.5 text-coral transition-opacity hover:opacity-80"
-        title={authority.detail}
-      >
-        <AlertTriangle size={14} />
-        <span className="text-[11px] font-medium">{authority.shortLabel}</span>
-      </button>
-    );
-  }
-
-  if (authority.state === "unknown") {
-    return (
-      <div className="flex items-center gap-1.5 text-ink-muted" role="status" title={authority.detail}>
+      <div className="flex items-center gap-1.5 text-ink-muted" role="status" title="Fila local vazia; conferência com a nuvem ainda não confirmada nesta sessão.">
         <RefreshCw size={14} />
-        <span className="text-[11px] font-medium">{authority.shortLabel}</span>
+        <span className="text-[11px] font-medium">Pronto</span>
       </div>
     );
   }
@@ -296,7 +270,7 @@ export function SyncStatusIndicator({
   return (
     <div className="flex items-center gap-1.5 text-emerald-400" title={lastSyncLabel ? `Última sincronização concluída às ${lastSyncLabel}` : "Sincronização concluída"}>
       <CheckCircle2 size={14} />
-      <span className="text-[11px] font-medium">{authority.shortLabel}</span>
+      <span className="text-[11px] font-medium">{lastSyncLabel ? `Sync ${lastSyncLabel}` : "Sincronizado"}</span>
     </div>
   );
 }

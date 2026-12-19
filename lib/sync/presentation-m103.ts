@@ -71,7 +71,8 @@ export function describeSyncAuthority(input: {
   const failed = clean(input.failed);
   const queueKnown = input.queueKnown !== false;
   const isWorking = Boolean(input.isProcessing) || input.phase === "pulling" || input.phase === "background" || input.phase === "pushing";
-  const hasPullIssue = Boolean(input.pullIssue);
+  const resolvedPullIssue = input.pullIssue ?? null;
+  const hasPullIssue = Boolean(resolvedPullIssue);
   const hasRuntimeError = input.phase === "error";
   const hasIssue = Boolean(input.queueUnavailable) || failed > 0 || hasPullIssue || hasRuntimeError;
 
@@ -125,7 +126,7 @@ export function describeSyncAuthority(input: {
       ? "Não foi possível consultar a fila local."
       : failed > 0
         ? `${failed} ${failed === 1 ? "envio requer revisão" : "envios requerem revisão"}.`
-        : input.pullIssue || input.runtimeError || "A conferência da nuvem ainda não foi concluída.";
+        : resolvedPullIssue || input.runtimeError || "A conferência da nuvem ainda não foi concluída.";
     return {
       state: "error",
       tone: "issue",
