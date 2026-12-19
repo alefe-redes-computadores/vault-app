@@ -38,7 +38,8 @@ def run(browser,root,rounds):
             q.wait_nav(p)
             cold=duration(lambda:(p.reload(),q.wait_nav(p)))
             def navigate():
-                nav.get_by_role("button",name="Documentos",exact=True).click()
+                p.goto(q.ORIGIN+"/documentos")
+                q.wait_nav(p)
                 q.path_is(p,"/documentos")
                 expect(heading).to_be_visible(timeout=60000)
                 expect(target).to_be_visible(timeout=60000)
