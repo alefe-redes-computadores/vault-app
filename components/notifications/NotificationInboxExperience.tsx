@@ -26,18 +26,17 @@ function Empty({history=false,onHistory}:{history?:boolean;onHistory?:()=>void})
 function CommunicationCard({row,compact,onOpen,onDismiss,onRead,now}:{row:InboxCommunication;compact?:boolean;onOpen:()=>void;onDismiss?:()=>void;onRead?:()=>void;now:number}){
  const Icon=icons[row.category],tone=tones[row.category],unread=isInboxUnread(row),state=communicationState(row,now);
  const identity=useLiveQuery(async()=>{if(row.destination.kind!=="medicamento")return null;const med=await db.medicamentos.get(row.destination.id);return med?.user_id===row.user_id&&med.person_id===row.person_id?{id:row.id,format:med.formato,colors:med.cores}:null;},[row.id,row.user_id,row.person_id,row.destination.kind,row.destination.id]);
- return <article className={`overflow-hidden rounded-[19px] border ${unread?"vault-cn02-unread":"border-surface-border bg-surface"}`} data-inbox-record={row.id}>
- <button type="button" onClick={onOpen} className="flex min-h-11 w-full items-start gap-3 p-3.5 text-left focus-visible:outline focus-visible:outline-ice">
-  <span className={`grid size-10 shrink-0 place-items-center rounded-xl vault-cn02-icon ${tone}`}>{identity?.id===row.id?<MedicationFormatIcon formato={identity.format} cores={identity.colors} size={23}/>:<Icon size={20}/>}</span>
+ return <article className={`overflow-hidden rounded-[18px] border ${unread?"vault-cn02-unread":"border-surface-border bg-surface"}`} data-inbox-record={row.id}>
+ <button type="button" onClick={onOpen} className="flex min-h-11 w-full items-start gap-3 p-3 text-left focus-visible:outline focus-visible:outline-ice">
+  <span className={`grid size-9 shrink-0 place-items-center rounded-xl vault-cn02-icon ${tone}`}>{identity?.id===row.id?<MedicationFormatIcon formato={identity.format} cores={identity.colors} size={22}/>:<Icon size={19}/>}</span>
   <span className="min-w-0 flex-1">
    <span className="flex items-start justify-between gap-2"><span className={`min-w-0 break-words text-[11px] font-medium vault-cn02-accent ${tone}`}>{labels[row.category]}</span><span className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-muted">{dateHeading(localDay(inboxDisplayTime(row)),now)==="Hoje"?time(inboxDisplayTime(row)):dateHeading(localDay(inboxDisplayTime(row)),now)}{unread&&<span aria-label="Não lida" className="size-2.5 rounded-full bg-ice"/>}</span></span>
-   <span className="mt-1 block break-words text-sm font-semibold text-ink-primary">{row.title}</span>
-   {!!row.body&&<span className={`mt-1 block break-words text-xs leading-relaxed text-ink-muted ${compact?"line-clamp-2":""}`}>{row.body}</span>}
-
+   <span className="mt-0.5 block break-words text-sm font-semibold text-ink-primary">{row.title}</span>
+   {!!row.body&&<span className={`mt-0.5 block break-words text-xs leading-snug text-ink-muted ${compact?"line-clamp-2":""}`}>{row.body}</span>}
+   {state==="cancelada"&&<span className="mt-1 inline-block rounded-full border border-surface-border px-2 py-0.5 text-[10px] text-ink-muted">{statusLabels.cancelada}</span>}
   </span>
  </button>
- {!compact&&<details className="border-t border-surface-border/50 px-3.5"><summary className="min-h-9 cursor-pointer py-2 text-[11px] text-ink-muted">Informações da comunicação</summary><p className="pb-2 text-xs text-ink-muted">{statusLabels[state]}{row.dismissed_at?" · Dispensada":row.read_at?" · Lida":row.viewed_at?" · Visualizada":""}</p></details>}
- {!compact&&<div className="flex items-center border-t border-surface-border/70 px-3.5"><button type="button" onClick={onOpen} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left text-xs font-medium ${tone}`}><span className="break-words">{destinationLabel(row)}</span><ChevronRight size={17} className="shrink-0"/></button>{unread&&onRead&&<button type="button" aria-label="Marcar como lida" title="Marcar como lida" onClick={onRead} className="grid size-11 shrink-0 place-items-center text-ice"><Check size={17}/></button>}{onDismiss&&!row.dismissed_at&&<button type="button" aria-label="Dispensar comunicação" title="Dispensar comunicação" className="ml-2 grid size-11 shrink-0 place-items-center text-ink-muted" onClick={onDismiss}><Archive size={16}/></button>}</div>}
+ {!compact&&<div className="flex items-center border-t border-surface-border/60 px-3"><button type="button" onClick={onOpen} className={`flex min-h-10 min-w-0 flex-1 items-center justify-between gap-2 text-left text-xs font-medium ${tone}`}><span className="break-words">{destinationLabel(row)}</span><ChevronRight size={16} className="shrink-0"/></button>{unread&&onRead&&<button type="button" aria-label="Marcar como lida" title="Marcar como lida" onClick={onRead} className="grid size-10 shrink-0 place-items-center text-ice"><Check size={16}/></button>}{onDismiss&&!row.dismissed_at&&<button type="button" aria-label="Dispensar comunicação" title="Dispensar comunicação" className="ml-1 grid size-10 shrink-0 place-items-center text-ink-muted" onClick={onDismiss}><Archive size={15}/></button>}</div>}
  </article>;
 }
 export function NotificationQuickMenu(){
@@ -58,8 +57,13 @@ export function NotificationInboxExperience(){
  const [search,setSearch]=useState(""),[tab,setTab]=useState<"all"|"unread"|"priority"|"routine"|"agenda"|"brain"|"history">("all"),[category,setCategory]=useState<InboxCategory|"all">("all"),[filterOpen,setFilterOpen]=useState(false);
  useEffect(()=>{setSearch("");setTab("all");setCategory("all");setFilterOpen(false);},[data.scope]);
  const groups=useMemo(()=>{
-  const q=normalized(search.trim()),map=new Map<string,InboxCommunication[]>();
+  const q=normalized(search.trim()),map=new Map<string,InboxCommunication[]>(),seenSignatures=new Set<string>();
   for(const row of data.rows){if(tab!=="history"&&(row.dismissed_at||row.cancelled_at)||tab==="unread"&&!isInboxUnread(row)||tab==="priority"&&inboxPresentationKind(row)!=="priority"||tab==="routine"&&(row.category!=="doses"&&row.category!=="lembretes_saude"&&row.category!=="retiradas"&&row.category!=="renovacoes")||tab==="agenda"&&(row.category!=="consultas"&&row.category!=="exames")||tab==="brain"&&row.category!=="insights"||category!=="all"&&row.category!==category||q&&!normalized(row.title+" "+row.body+" "+labels[row.category]).includes(q))continue;
+   if(tab!=="history"&&!q){
+    const sig=`${row.category}|${row.destination.kind}|${row.destination.id??""}|${normalized(row.title)}`;
+    if(seenSignatures.has(sig))continue;
+    seenSignatures.add(sig);
+   }
    const key=localDay(inboxDisplayTime(row));const group=map.get(key);if(group)group.push(row);else map.set(key,[row]);
   }
   return [...map.entries()];

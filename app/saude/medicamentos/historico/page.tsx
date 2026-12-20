@@ -225,6 +225,14 @@ function HistoryContent() {
     try{const proof=await doseLogsRepository.readStockCountProof(activePersonId,medication.id);setReviewProof({key,proof});}
     finally{setReviewBusy(null);}
   };
+  useEffect(()=>{
+    if(!medication?.id||!activePersonId||!medication.estoque_ciclo_id||pendingReviews.length===0||proofs.has(medication.id)||reviewProof?.key===proofKey||reviewBusy)return;
+    let active=true;
+    void doseLogsRepository.readStockCountProof(activePersonId,medication.id).then(proof=>{
+      if(active&&proof)setReviewProof({key:proofKey,proof});
+    }).catch(()=>{});
+    return()=>{active=false;};
+  },[medication?.id,medication?.estoque_ciclo_id,activePersonId,pendingReviews.length,proofs,reviewProof?.key,proofKey,reviewBusy]);
   const stockEvidenceLabel=(id?:string)=>{
     const item=id?reviewById.get(id):undefined;if(!item)return null;
     if(item.status==='applied'&&item.comparableQuantity!==null)return `Baixa registrada · ${describeHistoricalDose({quantidade:item.comparableQuantity,unidade_dose:item.stockUnit as import("@/lib/dose-premium/historical-unit").DoseUnitCode,fonte_unidade:"declared"})}`;

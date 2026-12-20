@@ -451,29 +451,39 @@ export default function DiagnosticoPage() {
           </section>
         )}
 
-        <section className="vault-deferred mt-4 rounded-[20px] border border-surface-border bg-surface p-3.5">
-          <h2 className="font-semibold">Fila por área</h2>
-          {Object.keys(byTable).length === 0 ? <div className="mt-4 flex items-center gap-2 text-sm text-ink-muted">{queueKnown?(unknownOwnerQueue?"Há itens sem vínculo de conta.":"Nenhum envio pendente desta conta."):"Consultando fila…"}</div> : <div className="mt-3 grid gap-2">{Object.entries(byTable).map(([table, state]) => <div key={table} className="flex items-center justify-between rounded-xl bg-void p-3 text-sm"><span>{table}</span><div className="flex items-center gap-2">{state.failed > 0 && <span className="rounded-full bg-coral/10 px-2 py-0.5 text-[10px] text-coral">{state.failed} falha</span>}<strong>{state.total}</strong></div></div>)}</div>}
-        </section>
+        <details className="vault-deferred group mt-4 rounded-[20px] border border-surface-border bg-surface p-3.5">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
+            <span className="font-semibold">Fila por área</span>
+            <span className="text-xs text-ink-muted">{Object.keys(byTable).length === 0 ? "Vazia" : `${queue.length} pendente${queue.length === 1 ? "" : "s"}`}</span>
+          </summary>
+          {Object.keys(byTable).length === 0 ? <div className="mt-3 flex items-center gap-2 text-sm text-ink-muted">{queueKnown?(unknownOwnerQueue?"Há itens sem vínculo de conta.":"Nenhum envio pendente desta conta."):"Consultando fila…"}</div> : <div className="mt-3 grid gap-2">{Object.entries(byTable).map(([table, state]) => <div key={table} className="flex items-center justify-between rounded-xl bg-void p-3 text-sm"><span>{table === "settings" ? "Preferências" : table}</span><div className="flex items-center gap-2">{state.failed > 0 && <span className="rounded-full bg-coral/10 px-2 py-0.5 text-[10px] text-coral">{state.failed} falha</span>}<strong>{state.total}</strong></div></div>)}</div>}
+        </details>
 
-        <section className="vault-deferred mt-3 rounded-[20px] border border-surface-border bg-surface p-3.5">
-          <div className="flex items-center justify-between"><div><h2 className="font-semibold">Integridade dos dados</h2><p className="text-xs font-medium text-ink-secondary">Cobertura local × nuvem</p><p className="text-xs text-ink-muted">Comparação manual de todas as áreas do Cofre e da saúde. Contagens iguais não comprovam igualdade de conteúdo nem integridade integral. Nada é alterado.</p></div><button disabled={!isOnline || checking} onClick={() => void runCheck()} aria-label="Comparar todas as áreas locais e da nuvem" className="rounded-xl border border-surface-border p-3">{checking ? <Loader2 className="motion-safe:animate-spin" size={17} /> : <Database size={17} />}</button></div>
+        <details className="vault-deferred group mt-3 rounded-[20px] border border-surface-border bg-surface p-3.5">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
+            <span><span className="block font-semibold">Integridade dos dados</span><span className="block text-[11px] text-ink-muted">Cobertura local × nuvem · {lastCoverageCheck ? `${checks.length} áreas verificadas` : `${TABLES.length} áreas sob demanda`}</span></span>
+            <Database size={17} className="shrink-0 text-ink-muted" />
+          </summary>
+          <div className="mt-3 flex items-center justify-between gap-2"><p className="text-xs text-ink-muted">Comparação manual de todas as áreas do Cofre e da saúde. Contagens iguais não comprovam igualdade de conteúdo nem integridade integral. Nada é alterado.</p><button disabled={!isOnline || checking} onClick={() => void runCheck()} aria-label="Comparar todas as áreas locais e da nuvem" className="shrink-0 rounded-xl border border-surface-border p-3">{checking ? <Loader2 className="motion-safe:animate-spin" size={17} /> : <Database size={17} />}</button></div>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.045] px-3 py-2 text-[11px] text-ink-muted">
             <span>{checking ? `Conferindo ${checks.length} de ${TABLES.length} áreas…` : lastCoverageCheck ? `${checks.length} áreas verificadas · leitura pontual` : `${TABLES.length} áreas · toque no ícone para comparar`}</span>
             <span className="shrink-0 text-emerald-300">{checking ? "Verificando" : "Sob demanda"}</span>
           </div>
           <div className="mt-3 grid gap-2">{checks.map((check) => <div key={check.key} className="rounded-xl bg-void p-3"><div className="flex items-center gap-2"><Smartphone size={14} /><span className="min-w-0 flex-1 text-sm">{check.label}</span><span className="font-mono text-sm">{check.local ?? "—"}</span><Cloud size={14} /><span className="font-mono text-sm">{check.remote ?? "—"}</span></div>{check.error && <p className="mt-1 flex gap-1 text-xs text-coral"><TriangleAlert size={13} />{check.error}</p>}</div>)}</div>
-        </section>
+        </details>
 
-        <section className="vault-deferred mt-3 rounded-[20px] border border-ice/20 bg-surface p-3.5">
-          <div className="flex items-start gap-3"><div className="rounded-2xl bg-ice/10 p-3 text-ice"><ShieldCheck size={20} /></div><div className="min-w-0 flex-1"><h2 className="font-semibold">Reconciliação de doses</h2><p className="mt-1 text-xs leading-relaxed text-ink-muted">Compara os IDs e o conteúdo. Nada é apagado ou sobrescrito automaticamente.</p></div></div>
-          <button disabled={!isOnline || auditingDoses || repairingDoses} onClick={() => void runDoseAudit()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-ice/30 p-3 text-sm font-semibold text-ice disabled:opacity-40">{auditingDoses ? <Loader2 className="motion-safe:animate-spin" size={17} /> : <RefreshCw size={17} />}Comparar registros</button>
+        <details className="vault-deferred group mt-3 rounded-[20px] border border-ice/20 bg-surface p-3.5">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
+            <span className="flex items-center gap-2.5"><span className="rounded-xl bg-ice/10 p-2 text-ice"><ShieldCheck size={17} /></span><span><span className="block font-semibold">Reconciliação de doses</span><span className="block text-[11px] text-ink-muted">Compara IDs e conteúdo · nada é apagado</span></span></span>
+            <span className="text-xs text-ice">{doseAudit ? `${doseAudit.localOnly.length} só local` : "Conferir"}</span>
+          </summary>
+          <button disabled={!isOnline || auditingDoses || repairingDoses} onClick={() => void runDoseAudit()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-ice/30 p-3 text-sm font-semibold text-ice disabled:opacity-40">{auditingDoses ? <Loader2 className="motion-safe:animate-spin" size={17} /> : <RefreshCw size={17} />}Comparar registros</button>
           {doseAudit && <div className="mt-4"><div className="grid grid-cols-2 gap-2">{([ ["Só no aparelho", doseAudit.localOnly.length, "text-amber-300"], ["Só na nuvem", doseAudit.remoteOnly.length, "text-ice"], ["Divergentes", doseAudit.divergent.length, "text-coral"], ["Locais inválidos", doseAudit.invalidLocal.length, "text-coral"] ] as const).map(([label, value, tone]) => <div key={label} className="rounded-2xl bg-void p-3"><strong className={`text-xl ${tone}`}>{value}</strong><p className="mt-1 text-[11px] text-ink-muted">{label}</p></div>)}</div>
             {doseAudit.divergent.length > 0 && <p className="mt-3 text-xs text-ink-muted">Há registros com o mesmo identificador e conteúdo diferente. Compare o histórico antes de alterar qualquer tomada.</p>}
             {doseAudit.localOnly.length > 0 && <><p className="mt-3 text-xs leading-relaxed text-ink-muted">Somente doses válidas, pertencentes ao usuário, à pessoa e ao medicamento relacionados serão reenfileiradas.</p>{repairArmed?<div role="alert" className="mt-3 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] p-3"><div className="flex items-start gap-2"><ListChecks size={17} className="mt-0.5 shrink-0 text-amber-300"/><div><p className="text-xs font-semibold text-amber-200">Confirmar reparo seguro?</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">{doseAudit.localOnly.length} {doseAudit.localOnly.length===1?'dose será reenfileirada':'doses serão reenfileiradas'}. Nada será apagado e o estoque não será movimentado novamente.</p></div></div><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" disabled={repairingDoses} onClick={()=>setRepairArmed(false)} className="min-h-11 rounded-xl border border-surface-border text-xs text-ink-muted">Cancelar</button><button type="button" disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-2 text-xs font-bold text-void disabled:opacity-40">{repairingDoses?<Loader2 className="motion-safe:animate-spin" size={16}/>:<CloudUpload size={16}/>}Confirmar envio</button></div></div>:<button disabled={repairingDoses||isProcessing} onClick={()=>void repairLocalDoses()} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-ice px-3 text-sm font-semibold text-void disabled:opacity-40"><CloudUpload size={17}/>Preparar envio das ausentes</button>}</>}
             {doseAudit.localOnly.length === 0 && doseAudit.divergent.length === 0 && doseAudit.invalidLocal.length === 0 && <p className="mt-3 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={17} />Nenhuma dose local válida está faltando na nuvem. Esta conferência não certifica outras áreas.</p>}
           </div>}
-        </section>
+        </details>
       </main>
     </PageTransition>
   );

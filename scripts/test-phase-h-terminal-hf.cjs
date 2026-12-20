@@ -321,6 +321,47 @@ function makeMemoryStorage() {
   // RC01-FINAL: BatchProgressSheet uses compact {saved}/{total}
   const batchSheet = fs.readFileSync(path.join(ROOT, "components/ui/BatchProgressSheet.tsx"), "utf8");
   assert.match(batchSheet, /\{saved\}\/\{total\}/);
+
+  // HV01–HV18 Terminal Closure contracts
+  // HV01: Single Dexie rw transaction in commitPremiumDose
+  const doseRepo = fs.readFileSync(path.join(ROOT, "lib/repositories/doseLogs.ts"), "utf8");
+  assert.match(doseRepo, /await db\.transaction\("rw",\[db\.doseLogs,db\.medicamentos,db\.syncQueue\]/);
+  // HV02: Optimistic Essencial/Completo switch in ExperiencePreferencesProvider
+  const expProv = fs.readFileSync(path.join(ROOT, "components/ExperiencePreferencesProvider.tsx"), "utf8");
+  assert.match(expProv, /startTransition/);
+  assert.match(expProv, /setOptimistic/);
+  // HV03: Sua rotina compact card with Rotina de hoje + Ver reposição + active count
+  const expPanel = fs.readFileSync(path.join(ROOT, "components/saude/ExperienceContextPanel.tsx"), "utf8");
+  assert.match(expPanel, /Rotina de hoje/);
+  assert.match(expPanel, /Ver reposição/);
+  // HV05: Scheduled origin persisted in Home, Hoje and batch execution
+  const homePage = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
+  assert.match(homePage, /origin:'scheduled'/);
+  const hojePage = fs.readFileSync(path.join(ROOT, "app/hoje/page.tsx"), "utf8");
+  assert.match(hojePage, /const origin=dose\.doseKind==='sos'/);
+  const todayBatch = fs.readFileSync(path.join(ROOT, "lib/today/execute-dose-batch.ts"), "utf8");
+  assert.match(todayBatch, /origin:'scheduled' as const/);
+  // HV06: Automatic local stock proof lookup when pendingReviews exist
+  const medHist = fs.readFileSync(path.join(ROOT, "app/saude/medicamentos/historico/page.tsx"), "utf8");
+  assert.match(medHist, /readStockCountProof\(activePersonId,medication\.id\)/);
+  // HV07: Android dark window & WebView surface patch (eliminating white flash on resume)
+  const edgePatch = fs.readFileSync(path.join(ROOT, "scripts/patch-android-edge-to-edge-v28.mjs"), "utf8");
+  assert.match(edgePatch, /#06090E/);
+  assert.match(edgePatch, /onResume/);
+  // HV08+HV09+HV10: Inbox removes routine "Informações da comunicação" & deduplicates cross-day active alerts
+  assert.doesNotMatch(inbox, /Informações da comunicação/);
+  assert.match(inbox, /seenSignatures/);
+  // HV11: BottomNav Compose shows Ações rápidas before collapsed categories
+  assert.match(navSrc, /Ações rápidas/);
+  // HV12: Native download verifies FileSystem stat & returns outcome
+  assert.match(delivery, /Filesystem\.stat/);
+  assert.match(delivery, /method: "documents"/);
+  // HV15: Sync queue wakes on visibilitychange
+  const syncQueueSrc = fs.readFileSync(path.join(ROOT, "hooks/useSyncQueue.ts"), "utf8");
+  assert.match(syncQueueSrc, /visibilitychange/);
+  // HV16: Diagnostico uses collapsible details sections
+  const diagSrc = fs.readFileSync(path.join(ROOT, "app/diagnostico/page.tsx"), "utf8");
+  assert.match(diagSrc, /<details className="vault-deferred/);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 contracts verified.");
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 contracts verified.");

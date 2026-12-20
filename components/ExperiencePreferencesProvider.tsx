@@ -1,5 +1,5 @@
 "use client";
-import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
+import {createContext,startTransition,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {useLiveQuery} from "dexie-react-hooks";
 import {db} from "@/lib/db";
 import {settingsRepository} from "@/lib/repositories/settings";
@@ -20,6 +20,7 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
   const {showError}=useToast();
   const {trigger}=useHapticFeedback();
   const [legacy,setLegacy]=useState<ExperienceValues|null>(null);
+  const [optimistic,setOptimistic]=useState<Partial<ExperienceValues>>({});
   const [temporaryHomeComplete,setTemporaryHomeComplete]=useState(false);
   const pending=useRef(new Set<ExperienceKey>());
   const lifetime=useRef<object|null>(null);
@@ -35,7 +36,8 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
   },[userId]);
   const ready=Boolean(legacy&&scoped?.userId===userId);
   const projected=projectExperience(scoped?.userId===userId?scoped.choices:[],legacy??EXPERIENCE_DEFAULTS);
-  const values=useMemo(()=>projected,[projected.home_mode,projected.medication_density,projected.medication_layout]);
+  const merged={...projected,...optimistic};
+  const values=useMemo(()=>merged,[merged.home_mode,merged.medication_density,merged.medication_layout]);
   const revealHome=useCallback(()=>setTemporaryHomeComplete(true),[]);
   const clearHomeReveal=useCallback(()=>setTemporaryHomeComplete(false),[]);
   const change=useCallback(async<K extends ExperienceKey>(key:K,value:ExperienceValue<K>)=>{
@@ -43,13 +45,26 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
     const current=()=>token!==null&&lifetime.current===token;
     if(!ready||!current()||pending.current.has(key))return;
     pending.current.add(key);setBusy([...pending.current]);
+    startTransition(()=>{
+      setOptimistic(prev=>({...prev,[key]:value}));
+      if(key==="home_mode")clearHomeReveal();
+    });
     try{
       const changed=await settingsRepository.setExperiencePreference(userId,key,value,()=>{if(!current())throw Error('Contexto alterado.');});
       if(!current())return;
-      if(key==="home_mode")clearHomeReveal();
       if(changed)trigger("vibrate");
-    }catch{if(current())showError("Não foi possível salvar a preferência.");}
-    finally{pending.current.delete(key);if(current())setBusy([...pending.current]);}
+    }catch{
+      if(current()){
+        setOptimistic(prev=>{const next={...prev};delete next[key];return next;});
+        showError("Não foi possível salvar a preferência.");
+      }
+    }finally{
+      pending.current.delete(key);
+      if(current()){
+        setBusy([...pending.current]);
+        setOptimistic(prev=>{const next={...prev};delete next[key];return next;});
+      }
+    }
   },[ready,userId,clearHomeReveal,trigger,showError]);
   const context=useMemo(()=>({values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal}),[values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal]);
   return <Context.Provider value={context}>{children}</Context.Provider>;

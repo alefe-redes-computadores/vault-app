@@ -865,40 +865,43 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
       throw Error('Movimentação não comprovada. Regularize o estoque ou confirme explicitamente o registro sem débito.');
   }
   const timestamp=request.asOf;
-  let saved:DoseLog|undefined;
-  if(prepared.next){
-    const n=prepared.next;
-    const row:DoseLog={...existing,id:n.id,user_id:n.user_id,person_id:n.person_id,medicamento_id:n.medicamento_id,data:n.data,horario:n.horario,
-      quantidade:n.quantidade??undefined,tomado_em:n.tomado_em??undefined,ignorado_em:n.ignorado_em??undefined,dose_kind:n.dose_kind??undefined,motivo:n.motivo??undefined,
-      unidade_dose:n.unidade_dose,unidade_dose_rotulo:n.unidade_dose_rotulo,fonte_unidade:n.fonte_unidade,estoque_movimento:n.estoque_movimento,farmaco_snapshot:n.farmaco_snapshot,
-      created_at:existing?.created_at??timestamp,updated_at:timestamp,synced:false};
-    if(existing){await db.doseLogs.put(row);}else{await db.doseLogs.add(row);}
-    saved=await db.doseLogs.get(id.id);
-  }else{await db.doseLogs.delete(id.id);saved=await db.doseLogs.get(id.id);}
-  // This is the original dose repository's inventory operation. Do not call the
-  // generic cadastral stock writer, which correctly invalidates ordinary edits.
-  if(prepared.delta!==0){
-    if(prepared.stockAfter===null||!stock.basis)throw Error('Movimentação sem ciclo de estoque.');
-    await db.medicamentos.update(id.medicamento_id,{estoque_quantidade:prepared.stockAfter,updated_at:timestamp,macro02_stock_managed:true,synced:false});
-  }else if(saved?.tomado_em||saved?.ignorado_em||existing?.tomado_em||existing?.ignorado_em){
-    await db.medicamentos.update(id.medicamento_id,{macro02_stock_managed:true,synced:false});
-  }
-  const stockRow=await db.medicamentos.get(id.medicamento_id);
-  if(!stockRow)throw Error('Estoque não recuperado após a transação.');
-  const observed=observedStockContext(stockRow,{user_id:id.user_id,person_id:id.person_id,medicationId:id.medicamento_id});
-  confirmObservedWrite(prepared,{dose:premiumSnapshot(saved),stock:observed});
-  const after=premiumSnapshot(saved);
-  // One canonical queue envelope, no parallel stock push and no UI-produced receipt.
-  // Existing transport must refuse this until the atomic RPC/ACK contract is integrated.
-  const atomic:AtomicIntent=parseAtomicIntent({version:1,operationId:crypto.randomUUID(),previous,after,stockBefore:stock,stockAfter:observed,
-    stockRevisionBefore:medication.updated_at??null,stockRevisionAfter:stockRow.updated_at??null,stockReferenceAfter:stockRow.estoque_data_referencia??null,delta:prepared.delta,...position});
-  const payload={...(saved??id),macro02_atomic:atomic,macro02_epoch:epoch};
-  const operation='update'; // immutable intention, including a deletion; do not sort it as a legacy row DELETE
-  await enfileirarOperacao('doseLogs',operation,payload,{dispatchSync:false});
-  const queued=await db.syncQueue.where('chave').equals(atomicQueueKey(atomic)).first();
-  if(!queued||queued.table!=='doseLogs'||queued.operation!==operation||queued.payload.user_id!==id.user_id||queued.payload.person_id!==id.person_id||queued.payload.macro02_epoch!==epoch||JSON.stringify(queued.payload.macro02_atomic)!==JSON.stringify(atomic))throw Error('Fila não confirmou a intenção transacional; gravação cancelada.');
-  if(after&&!verifyDoseSnapshotAck(after,queued.payload as unknown as DoseSnapshot))throw Error('Fila diverge da dose persistida; gravação cancelada.');
-  return id.id;
+  const atomicResultId=await db.transaction("rw",[db.doseLogs,db.medicamentos,db.syncQueue],async()=>{
+    let saved:DoseLog|undefined;
+    if(prepared.next){
+      const n=prepared.next;
+      const row:DoseLog={...existing,id:n.id,user_id:n.user_id,person_id:n.person_id,medicamento_id:n.medicamento_id,data:n.data,horario:n.horario,
+        quantidade:n.quantidade??undefined,tomado_em:n.tomado_em??undefined,ignorado_em:n.ignorado_em??undefined,dose_kind:n.dose_kind??undefined,motivo:n.motivo??undefined,
+        unidade_dose:n.unidade_dose,unidade_dose_rotulo:n.unidade_dose_rotulo,fonte_unidade:n.fonte_unidade,estoque_movimento:n.estoque_movimento,farmaco_snapshot:n.farmaco_snapshot,
+        created_at:existing?.created_at??timestamp,updated_at:timestamp,synced:false};
+      if(existing){await db.doseLogs.put(row);}else{await db.doseLogs.add(row);}
+      saved=row;
+    }else{await db.doseLogs.delete(id.id);saved=undefined;}
+    // This is the original dose repository's inventory operation. Do not call the
+    // generic cadastral stock writer, which correctly invalidates ordinary edits.
+    if(prepared.delta!==0){
+      if(prepared.stockAfter===null||!stock.basis)throw Error('Movimentação sem ciclo de estoque.');
+      await db.medicamentos.update(id.medicamento_id,{estoque_quantidade:prepared.stockAfter,updated_at:timestamp,macro02_stock_managed:true,synced:false});
+    }else if(saved?.tomado_em||saved?.ignorado_em||existing?.tomado_em||existing?.ignorado_em){
+      await db.medicamentos.update(id.medicamento_id,{macro02_stock_managed:true,synced:false});
+    }
+    const stockRow=await db.medicamentos.get(id.medicamento_id);
+    if(!stockRow)throw Error('Estoque não recuperado após a transação.');
+    const observed=observedStockContext(stockRow,{user_id:id.user_id,person_id:id.person_id,medicationId:id.medicamento_id});
+    confirmObservedWrite(prepared,{dose:premiumSnapshot(saved),stock:observed});
+    const after=premiumSnapshot(saved);
+    // One canonical queue envelope, no parallel stock push and no UI-produced receipt.
+    // Existing transport must refuse this until the atomic RPC/ACK contract is integrated.
+    const atomic:AtomicIntent=parseAtomicIntent({version:1,operationId:crypto.randomUUID(),previous,after,stockBefore:stock,stockAfter:observed,
+      stockRevisionBefore:medication.updated_at??null,stockRevisionAfter:stockRow.updated_at??null,stockReferenceAfter:stockRow.estoque_data_referencia??null,delta:prepared.delta,...position});
+    const payload={...(saved??id),macro02_atomic:atomic,macro02_epoch:epoch};
+    const operation='update'; // immutable intention, including a deletion; do not sort it as a legacy row DELETE
+    await enfileirarOperacao('doseLogs',operation,payload,{dispatchSync:false});
+    const queued=await db.syncQueue.where('chave').equals(atomicQueueKey(atomic)).first();
+    if(!queued||queued.table!=='doseLogs'||queued.operation!==operation||queued.payload.user_id!==id.user_id||queued.payload.person_id!==id.person_id||queued.payload.macro02_epoch!==epoch||JSON.stringify(queued.payload.macro02_atomic)!==JSON.stringify(atomic))throw Error('Fila não confirmou a intenção transacional; gravação cancelada.');
+    if(after&&!verifyDoseSnapshotAck(after,queued.payload as unknown as DoseSnapshot))throw Error('Fila diverge da dose persistida; gravação cancelada.');
+    return id.id;
+  });
+  return atomicResultId;
 }
 
 // ============================================================

@@ -6242,10 +6242,29 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         handleProcess
       );
 
+      const handleVisible = () => {
+        if (document.visibilityState === "visible" && isOnline) {
+          if (timeoutRef.current) {
+            clearTimeout(timeoutRef.current);
+            timeoutRef.current = null;
+          }
+          void processQueue();
+        }
+      };
+
+      document.addEventListener(
+        "visibilitychange",
+        handleVisible
+      );
+
       return () => {
         window.removeEventListener(
           "sync:process",
           handleProcess
+        );
+        document.removeEventListener(
+          "visibilitychange",
+          handleVisible
         );
       };
     },

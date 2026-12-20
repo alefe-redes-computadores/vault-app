@@ -128,16 +128,13 @@ export function SyncStatusIndicator({
     !online
   ) {
     return (
-      <div className="flex items-center gap-1.5 text-amber-400">
-        <CloudOff
-          size={
-            14
-          }
-        />
-
-        <span className="text-[11px] font-medium">
-          Offline
-        </span>
+      <div
+        className="flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-amber-300"
+        role="status"
+        title="Modo offline: dados salvos no aparelho e sincronizados quando a conexão retornar."
+      >
+        <CloudOff size={13} />
+        <span className="text-[11px] font-medium">Offline</span>
       </div>
     );
   }

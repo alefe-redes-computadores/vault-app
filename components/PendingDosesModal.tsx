@@ -824,7 +824,9 @@ function PremiumPendingDosesModal({
           failures.push(doseLabel(dose)+": "+message);
           setOccurrenceErrors(previous=>({...previous,[key]:message}));
         }
-        setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing"});
+        if(index===wave.length-1||(index+1)%2===0){
+          setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing"});
+        }
         }
         if(waveSaved>0)setResolvedInSession(count=>count+waveSaved);
         }finally{doseLogsRepository.releaseCollectiveStatusWave(tickets);}

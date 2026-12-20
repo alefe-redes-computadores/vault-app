@@ -23,6 +23,12 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+export type DeliveryOutcome = {
+  method: "documents" | "cache-share" | "share" | "browser" | "external";
+  uri?: string;
+  path?: string;
+};
+
 export async function deliverAttachmentFile({
   blob,
   url,
@@ -33,13 +39,13 @@ export async function deliverAttachmentFile({
   url?: string | null;
   filename: string;
   mode?: "download" | "share" | "external";
-}): Promise<void> {
+}): Promise<DeliveryOutcome> {
   const targetFilename = safeFilename(filename);
 
   if (mode === "external") {
     if (!url) throw new Error("Arquivo indisponível para abertura externa.");
     window.open(url, "_blank", "noopener,noreferrer");
-    return;
+    return { method: "external" };
   }
 
   let resolvedBlob = blob ?? null;
@@ -57,16 +63,24 @@ export async function deliverAttachmentFile({
   if (Capacitor.isNativePlatform()) {
     const base64 = await blobToBase64(resolvedBlob);
     if (mode === "download") {
+      const targetPath = `VAULT/${targetFilename}`;
       try {
-        await Filesystem.writeFile({
-          path: `VAULT/${targetFilename}`,
+        const written = await Filesystem.writeFile({
+          path: targetPath,
           data: base64,
           directory: Directory.Documents,
           recursive: true,
         });
-        return;
+        const stat = await Filesystem.stat({
+          path: targetPath,
+          directory: Directory.Documents,
+        });
+        if (stat.size <= 0) {
+          throw new Error("Arquivo vazio ao gravar em Documentos/VAULT.");
+        }
+        return { method: "documents", uri: written.uri, path: targetPath };
       } catch {
-        // Fallback to cache + share sheet only if scoped Documents write is unavailable
+        // Fallback to cache + native share sheet only if scoped Documents write is unavailable
       }
     }
     const saved = await Filesystem.writeFile({
@@ -78,7 +92,7 @@ export async function deliverAttachmentFile({
       title: targetFilename.replace(/\.[a-z0-9]{1,8}$/i, ""),
       files: [saved.uri],
     });
-    return;
+    return { method: "cache-share", uri: saved.uri, path: targetFilename };
   }
 
   if (mode === "share" && typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -90,7 +104,7 @@ export async function deliverAttachmentFile({
         title: targetFilename.replace(/\.[a-z0-9]{1,8}$/i, ""),
         files: [file],
       });
-      return;
+      return { method: "share" };
     }
   }
 
@@ -102,7 +116,8 @@ export async function deliverAttachmentFile({
     anchor.rel = "noopener noreferrer";
     document.body.appendChild(anchor);
     anchor.click();
-    document.body.removeChild(anchor);
+    anchor.remove();
+    return { method: "browser" };
   } finally {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
   }

@@ -150,13 +150,23 @@ export function VaultAttachmentViewer({
     if (busyAction) return;
     setBusyAction(mode);
     try {
-      await deliverAttachmentFile({
+      const outcome = await deliverAttachmentFile({
         url: current.url,
         filename: current.filename,
         mode,
       });
-      if (mode === "download") showToast("Arquivo salvo em Documentos/VAULT.", "success");
-      else showToast("Compartilhamento pronto.", "success");
+      if (mode === "download") {
+        showToast(
+          outcome.method === "documents"
+            ? "Arquivo baixado · Documentos/VAULT"
+            : outcome.method === "cache-share"
+              ? "Arquivo exportado via compartilhamento."
+              : "Download iniciado.",
+          "success"
+        );
+      } else {
+        showToast("Compartilhamento pronto.", "success");
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Não foi possível concluir a ação.", "error");
     } finally {
