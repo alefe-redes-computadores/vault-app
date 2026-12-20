@@ -367,6 +367,11 @@ function makeMemoryStorage() {
   // HV16: Diagnostico uses collapsible details sections
   const diagSrc = fs.readFileSync(path.join(ROOT, "app/diagnostico/page.tsx"), "utf8");
   assert.match(diagSrc, /<details className="vault-deferred/);
+
+  // LF-P01 / LF-S01 / LF-S02 contracts
+  assert.match(syncQueueSrc, /pendingFollowUpPush/);
+  assert.match(syncQueueSrc, /where\("table"\)\.equals\("settings"\)/);
+  assert.match(syncQueueSrc, /setVaultSyncRuntime\(\{ phase: "synced", error: null \}\)/);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 contracts verified.");
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 contracts verified.");

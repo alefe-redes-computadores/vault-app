@@ -126,6 +126,9 @@ const MAX_BACKOFF_MS = SYNC_MAX_BACKOFF_MS;
 let globalProcessingPromise:
   Promise<SyncProcessResult> | null =
   null;
+// LF-S01: Coalesce follow-up push requests enqueued while a pass is in flight
+// so a newly saved preference or dose never waits up to SYNC_MAX_BACKOFF_MS (60s).
+let pendingFollowUpPush = false;
 
 // ============================================================
 // TIPOS
@@ -5499,6 +5502,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         ) {
           // A restricted pass cannot join or claim another pass's receipts.
           if(independentOwner)return emptySyncResult({fatalError:"Envio independente aguardando a fila em andamento."});
+          pendingFollowUpPush = true;
           return globalProcessingPromise;
         }
 
@@ -5560,10 +5564,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               // A previous client may have exhausted retries after the server
               // contained its obsolete ledger writer. Rearm only that exact
               // receipt for the authenticated account, preserving the payload.
-              if(!independentOwner)await db.transaction("rw",db.syncQueue,async()=>{
-                const blocked=await db.syncQueue.filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
-                for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
-              });
+              // LF-P01/LF-S01: Use the `table` index first and only open a write
+              // transaction when there is actually an obsolete settings item.
+              if(!independentOwner){
+                const blocked=await db.syncQueue.where("table").equals("settings").filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
+                if(blocked.length>0){
+                  await db.transaction("rw",db.syncQueue,async()=>{
+                    for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
+                  });
+                }
+              }
 
               const queue =
                 await db.syncQueue
@@ -6137,6 +6147,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         } finally {
           globalProcessingPromise =
             null;
+          if (
+            pendingFollowUpPush &&
+            !independentOwner &&
+            typeof window !== "undefined" &&
+            typeof navigator !== "undefined" &&
+            navigator.onLine
+          ) {
+            pendingFollowUpPush = false;
+            window.dispatchEvent(new Event("sync:process"));
+          }
         }
       },
       [
@@ -6233,7 +6253,20 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           if (
             isOnline
           ) {
-            void processQueue();
+            void processQueue().then((result) => {
+              // LF-S02: Keep runtime sync truth aligned after automatic background push.
+              if (result.offline) return;
+              if (result.fatalError || result.permanentlyFailed > 0) {
+                setVaultSyncRuntime({
+                  phase: "error",
+                  error: result.fatalError || "Há itens que precisam de revisão na sincronização.",
+                });
+                return;
+              }
+              if (result.remaining === 0 && !getPullFailureMessage()) {
+                setVaultSyncRuntime({ phase: "synced", error: null });
+              }
+            }).catch(() => {});
           }
         };
 
