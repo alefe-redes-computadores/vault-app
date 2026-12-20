@@ -24,7 +24,7 @@ export async function executeTodayDoseBatch(options:Input):Promise<TodayBatchRes
     if(options.kind==='taken'&&(excluded||!options.confirmed.has(key))){report(entry,'excluded',excluded??(options.deselected.has(key)?'Não selecionada nesta revisão.':'Quantidade, unidade ou estoque requer conferência individual.'));continue;}
     try{
       assertHomeReviewScope(review,scope,{medicamentoId:item.medicamentoId!,data:day,horario:hour});
-      const common={personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,origin:'scheduled' as const,expected:review.expected,onlyIfPending:true};
+      const common={personId:review.scope.person_id,medicamentoId:review.scope.medicamento_id,data:review.scope.data,horario:hour,expected:review.expected,onlyIfPending:true,origin:'scheduled' as const};
       if(options.kind==='taken'){
         const dose=options.confirmed.get(key)!;
         const scheduledAt=civilDoseInstant(day,hour,options.startedAt),takenAt=options.actual??scheduledAt;
