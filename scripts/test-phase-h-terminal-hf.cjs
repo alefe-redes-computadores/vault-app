@@ -344,7 +344,7 @@ function makeMemoryStorage() {
   // HV06: Automatic local stock proof lookup across Historico & Hoje
   const medHist = fs.readFileSync(path.join(ROOT, "app/saude/medicamentos/historico/page.tsx"), "utf8");
   assert.match(medHist, /readStockCountProof\(activePersonId,target\.id!\)/);
-  assert.match(hojePage, /attemptedHojeProofsRef/);
+  assert.match(hojePage, /useAutoStockCountProofs/);
   // HV07: Android dark window & WebView surface patch (eliminating white flash on resume)
   const edgePatch = fs.readFileSync(path.join(ROOT, "scripts/patch-android-edge-to-edge-v28.mjs"), "utf8");
   assert.match(edgePatch, /#06090E/);

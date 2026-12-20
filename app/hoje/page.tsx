@@ -35,7 +35,7 @@ import { readDoseUnit, describeHistoricalDose } from "@/lib/dose-premium/histori
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { summarizeStockReviews,needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
 import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
-import {useStockReviewEpoch} from "@/hooks/useStockReviewEpoch";
+import {useAutoStockCountProofs,useStockReviewEpoch} from "@/hooks/useStockReviewEpoch";
 import { cachedReviewProofs, doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { executeTodayDoseBatch } from "@/lib/today/execute-dose-batch";
 import type { DoseSnapshot } from "@/lib/dose-premium/compatibility";
@@ -958,20 +958,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     const proofs=reviewEpoch?cachedReviewProofs(scope,reviewEpoch,rows):undefined;
     return summarizeStockReviews({scope,records:historicoDosesCompleto,medications:rows,asOf:new Date().toISOString(),proofs}).filter(needsStockReconciliation).length;
   },[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,allMedications,horaAtual,reviewEpoch]);
-  const attemptedHojeProofsRef=useRef(new Set<string>());
-  useEffect(()=>{
-    if(!historyReady||medicationsLoading||!user?.id||!activePersonId||!premiumStockReviewCount||premiumStockReviewCount<=0)return;
-    const scope={user_id:user.id,person_id:activePersonId};
-    const rows=allMedications??[];
-    const known=reviewEpoch?cachedReviewProofs(scope,reviewEpoch,rows):new Map();
-    const candidates=rows.filter(m=>m.id&&m.user_id===user.id&&m.person_id===activePersonId&&m.estoque_ciclo_id&&!known.has(m.id)).slice(0,6);
-    for(const med of candidates){
-      const key=JSON.stringify([user.id,activePersonId,med.id,med.estoque_ciclo_id,med.updated_at]);
-      if(attemptedHojeProofsRef.current.has(key))continue;
-      attemptedHojeProofsRef.current.add(key);
-      void doseLogsRepository.readStockCountProof(activePersonId,med.id!).catch(()=>{});
-    }
-  },[historyReady,medicationsLoading,user?.id,activePersonId,premiumStockReviewCount,allMedications,reviewEpoch]);
+  useAutoStockCountProofs({enabled:historyReady&&!medicationsLoading,userId:user?.id,personId:activePersonId,epoch:reviewEpoch,medications:allMedications,reviewCount:premiumStockReviewCount});
   useEffect(() => {
     if(!user?.id||!activePersonId||!filtersHydrated||!premiumView.ready||!historyReady)return;
     let saved: {
