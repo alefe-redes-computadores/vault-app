@@ -875,8 +875,8 @@ async function commitPremiumDose(request:Omit<ClinicalWriteRequest,'identity'|'e
         unidade_dose:n.unidade_dose,unidade_dose_rotulo:n.unidade_dose_rotulo,fonte_unidade:n.fonte_unidade,estoque_movimento:n.estoque_movimento,farmaco_snapshot:n.farmaco_snapshot,
         created_at:existing?.created_at??timestamp,updated_at:timestamp,synced:false};
       if(existing){await db.doseLogs.put(row);}else{await db.doseLogs.add(row);}
-      saved=row;
-    }else{await db.doseLogs.delete(id.id);saved=undefined;}
+      saved=await db.doseLogs.get(id.id);
+    }else{await db.doseLogs.delete(id.id);saved=await db.doseLogs.get(id.id);}
     // This is the original dose repository's inventory operation. Do not call the
     // generic cadastral stock writer, which correctly invalidates ordinary edits.
     if(prepared.delta!==0){
