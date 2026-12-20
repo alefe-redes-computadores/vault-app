@@ -226,13 +226,23 @@ function HistoryContent() {
     finally{setReviewBusy(null);}
   };
   useEffect(()=>{
-    if(!medication?.id||!activePersonId||!medication.estoque_ciclo_id||pendingReviews.length===0||proofs.has(medication.id)||reviewProof?.key===proofKey||reviewBusy)return;
+    if(!activePersonId||!scoped?.medications||pendingReviews.length===0)return;
+    const targets=[...new Set(pendingReviews.map(r=>r.medicationId))]
+      .filter(id=>!proofs.has(id))
+      .map(id=>scoped.medications.find(m=>m.id===id))
+      .filter((m):m is NonNullable<typeof m>=>Boolean(m?.id&&m.estoque_ciclo_id))
+      .slice(0,6);
+    if(targets.length===0)return;
     let active=true;
-    void doseLogsRepository.readStockCountProof(activePersonId,medication.id).then(proof=>{
-      if(active&&proof)setReviewProof({key:proofKey,proof});
-    }).catch(()=>{});
+    for(const target of targets){
+      const key=JSON.stringify([scopeKey,reviewEpoch,target.id,target.estoque_ciclo_id,target.updated_at]);
+      if(reviewProof?.key===key)continue;
+      void doseLogsRepository.readStockCountProof(activePersonId,target.id!).then(proof=>{
+        if(active&&proof&&medication?.id===target.id)setReviewProof({key:proofKey,proof});
+      }).catch(()=>{});
+    }
     return()=>{active=false;};
-  },[medication?.id,medication?.estoque_ciclo_id,activePersonId,pendingReviews.length,proofs,reviewProof?.key,proofKey,reviewBusy]);
+  },[activePersonId,scoped?.medications,pendingReviews,proofs,scopeKey,reviewEpoch,reviewProof?.key,medication?.id,proofKey]);
   const stockEvidenceLabel=(id?:string)=>{
     const item=id?reviewById.get(id):undefined;if(!item)return null;
     if(item.status==='applied'&&item.comparableQuantity!==null)return `Baixa registrada · ${describeHistoricalDose({quantidade:item.comparableQuantity,unidade_dose:item.stockUnit as import("@/lib/dose-premium/historical-unit").DoseUnitCode,fonte_unidade:"declared"})}`;

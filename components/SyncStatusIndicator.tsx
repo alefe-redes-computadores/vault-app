@@ -134,7 +134,7 @@ export function SyncStatusIndicator({
         title="Modo offline: dados salvos no aparelho e sincronizados quando a conexão retornar."
       >
         <CloudOff size={13} />
-        <span className="text-[11px] font-medium">Offline</span>
+        <span className="text-[11px] font-medium">Offline · no aparelho</span>
       </div>
     );
   }

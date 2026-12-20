@@ -341,22 +341,26 @@ function makeMemoryStorage() {
   assert.match(hojePage, /origin:'scheduled'/);
   const todayBatch = fs.readFileSync(path.join(ROOT, "lib/today/execute-dose-batch.ts"), "utf8");
   assert.match(todayBatch, /origin:'scheduled' as const/);
-  // HV06: Automatic local stock proof lookup when pendingReviews exist
+  // HV06: Automatic local stock proof lookup across Historico & Hoje
   const medHist = fs.readFileSync(path.join(ROOT, "app/saude/medicamentos/historico/page.tsx"), "utf8");
-  assert.match(medHist, /readStockCountProof\(activePersonId,medication\.id\)/);
+  assert.match(medHist, /readStockCountProof\(activePersonId,target\.id!\)/);
+  assert.match(hojePage, /attemptedHojeProofsRef/);
   // HV07: Android dark window & WebView surface patch (eliminating white flash on resume)
   const edgePatch = fs.readFileSync(path.join(ROOT, "scripts/patch-android-edge-to-edge-v28.mjs"), "utf8");
   assert.match(edgePatch, /#06090E/);
   assert.match(edgePatch, /onResume/);
-  // HV08+HV09+HV10: Inbox removes routine "Informações da comunicação" & deduplicates cross-day active alerts
+  // HV08+HV09+HV10: Inbox removes routine "Informações da comunicação", deduplicates & links history
   assert.doesNotMatch(inbox, /Informações da comunicação/);
   assert.match(inbox, /seenSignatures/);
-  // HV11: BottomNav Compose preserves H01 progressive disclosure categories
-  assert.match(navSrc, /Categorias de criação/);
-  assert.match(navSrc, /vault-compose-destinations/);
-  // HV12: Native download verifies FileSystem stat & returns outcome
+  assert.match(inbox, /collapsedDuplicates/);
+  // HV11: BottomNav Compose shows Ações rápidas (4 quick options) before collapsed categories
+  assert.match(navSrc, /Ações rápidas/);
+  assert.match(navSrc, /data-vault-quick-actions/);
+  // HV12: Native download verifies FileSystem stat, returns outcome & offers Abrir arquivo action
   assert.match(delivery, /Filesystem\.stat/);
   assert.match(delivery, /method: "documents"/);
+  const viewerSrc = fs.readFileSync(path.join(ROOT, "components/documents/VaultAttachmentViewer.tsx"), "utf8");
+  assert.match(viewerSrc, /Abrir arquivo/);
   // HV15: Sync queue wakes on visibilitychange
   const syncQueueSrc = fs.readFileSync(path.join(ROOT, "hooks/useSyncQueue.ts"), "utf8");
   assert.match(syncQueueSrc, /visibilitychange/);

@@ -91,7 +91,17 @@ export function ExperienceContextPanel({day,origin,onNavigate,showSummary=true,c
    </div>
    {current.length>0?<ul aria-label="Cuidados em destaque" className="divide-y divide-surface-border/50">{current.slice(0,3).map(renderCompactRow)}</ul>:<p className="py-1 text-xs text-ink-muted">Nenhum cuidado atual ou previsto neste recorte.</p>}
   </>}
-  {showSummary&&!compact&&<><div className="flex items-center gap-2"><Clock3 size={21} className="text-ice"/><h2 className="flex-1 text-base font-semibold">Sua rotina</h2><span className="text-xs text-ink-muted">{Math.min(current.length,4)} em destaque</span></div>
+  {showSummary&&!compact&&<><div className="flex items-center gap-2"><Clock3 size={20} className="shrink-0 text-emerald-300" aria-hidden="true"/><div className="min-w-0 flex-1"><h2 className="text-base font-semibold text-ink-primary">Sua rotina</h2><p className="text-xs text-ink-muted">Horários e organização</p></div><span className="text-xs text-ink-muted">{current.length} {current.length===1?"aviso ativo":"avisos ativos"}</span></div>
+  <div className="grid grid-cols-2 gap-2">
+   <Link href={withReturnTarget("/hoje",origin)} onClick={e=>openShortcut("/hoje",e)} className="flex min-h-11 items-center justify-between gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] px-3 text-xs font-medium text-ink-primary">
+    <span className="flex min-w-0 items-center gap-1.5 truncate"><CalendarDays size={15} className="shrink-0 text-emerald-300"/><span className="truncate">Rotina de hoje</span></span>
+    <ChevronRight size={15} className="shrink-0 text-ink-muted"/>
+   </Link>
+   <Link href={withReturnTarget("/saude/medicamentos",origin)} onClick={e=>openShortcut("/saude/medicamentos",e)} className="flex min-h-11 items-center justify-between gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] px-3 text-xs font-medium text-ink-primary">
+    <span className="flex min-w-0 items-center gap-1.5 truncate"><Package size={15} className="shrink-0 text-emerald-300"/><span className="truncate">Ver reposição</span></span>
+    <ChevronRight size={15} className="shrink-0 text-ink-muted"/>
+   </Link>
+  </div>
   {current.length>0?<ul aria-label="Cuidados em destaque" className="divide-y divide-surface-border/60">{current.slice(0,4).map(render)}</ul>:<p className="py-2 text-sm text-ink-muted">Nenhum cuidado atual ou previsto neste recorte.</p>}</>}
   <button type="button" onClick={()=>{setCategory(null);setPage(0);setOpen(true)}} className="flex min-h-11 w-full items-center gap-2 rounded-xl border-t border-surface-border/50 pt-2 text-left text-sm font-medium text-emerald-300"><ClipboardList size={17}/><span className="flex-1">Ver rotina completa</span><span className="text-xs text-ink-muted">{`${current.length} ${current.length===1?"registro ativo":"registros ativos"}`}</span><ChevronRight size={17}/></button>
   <BottomSheet isOpen={open} onClose={()=>setOpen(false)} title="Sua rotina" height="auto">

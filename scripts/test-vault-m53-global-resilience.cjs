@@ -84,7 +84,7 @@ const previousNavigator=global.navigator;
 try{
  Object.defineProperty(global,'navigator',{configurable:true,value:{onLine:false}});
  let view=indicatorModule.SyncStatusIndicator({});
- ok(flatten(view).some(x=>x.props?.children==='Offline'),'normal offline remains informational');
+ ok(flatten(view).some(x=>x.props?.children==='Offline · no aparelho'),'normal offline remains informational');
  queue={failed:2,pending:1,total:3,unavailable:false};
  view=indicatorModule.SyncStatusIndicator({});
  const issue=flatten(view).find(x=>x.type==='button');

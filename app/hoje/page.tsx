@@ -958,7 +958,20 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
     const proofs=reviewEpoch?cachedReviewProofs(scope,reviewEpoch,rows):undefined;
     return summarizeStockReviews({scope,records:historicoDosesCompleto,medications:rows,asOf:new Date().toISOString(),proofs}).filter(needsStockReconciliation).length;
   },[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,allMedications,horaAtual,reviewEpoch]);
-  // R4: retorno com contexto igual; filtros/dia/perfil diferentes nunca reaproveitam scroll.
+  const attemptedHojeProofsRef=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!historyReady||medicationsLoading||!user?.id||!activePersonId||!premiumStockReviewCount||premiumStockReviewCount<=0)return;
+    const scope={user_id:user.id,person_id:activePersonId};
+    const rows=allMedications??[];
+    const known=reviewEpoch?cachedReviewProofs(scope,reviewEpoch,rows):new Map();
+    const candidates=rows.filter(m=>m.id&&m.user_id===user.id&&m.person_id===activePersonId&&m.estoque_ciclo_id&&!known.has(m.id)).slice(0,6);
+    for(const med of candidates){
+      const key=JSON.stringify([user.id,activePersonId,med.id,med.estoque_ciclo_id,med.updated_at]);
+      if(attemptedHojeProofsRef.current.has(key))continue;
+      attemptedHojeProofsRef.current.add(key);
+      void doseLogsRepository.readStockCountProof(activePersonId,med.id!).catch(()=>{});
+    }
+  },[historyReady,medicationsLoading,user?.id,activePersonId,premiumStockReviewCount,allMedications,reviewEpoch]);
   useEffect(() => {
     if(!user?.id||!activePersonId||!filtersHydrated||!premiumView.ready||!historyReady)return;
     let saved: {

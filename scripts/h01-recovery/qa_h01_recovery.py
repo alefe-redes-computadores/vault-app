@@ -432,7 +432,10 @@ def guardian_fab(p,after,evidence,key,navigate=True):
         categories=sheet.locator('[aria-label="Categorias de criação"] button')
         destinations=sheet.locator('#vault-compose-destinations button')
         expect(categories).to_have_count(len(groups))
-        expect(sheet.locator('button')).to_have_count(len(groups)+1)
+        # V04 / HV11: 4 quick actions visible on open before any category is expanded
+        quick_actions=sheet.locator('[data-vault-quick-actions] button')
+        expect(quick_actions).to_have_count(4)
+        expect(sheet.locator('button')).to_have_count(len(groups)+1+4)
         expect(sheet.get_by_role('button',name='Fechar opções de criação',exact=True)).to_be_visible()
         expect(destinations).to_have_count(0)
         seen={}

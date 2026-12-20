@@ -56,17 +56,18 @@ export function NotificationInboxExperience(){
  const data=useNotificationInbox(),router=useRouter(),{isEnabled}=useNotificationPreference(),permission=useNotifications();
  const [search,setSearch]=useState(""),[tab,setTab]=useState<"all"|"unread"|"priority"|"routine"|"agenda"|"brain"|"history">("all"),[category,setCategory]=useState<InboxCategory|"all">("all"),[filterOpen,setFilterOpen]=useState(false);
  useEffect(()=>{setSearch("");setTab("all");setCategory("all");setFilterOpen(false);},[data.scope]);
- const groups=useMemo(()=>{
+ const {groups,collapsedDuplicates}=useMemo(()=>{
   const q=normalized(search.trim()),map=new Map<string,InboxCommunication[]>(),seenSignatures=new Set<string>();
+  let collapsed=0;
   for(const row of data.rows){if(tab!=="history"&&(row.dismissed_at||row.cancelled_at)||tab==="unread"&&!isInboxUnread(row)||tab==="priority"&&inboxPresentationKind(row)!=="priority"||tab==="routine"&&(row.category!=="doses"&&row.category!=="lembretes_saude"&&row.category!=="retiradas"&&row.category!=="renovacoes")||tab==="agenda"&&(row.category!=="consultas"&&row.category!=="exames")||tab==="brain"&&row.category!=="insights"||category!=="all"&&row.category!==category||q&&!normalized(row.title+" "+row.body+" "+labels[row.category]).includes(q))continue;
    if(tab!=="history"&&!q){
     const sig=`${row.category}|${row.destination.kind}|${row.destination.id??""}|${normalized(row.title)}`;
-    if(seenSignatures.has(sig))continue;
+    if(seenSignatures.has(sig)){collapsed++;continue;}
     seenSignatures.add(sig);
    }
    const key=localDay(inboxDisplayTime(row));const group=map.get(key);if(group)group.push(row);else map.set(key,[row]);
   }
-  return [...map.entries()];
+  return {groups:[...map.entries()],collapsedDuplicates:collapsed};
  },[data.rows,search,tab,category]);
  const displayedUnread=useMemo(()=>groups.flatMap(([,rows])=>rows.filter(isInboxUnread)),[groups]);
  const displayedRead=useMemo(()=>groups.flatMap(([,rows])=>rows.filter(r=>r.read_at&&!r.dismissed_at&&!r.cancelled_at)),[groups]);
@@ -83,6 +84,7 @@ export function NotificationInboxExperience(){
   const directRows=infoBrain.length>2?rows.filter(r=>!(r.category==="insights"&&inboxPresentationKind(r)!=="priority")):rows;
   return <section key={date} className="space-y-2"><h2 className="text-xs font-medium text-ink-muted">{dateHeading(date,data.now)}</h2>{directRows.map(row=><CommunicationCard key={row.id} row={row} now={data.now} onOpen={()=>{triggerHaptic("light");void data.open(row);}} onRead={()=>{triggerHaptic("light");void data.mark([row.id]);}} onDismiss={()=>{triggerHaptic("light");void data.mark([row.id],"dismiss");}}/>)}{infoBrain.length>2&&<details className="group rounded-[18px] border border-violet-400/20 bg-surface"><summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-violet-200"><BrainCircuit size={16} className="shrink-0 text-violet-300"/><span className="min-w-0 flex-1">VAULT Brain · {infoBrain.length} sinais informativos</span><ChevronDown size={15} className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"/></summary><div className="space-y-2 border-t border-surface-border/50 p-2.5">{infoBrain.map(row=><CommunicationCard key={row.id} row={row} compact now={data.now} onOpen={()=>{triggerHaptic("light");void data.open(row);}} onRead={()=>{triggerHaptic("light");void data.mark([row.id]);}} onDismiss={()=>{triggerHaptic("light");void data.mark([row.id],"dismiss");}}/>)}</div></details>}</section>;
  }):<Empty history={tab==="history"||!!(search||category!=="all")} onHistory={tab!=="history"?()=>setTab("history"):undefined}/>}
+ {tab!=="history"&&collapsedDuplicates>0&&<button type="button" onClick={()=>{triggerHaptic("light");setTab("history");}} className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-surface-border/70 bg-surface px-3 text-xs text-ink-muted hover:text-ink-primary"><span>{collapsedDuplicates} {collapsedDuplicates===1?"aviso anterior agrupado":"avisos anteriores agrupados"}</span><span className="font-semibold text-ice">Ver no Histórico</span></button>}
  {(!isEnabled||!permission.isLoading&&!permission.permissionGranted)&&<section className="rounded-[20px] border border-amber-300/20 bg-surface p-4"><div className="flex items-start gap-3"><BellOff size={22} className="shrink-0 text-amber-300"/><div><h2 className="text-sm font-semibold">Avisos no dispositivo desativados</h2><p className="mt-1 text-xs text-ink-muted">Você ainda pode consultar suas comunicações internas.</p></div></div><button type="button" onClick={prefs} className="mt-3 min-h-11 w-full rounded-xl border border-surface-border text-xs font-semibold">Configurar permissões</button></section>}
  <button type="button" onClick={prefs} className="flex min-h-14 w-full items-center gap-3 rounded-[20px] border border-surface-border bg-surface px-4 text-left"><SlidersHorizontal size={20} className="shrink-0 text-ink-muted"/><span className="min-w-0 flex-1"><span className="block text-sm font-semibold">Preferências de notificações</span><span className="mt-1 block text-xs text-ink-muted">Categorias, horários e permissões</span></span><ChevronRight size={17}/></button>
  <p className="text-[11px] leading-relaxed text-ink-muted">Histórico de comunicações do VAULT, não uma avaliação clínica. Aviso agendado não comprova entrega. A ausência de notificações não indica ausência de pendências.</p>

@@ -156,13 +156,30 @@ export function VaultAttachmentViewer({
         mode,
       });
       if (mode === "download") {
+        const openDownloaded = () => {
+          if (outcome.method === "documents" && outcome.uri) {
+            void import("@capacitor/share")
+              .then(({ Share }) => Share.share({ title: current.label, files: [outcome.uri!] }))
+              .catch(() => {
+                void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
+              });
+            return;
+          }
+          if (current.url) {
+            void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
+          }
+        };
         showToast(
           outcome.method === "documents"
             ? "Arquivo baixado · Documentos/VAULT"
             : outcome.method === "cache-share"
               ? "Arquivo exportado via compartilhamento."
               : "Download iniciado.",
-          "success"
+          "success",
+          6000,
+          outcome.method === "documents" || (outcome.method === "browser" && current.url)
+            ? { label: "Abrir arquivo", onClick: openDownloaded }
+            : undefined
         );
       } else {
         showToast("Compartilhamento pronto.", "success");

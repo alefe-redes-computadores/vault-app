@@ -298,6 +298,9 @@ export function BottomNav() {
         withReturnTarget(option.path, composeReturnTo)
       );
     };
+  const handleQuickComposePress = (option: ComposeOption) => {
+    handleComposeOptionPress(option);
+  };
 
   // IA 2.0: cinco raízes permanecem visíveis mesmo quando Compose está ativo.
   // O botão + é flutuante, acima da barra, e não oculta a aba Saúde.
@@ -411,6 +414,18 @@ export function BottomNav() {
                 </div>
 
                 <div className="scrollbar-hide max-h-[min(65dvh,550px)] overflow-y-auto overscroll-contain px-3 pb-4 pt-1">
+                  {composeGroups.length>1&&composeGroup===null&&composeOptions.length>0&&(
+                    <div className="mb-3" data-vault-quick-actions>
+                      <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Ações rápidas</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {composeOptions.slice(0,4).map(option=>{
+                          const Icon=option.icon;
+                          const colorClass=getOptionColorClass(option.id);
+                          return <button key={`quick-${option.id}`} type="button" onClick={()=>handleQuickComposePress(option)} className="flex min-h-12 items-center gap-2.5 rounded-xl border border-surface-border/40 bg-surface-raised/40 p-2.5 text-left transition-all hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 active:scale-95"><div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${colorClass}`}><Icon size={15}/></div><span className="line-clamp-2 text-[11px] font-medium leading-tight text-ink-primary">{option.label}</span></button>;
+                        })}
+                      </div>
+                    </div>
+                  )}
                   {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${composeGroup===group.id?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] opacity-75">{group.options.length} {group.options.length===1?"destino":"destinos"}</span></button>)}</div>}
                   <div id="vault-compose-destinations" className="grid grid-cols-2 gap-2">
                     {visibleComposeOptions.map(
