@@ -351,8 +351,9 @@ function makeMemoryStorage() {
   // HV08+HV09+HV10: Inbox removes routine "Informações da comunicação" & deduplicates cross-day active alerts
   assert.doesNotMatch(inbox, /Informações da comunicação/);
   assert.match(inbox, /seenSignatures/);
-  // HV11: BottomNav Compose shows Ações rápidas before collapsed categories
-  assert.match(navSrc, /Ações rápidas/);
+  // HV11: BottomNav Compose preserves H01 progressive disclosure categories
+  assert.match(navSrc, /Categorias de criação/);
+  assert.match(navSrc, /vault-compose-destinations/);
   // HV12: Native download verifies FileSystem stat & returns outcome
   assert.match(delivery, /Filesystem\.stat/);
   assert.match(delivery, /method: "documents"/);
