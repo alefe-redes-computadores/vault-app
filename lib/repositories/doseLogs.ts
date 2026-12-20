@@ -69,6 +69,7 @@ export interface SetDoseStatusInput {
   horario: string;
 
   status: DoseStatus;
+  origin?: DoseLog['dose_kind'];
 
   quantidade?: number;
 
@@ -1287,7 +1288,7 @@ export const doseLogsRepository = {
     adjustStock = true,
     automaticStock = false,
     motivo,
-    unit, expected,
+    unit, expected, origin,
   }: SetDoseStatusInput): Promise<string> {
     const safePersonId =
       requirePersonId(
@@ -1395,7 +1396,7 @@ export const doseLogsRepository = {
         const quantity=quantidade!==undefined?normalizePositiveQuantity(quantidade):existing?.tomado_em?getExistingDoseQuantity(existing):status==='taken'?null:existing?.quantidade??undefined;
         return commitPremiumDose({identity:{id:existing?.id??crypto.randomUUID(),user_id:user.id,person_id:safePersonId,medicamento_id:safeMedicamentoId,data:targetDate,horario:existing?.horario??safeHorario},
           expected,status,actualAt:status==='taken'?(safeTakenAt??existing?.tomado_em??timestamp):undefined,
-          ignoredReason:motivo?.trim()||existing?.motivo||'nao_realizada',quantity,unit,asOf:timestamp,adjustStock,historicalReview:!adjustStock,automaticStock,countProof,requireRegisteredStock,origin:existing?.dose_kind??'scheduled'},existing,medicamento,authority.epoch);
+          ignoredReason:motivo?.trim()||existing?.motivo||'nao_realizada',quantity,unit,asOf:timestamp,adjustStock,historicalReview:!adjustStock,automaticStock,countProof,requireRegisteredStock,origin:existing?.dose_kind??origin??'scheduled'},existing,medicamento,authority.epoch);
         };
         const saved=await write();await authority.assertCurrent();await authority.assertFinalQueue?.();
         if(careJournal&&careDraftCommit){await careJournal.consumeCareDraftJournal(careDraftCommit,{user_id:user.id,person_id:safePersonId},getLocalTodayISO(),{medicationId:safeMedicamentoId,day:targetDate,hour:safeHorario.slice(0,5)},saved);await authority.assertCurrent();}return saved;

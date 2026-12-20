@@ -53,18 +53,8 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
       const changed=await settingsRepository.setExperiencePreference(userId,key,value,()=>{if(!current())throw Error('Contexto alterado.');});
       if(!current())return;
       if(changed)trigger("vibrate");
-    }catch{
-      if(current()){
-        setOptimistic(prev=>{const next={...prev};delete next[key];return next;});
-        showError("Não foi possível salvar a preferência.");
-      }
-    }finally{
-      pending.current.delete(key);
-      if(current()){
-        setBusy([...pending.current]);
-        setOptimistic(prev=>{const next={...prev};delete next[key];return next;});
-      }
-    }
+    }catch{if(current())showError("Não foi possível salvar a preferência.");}
+    finally{pending.current.delete(key);if(current()){setBusy([...pending.current]);setOptimistic(prev=>{const next={...prev};delete next[key];return next;});}}
   },[ready,userId,clearHomeReveal,trigger,showError]);
   const context=useMemo(()=>({values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal}),[values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal]);
   return <Context.Provider value={context}>{children}</Context.Provider>;

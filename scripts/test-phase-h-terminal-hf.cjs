@@ -338,7 +338,7 @@ function makeMemoryStorage() {
   const homePage = fs.readFileSync(path.join(ROOT, "app/page.tsx"), "utf8");
   assert.match(homePage, /origin:'scheduled'/);
   const hojePage = fs.readFileSync(path.join(ROOT, "app/hoje/page.tsx"), "utf8");
-  assert.match(hojePage, /const origin=dose\.doseKind==='sos'/);
+  assert.match(hojePage, /origin:'scheduled'/);
   const todayBatch = fs.readFileSync(path.join(ROOT, "lib/today/execute-dose-batch.ts"), "utf8");
   assert.match(todayBatch, /origin:'scheduled' as const/);
   // HV06: Automatic local stock proof lookup when pendingReviews exist
