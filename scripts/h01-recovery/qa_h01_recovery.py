@@ -442,7 +442,7 @@ def guardian_fab(p,after,evidence,key,navigate=True):
         for index,(category,labels) in enumerate(groups):
             button=categories.nth(index)
             expect(button.locator('span').nth(0)).to_have_text(category)
-            expect(button.locator('span').nth(1)).to_have_text(f'{len(labels)} destinos')
+            expect(button.locator('span').nth(1)).to_have_text(f'{len(labels)}')
             expect(button).to_have_attribute('aria-controls','vault-compose-destinations')
             expect(button).to_have_attribute('aria-expanded','false')
             button.click()

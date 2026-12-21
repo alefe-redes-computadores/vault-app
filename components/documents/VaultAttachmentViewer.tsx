@@ -121,7 +121,29 @@ export function VaultAttachmentViewer({
       pdfDocRef.current = null;
       if (doc) void doc.destroy?.();
     };
+    const handleResize = () => {};
+    void handleResize;
   }, [open, current?.id, current?.url, pdfMode]);
+
+  // Strict background scroll lock for Android WebView (prevents scroll leak behind viewer)
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevOverscroll = body.style.overscrollBehavior;
+    const scrollY = window.scrollY;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.overscrollBehavior = "none";
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevOverscroll;
+      window.scrollTo({ top: scrollY, behavior: "instant" as ScrollBehavior });
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || !pdfMode || loadingPdf || errorMsg || !pdfDocRef.current || !canvasRef.current) return;
@@ -157,7 +179,7 @@ export function VaultAttachmentViewer({
       });
       if (mode === "download") {
         const openDownloaded = () => {
-          if (outcome.method === "documents" && outcome.uri) {
+          if ((outcome.method === "documents" || outcome.method === "downloads") && outcome.uri) {
             void import("@capacitor/share")
               .then(({ Share }) => Share.share({ title: current.label, files: [outcome.uri!] }))
               .catch(() => {
@@ -172,12 +194,14 @@ export function VaultAttachmentViewer({
         showToast(
           outcome.method === "documents"
             ? "Arquivo baixado · Documentos/VAULT"
-            : outcome.method === "cache-share"
-              ? "Arquivo exportado via compartilhamento."
-              : "Download iniciado.",
+            : outcome.method === "downloads"
+              ? "Arquivo baixado · Downloads/VAULT"
+              : outcome.method === "cache-share"
+                ? "Escolha onde salvar o arquivo."
+                : "Download iniciado.",
           "success",
           6000,
-          outcome.method === "documents" || (outcome.method === "browser" && current.url)
+          outcome.method === "documents" || outcome.method === "downloads" || (outcome.method === "browser" && current.url)
             ? { label: "Abrir arquivo", onClick: openDownloaded }
             : undefined
         );
@@ -196,7 +220,7 @@ export function VaultAttachmentViewer({
       ref={layerRef}
       style={layerStyle}
       role="presentation"
-      className="fixed inset-0 z-[120] flex flex-col bg-void/98 text-ink-primary backdrop-blur-md"
+      className="fixed inset-0 z-[120] flex flex-col overscroll-none bg-void/98 text-ink-primary backdrop-blur-md"
     >
       <div
         ref={dialogRef}
@@ -282,7 +306,7 @@ export function VaultAttachmentViewer({
           </div>
         )}
 
-        <div className={`relative flex min-h-0 flex-1 overflow-auto p-3 ${!pdfMode && zoom > 1 ? "items-start justify-start" : "items-center justify-center"}`}>
+        <div className={`relative flex min-h-0 flex-1 overflow-auto overscroll-contain touch-pan-x touch-pan-y p-3 ${!pdfMode && zoom > 1 ? "items-start justify-start" : "items-center justify-center"}`}>
           {errorMsg ? (
             <div className="max-w-sm space-y-3 rounded-2xl border border-surface-border bg-surface p-5 text-center">
               <p className="text-sm font-semibold text-ink-primary">Não foi possível exibir este anexo</p>

@@ -136,7 +136,7 @@ type PullTask = () => Promise<void>;
 
 async function runPullTasks(
   tasks: PullTask[],
-  concurrency = 4
+  concurrency = 8
 ): Promise<void> {
   if (tasks.length === 0) return;
 

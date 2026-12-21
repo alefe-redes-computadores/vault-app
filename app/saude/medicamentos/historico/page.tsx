@@ -422,7 +422,7 @@ function HistoryContent() {
 
         <div className="space-y-4 px-4 pt-4">
           {reviewRequested&&reviewPanel}
-          <fieldset className="flex flex-wrap gap-2">
+          {!searchParams.get("id")&&<fieldset className="flex flex-wrap gap-2">
             <legend className="mb-2 text-xs font-semibold text-ink-muted">Medicamento</legend>
             <button type="button" aria-pressed={!medicationId} onClick={() => {trigger("vibrate");setMedicationId("");setVisibleEvents(40);}} className="min-h-11 rounded-xl border border-surface-border px-3 text-sm aria-pressed:bg-ice/15">Todos os medicamentos</button>
             <details className="group w-full rounded-xl border border-surface-border bg-surface">
@@ -436,7 +436,7 @@ function HistoryContent() {
                 }} className="flex min-h-11 w-full items-center gap-2 break-words rounded-lg px-2 text-left text-sm aria-pressed:bg-ice/15"><MedicationFormatIcon formato={row.formato} cores={row.cores} size={24} className="shrink-0"/><span className="min-w-0 break-words">{row.nome}</span></button>)}
               </div>
             </details>
-          </fieldset>
+          </fieldset>}
           <fieldset className="flex flex-wrap gap-1.5">
             <legend className="mb-2 text-xs font-semibold text-ink-muted">Filtrar registros do dia</legend>
             {([

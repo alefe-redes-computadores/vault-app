@@ -372,6 +372,13 @@ function makeMemoryStorage() {
   assert.match(syncQueueSrc, /pendingFollowUpPush/);
   assert.match(syncQueueSrc, /where\("table"\)\.equals\("settings"\)/);
   assert.match(syncQueueSrc, /setVaultSyncRuntime\(\{ phase: "synced", error: null \}\)/);
+  // B2438 physical homologation P0 closures
+  const pullSrc = fs.readFileSync(path.join(ROOT, "lib/sync/pull.ts"), "utf8");
+  assert.match(pullSrc, /concurrency = 8/);
+  assert.match(delivery, /ExternalStorage/);
+  assert.match(delivery, /sameOrigin/);
+  assert.match(medHist, /!searchParams\.get\("id"\)/);
+  assert.doesNotMatch(navSrc, /"destinos"/);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 contracts verified.");
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 + B2438 P0 contracts verified.");

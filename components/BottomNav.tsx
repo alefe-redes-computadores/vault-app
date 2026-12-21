@@ -404,7 +404,7 @@ export function BottomNav() {
                   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
                   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
                 }}
-                className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 mx-auto max-w-sm overflow-hidden rounded-[24px] border border-surface-border/80 bg-surface/95 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+                className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 mx-auto max-w-sm overflow-hidden rounded-[24px] border border-surface-border/80 bg-surface/95 shadow-[0_18px_40px_rgba(0,0,0,0.45)] backdrop-blur-md"
               >
                 <div className="flex items-center justify-between px-4 pb-1 pt-3">
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">
@@ -426,7 +426,7 @@ export function BottomNav() {
                       </div>
                     </div>
                   )}
-                  {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${composeGroup===group.id?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] opacity-75">{group.options.length} {group.options.length===1?"destino":"destinos"}</span></button>)}</div>}
+                  {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${composeGroup===group.id?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] tabular-nums opacity-75">{group.options.length}</span></button>)}</div>}
                   <div id="vault-compose-destinations" className="grid grid-cols-2 gap-2">
                     {visibleComposeOptions.map(
                       (

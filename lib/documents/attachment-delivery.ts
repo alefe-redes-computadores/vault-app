@@ -24,9 +24,10 @@ function blobToBase64(blob: Blob): Promise<string> {
 }
 
 export type DeliveryOutcome = {
-  method: "documents" | "cache-share" | "share" | "browser" | "external";
+  method: "documents" | "downloads" | "cache-share" | "share" | "browser" | "external";
   uri?: string;
   path?: string;
+  errorDetail?: string;
 };
 
 export async function deliverAttachmentFile({
@@ -50,7 +51,15 @@ export async function deliverAttachmentFile({
 
   let resolvedBlob = blob ?? null;
   if (!resolvedBlob && url) {
-    const response = await fetch(url, { credentials: "same-origin" });
+    // Supabase Storage signed URLs are cross-origin from Capacitor localhost WebView.
+    // Omit same-origin credentials for cross-origin URLs so CORS succeeds cleanly.
+    let sameOrigin = false;
+    try {
+      sameOrigin = new URL(url, window.location.href).origin === window.location.origin;
+    } catch {
+      sameOrigin = false;
+    }
+    const response = await fetch(url, sameOrigin ? { credentials: "same-origin" } : undefined);
     if (!response.ok) {
       throw new Error("Não foi possível obter o arquivo para exportação.");
     }
@@ -63,25 +72,46 @@ export async function deliverAttachmentFile({
   if (Capacitor.isNativePlatform()) {
     const base64 = await blobToBase64(resolvedBlob);
     if (mode === "download") {
-      const targetPath = `VAULT/${targetFilename}`;
-      try {
-        const written = await Filesystem.writeFile({
-          path: targetPath,
-          data: base64,
-          directory: Directory.Documents,
-          recursive: true,
-        });
-        const stat = await Filesystem.stat({
-          path: targetPath,
-          directory: Directory.Documents,
-        });
-        if (stat.size <= 0) {
-          throw new Error("Arquivo vazio ao gravar em Documentos/VAULT.");
+      const candidates: Array<{
+        directory: Directory;
+        path: string;
+        method: "documents" | "downloads";
+      }> = [
+        { directory: Directory.Documents, path: `VAULT/${targetFilename}`, method: "documents" },
+        { directory: Directory.ExternalStorage, path: `Download/VAULT/${targetFilename}`, method: "downloads" },
+      ];
+      let lastError = "";
+      for (const candidate of candidates) {
+        try {
+          const written = await Filesystem.writeFile({
+            path: candidate.path,
+            data: base64,
+            directory: candidate.directory,
+            recursive: true,
+          });
+          const stat = await Filesystem.stat({
+            path: candidate.path,
+            directory: candidate.directory,
+          });
+          if (stat.size <= 0) {
+            throw new Error(`Arquivo vazio em ${candidate.path}.`);
+          }
+          return { method: candidate.method, uri: written.uri, path: candidate.path };
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : String(err);
         }
-        return { method: "documents", uri: written.uri, path: targetPath };
-      } catch {
-        // Fallback to cache + native share sheet only if scoped Documents write is unavailable
       }
+      // Fallback to cache + native share sheet so user can still save to Files/Downloads
+      const saved = await Filesystem.writeFile({
+        path: targetFilename,
+        data: base64,
+        directory: Directory.Cache,
+      });
+      await Share.share({
+        title: targetFilename.replace(/\.[a-z0-9]{1,8}$/i, ""),
+        files: [saved.uri],
+      });
+      return { method: "cache-share", uri: saved.uri, path: targetFilename, errorDetail: lastError || undefined };
     }
     const saved = await Filesystem.writeFile({
       path: targetFilename,
