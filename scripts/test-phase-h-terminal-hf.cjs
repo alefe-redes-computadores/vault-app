@@ -377,6 +377,11 @@ function makeMemoryStorage() {
   assert.match(pullSrc, /concurrency = 8/);
   assert.match(delivery, /ExternalStorage/);
   assert.match(delivery, /sameOrigin/);
+  assert.match(viewerSrc, /sameOrigin/);
+  const medDetalhes = fs.readFileSync(path.join(ROOT, "app/saude/medicamentos/detalhes/page.tsx"), "utf8");
+  assert.match(medDetalhes, /documento\?\.title/);
+  assert.doesNotMatch(medDetalhes, /documento\?\.titulo/);
+  assert.doesNotMatch(medDetalhes, /med\.horarios/);
   assert.match(medHist, /!searchParams\.get\("id"\)/);
   assert.doesNotMatch(navSrc, /"destinos"/);
 }

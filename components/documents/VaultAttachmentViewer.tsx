@@ -95,7 +95,9 @@ export function VaultAttachmentViewer({
 
     void (async () => {
       try {
-        const res = await fetch(current.url, { credentials: "same-origin" });
+        let sameOrigin = false;
+        try { sameOrigin = new URL(current.url, window.location.href).origin === window.location.origin; } catch { sameOrigin = false; }
+        const res = await fetch(current.url, sameOrigin ? { credentials: "same-origin" } : undefined);
         if (!res.ok) throw new Error("Não foi possível carregar o PDF protegido.");
         const buffer = await res.arrayBuffer();
         if (cancelled) return;

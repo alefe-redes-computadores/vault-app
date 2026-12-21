@@ -2761,10 +2761,10 @@ function MedicamentoDetalhesContent() {
                       ? "Registrar uso SOS"
                       : isTemporary
                         ? "Registrar dose do período"
-                        : Array.isArray(med.horarios) && med.horarios.length === 1
-                          ? `Registrar dose · ${med.horarios[0]}`
-                          : Array.isArray(med.horarios) && med.horarios.length > 1
-                            ? `Registrar dose (${med.horarios.length} horários)`
+                        : horariosConfigurados.length === 1
+                          ? `Registrar dose · ${horariosConfigurados[0]}`
+                          : horariosConfigurados.length > 1
+                            ? `Registrar dose (${horariosConfigurados.length} horários)`
                             : "Registrar dose"}
                 </button>
             </div>
@@ -3595,7 +3595,7 @@ function MedicamentoDetalhesContent() {
               ? [
                   {
                     id: documento?.id || med.id || "receita",
-                    label: documento?.titulo || `Receita — ${med.nome}`,
+                    label: documento?.title || `Receita — ${med.nome}`,
                     filename: documento?.attachments?.[0]?.name || `Receita-${med.nome}.${documento?.attachments?.[0]?.type === "pdf" ? "pdf" : "jpg"}`,
                     url: attachmentPreviewUrl,
                     mimeType: documento?.attachments?.[0]?.type === "pdf" ? "application/pdf" : undefined,
