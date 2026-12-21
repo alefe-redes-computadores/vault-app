@@ -21,7 +21,7 @@ ok(pull.includes("VAULT_SYNC_PIPELINE_V91"), "pipeline V91 presente");
 ok(pull.includes("localTable.bulkGet(rowIds)"), "leitura Dexie em lote");
 ok(pull.includes("localTable.bulkPut(pendingWrites)"), "gravação Dexie em lote");
 ok((pull.match(/await runPullTasks\(\[/g) || []).length === 2, "grupos independentes possuem concorrência limitada");
-ok(pull.includes("concurrency = 4"), "concorrência limitada a quatro tarefas");
+ok(pull.includes("concurrency = 8"), "concorrência limitada a oito tarefas");
 ok(providers.includes("VAULT_NOTIFICATION_IDLE_MOUNT_V91"), "notificações saem do caminho da primeira pintura");
 ok(providers.includes("notificationReconcilersReady"), "montagem ociosa protegida");
 ok(!providers.includes("<OverdueDoseNotificationReconciler />"), "observador atrasado duplicado removido");
