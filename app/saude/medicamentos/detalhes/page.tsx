@@ -2755,17 +2755,12 @@ function MedicamentoDetalhesContent() {
                     fill="currentColor"
                   />
 
-                  {med.status === "descontinuado" && isSOS
-                    ? "Registrar uso já ocorrido"
-                    : isSOS
-                      ? "Registrar uso SOS"
-                      : isTemporary
-                        ? "Registrar dose do período"
-                        : horariosConfigurados.length === 1
-                          ? `Registrar dose · ${horariosConfigurados[0]}`
-                          : horariosConfigurados.length > 1
-                            ? `Registrar dose (${horariosConfigurados.length} horários)`
-                            : "Registrar dose"}
+                  {med.status === "descontinuado" && isSOS ? "Registrar uso já ocorrido" : isSOS ? "Registrar uso SOS" : isTemporary ? "Registrar dose do período" : "Registrar dose"}
+                  {!isSOS && !isTemporary && horariosConfigurados.length === 1
+                    ? ` · ${horariosConfigurados[0]}`
+                    : !isSOS && !isTemporary && horariosConfigurados.length > 1
+                      ? ` (${horariosConfigurados.length} horários)`
+                      : null}
                 </button>
             </div>
           )}

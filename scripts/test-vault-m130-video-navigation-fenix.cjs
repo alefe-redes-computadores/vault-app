@@ -26,7 +26,8 @@ ok(lens.includes("opened?buildAvatarEvidenceLensM122")&&lens.includes("evidenceR
 const list=read(files[1]),detail=read(files[2]),retro=read(files[3]),home=read(files[4]);
 ok(list.includes('return_to=${encodeURIComponent("/saude/medicamentos")}'),"listagem declara proprietário do retorno");
 ok(detail.includes('safeReturnTarget(searchParams.get("return_to"), "/saude/medicamentos")')&&!detail.match(/const handleSafeBack[\s\S]{0,900}router\.back\(\)/),"detalhes não confiam no histórico do navegador");
-ok(detail.includes("setAttachmentPreviewUrl(url)")&&detail.includes('title="Anexo da receita"')&&detail.includes("Abrir externamente"),"anexo abre primeiro no VAULT com fallback explícito");
+const viewer=read("components/documents/VaultAttachmentViewer.tsx");
+ok(detail.includes("setAttachmentPreviewUrl(url)")&&detail.includes("<VaultAttachmentViewer")&&viewer.includes("Abrir fora do VAULT")&&viewer.includes('mode: "external"'),"anexo abre primeiro no VAULT com fallback explícito");
 ok(detail.includes("withReturnTarget(`${retroReviewHref(med.id!)}&origem=detalhes`,returnTo)"),"revisão recebe retorno explícito");
 ok(retro.includes('safeReturnTarget(search.get("return_to")')&&retro.includes("retroReviewExitAction"),"revisão valida retorno sem perder contrato M67");
 ok(home.includes("selectHomeAttentionP4R3(operationalAlerts") && read("lib/home/home-attention-authority-p4-r3.ts").includes("protectedAlert")&&home.includes("HomeAttentionRail alerts={visibleOperationalAlerts}")&&home.includes("quantityAlreadyInBrain"),"Home deduplica destino principal e acompanhamento já explicado");
