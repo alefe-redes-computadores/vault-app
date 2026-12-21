@@ -46,7 +46,7 @@ ok(list.includes('Registrar uso já ocorrido') && list.includes('setQuickDoseMed
 ok(list.includes('// M146: a mesma regra executiva alimenta tanto o filtro como o agrupamento.') && list.includes('const todayStatus = futureScheduleOnlyM143'),'M143 and M146 priority untouched');
 const detail=read(paths[4]);
 ok(detail.includes('router.push(`/saude/central-m144?return_to=${encodeURIComponent('),'details keep return context');
-ok(detail.includes('<PrescriptionAttachmentViewerM143'),'M143 viewer kept');
+ok(detail.includes('<VaultAttachmentViewer')||detail.includes('<PrescriptionAttachmentViewerM143'),'Unified VaultAttachmentViewer kept');
 const home=read(paths[5]);
 ok(home.includes('router.push("/saude/central-m144?return_to=%2F")'),'Home client navigation');
 ok(home.includes(': "Agenda de hoje"'),'no misleading upcoming heading');

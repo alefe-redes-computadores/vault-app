@@ -45,7 +45,9 @@ export function PrescriptionAttachmentViewerM143({
     setFailed(false);
     void (async () => {
       try {
-        const res = await fetch(url, { credentials: "same-origin" });
+        let sameOrigin = false;
+        try { sameOrigin = new URL(url, window.location.href).origin === window.location.origin; } catch { sameOrigin = false; }
+        const res = await fetch(url, sameOrigin ? { credentials: "same-origin" } : undefined);
         if (!res.ok) throw new Error("PDF unavailable");
         const buf = await res.arrayBuffer();
         if (cancelled) return;

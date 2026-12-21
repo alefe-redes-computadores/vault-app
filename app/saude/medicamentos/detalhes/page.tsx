@@ -45,7 +45,7 @@ import { MedicationDecisionAuthority } from "@/components/saude/MedicationDecisi
 import { MedicationDecisionEvidenceContext } from "@/components/saude/MedicationDecisionEvidenceContext";
 import { MedicationCareNetworkDetails } from "@/components/saude/MedicationCareNetworkDetails";
 import { MedicationPrescriptionCard } from "@/components/saude/MedicationPrescriptionCard";
-import { PrescriptionAttachmentViewerM143 } from "@/components/saude/PrescriptionAttachmentViewerM143";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import { MedicationStockOverview } from "@/components/saude/MedicationStockOverview";
 import { MedicationSuspensionSummary } from "@/components/saude/MedicationSuspensionSummary";
 import { MedicationRoutineSummary } from "@/components/saude/MedicationRoutineSummary";
@@ -2755,7 +2755,17 @@ function MedicamentoDetalhesContent() {
                     fill="currentColor"
                   />
 
-                  {med.status === "descontinuado" && isSOS ? "Registrar uso já ocorrido" : isSOS ? "Registrar uso SOS" : isTemporary ? "Registrar dose do período" : "Registrar dose"}
+                  {med.status === "descontinuado" && isSOS
+                    ? "Registrar uso já ocorrido"
+                    : isSOS
+                      ? "Registrar uso SOS"
+                      : isTemporary
+                        ? "Registrar dose do período"
+                        : Array.isArray(med.horarios) && med.horarios.length === 1
+                          ? `Registrar dose · ${med.horarios[0]}`
+                          : Array.isArray(med.horarios) && med.horarios.length > 1
+                            ? `Registrar dose (${med.horarios.length} horários)`
+                            : "Registrar dose"}
                 </button>
             </div>
           )}
@@ -3577,18 +3587,23 @@ function MedicamentoDetalhesContent() {
           showActions={isVaultNative() && deleteAuthorized}
         />
 
-        <BottomSheet isOpen={Boolean(attachmentPreviewUrl)} onClose={()=>setAttachmentPreviewUrl(null)} title="Anexo da receita">
-          <div className="space-y-3 p-4">
-            {attachmentPreviewUrl ? (
-              <PrescriptionAttachmentViewerM143
-                url={attachmentPreviewUrl}
-                fileType={documento?.attachments?.[0]?.type}
-              />
-            ) : null}
-            <p className="text-[11px] leading-relaxed text-ink-muted">A visualização permanece no VAULT para preservar o caminho de retorno. Se o formato não abrir aqui, use a opção externa abaixo.</p>
-            {attachmentPreviewUrl?<a href={attachmentPreviewUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-surface-border bg-surface-raised px-3 text-xs font-semibold text-ink-primary"><ExternalLink size={15}/>Abrir externamente</a>:null}
-          </div>
-        </BottomSheet>
+        <VaultAttachmentViewer
+          open={Boolean(attachmentPreviewUrl)}
+          onClose={() => setAttachmentPreviewUrl(null)}
+          items={
+            attachmentPreviewUrl
+              ? [
+                  {
+                    id: documento?.id || med.id || "receita",
+                    label: documento?.titulo || `Receita — ${med.nome}`,
+                    filename: documento?.attachments?.[0]?.name || `Receita-${med.nome}.${documento?.attachments?.[0]?.type === "pdf" ? "pdf" : "jpg"}`,
+                    url: attachmentPreviewUrl,
+                    mimeType: documento?.attachments?.[0]?.type === "pdf" ? "application/pdf" : undefined,
+                  },
+                ]
+              : []
+          }
+        />
 
         {med.id&&<div className="mx-4 mb-5"><ClinicalReverseSensitivityA9 recordType="medication" recordId={med.id} returnTo={`/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id)}`}/></div>}
       </main>
