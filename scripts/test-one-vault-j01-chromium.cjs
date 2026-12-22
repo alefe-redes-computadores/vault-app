@@ -285,7 +285,9 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
         }
 
         stage='fill-time';
-        await page.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true}).fill('0800');
+        const timeInput=page.getByRole('textbox',{name:'Horário. Exemplo: 15:00',exact:true});
+        await timeInput.click();
+        await timeInput.fill('0800');
         await page.waitForFunction(()=>{
           const input=document.querySelector('input[aria-label="Horário. Exemplo: 15:00"]');
           return Boolean(input instanceof HTMLInputElement&&input.value==='08:00');

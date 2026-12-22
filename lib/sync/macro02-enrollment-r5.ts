@@ -10,8 +10,9 @@ function authTransportUnavailable(error:unknown):boolean{
  const {name,status}=error as {name?:unknown;status?:unknown};
  return name==='AuthRetryableFetchError'||status===0||status===429||(typeof status==='number'&&status>=500&&status<=599);
 }
-// HF01: a stalled mobile link must fail closed (unavailable), never hang a local write.
-const DEADLINE_MS=4000;
+// HF03: 8s mobile deadline accounts for cold Android cellular/Wi-Fi TLS wake-up
+// while still failing closed (unavailable) so local writes never hang indefinitely.
+const DEADLINE_MS=8000;
 function withDeadline<T>(work:PromiseLike<T>):Promise<T>{
  let timer:ReturnType<typeof setTimeout>|undefined;
  return Promise.race([Promise.resolve(work),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('M02_R5_ENROLLMENT_UNAVAILABLE')),DEADLINE_MS);})]).finally(()=>{if(timer)clearTimeout(timer);});
@@ -19,12 +20,10 @@ function withDeadline<T>(work:PromiseLike<T>):Promise<T>{
 type InFlight={promise:Promise<EnrollmentResult>};
 const pending=new Map<string,InFlight>();
 
-/** PERF11: two sequential server checks, not three. The enrollment RPC is
- * itself authenticated by PostgREST and resolves auth.uid() under the server
- * fence. Bind it to the exact current token, THEN validate that same token
- * against GoTrue getUser(jwt), and recheck the current local session. A local
- * session is only a request identity, never an authority grant.
- * Share only a concurrent read; never cache completed permission. */
+/** PERF11/HF03: run the enrollment RPC and GoTrue getUser(jwt) concurrently on
+ * the exact same pinned bearer token (1 parallel RTT instead of 2 sequential),
+ * then recheck the current local session. A local session is only a request
+ * identity, never an authority grant. Share only a concurrent read. */
 export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
  if(!uid)return Promise.reject(Error('M02_R5_AUTH'));
  const existing=pending.get(uid);if(existing)return existing.promise;
@@ -45,7 +44,10 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
    if(before.error||session?.user.id!==uid||!token)throw Error('M02_R5_AUTH');
    // Pin Authorization on this request only. Do not mutate the shared client,
    // publish the token, use a new writer, or accept another account's response.
-   const {data,error}=await withDeadline(supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token));
+   const [{data,error},after]=await Promise.all([
+    withDeadline(supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token)),
+    withDeadline(supabase.auth.getUser(token)),
+   ]);
    if(invalid)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    if(error){
     // Explicit rejection of the request-specific bearer is negative
@@ -53,7 +55,6 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
     if(error.code==='PGRST301'||error.code==='PGRST302'||error.code==='42501')throw Error('M02_R5_AUTH');
     throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    }
-   const after=await withDeadline(supabase.auth.getUser(token));
    if(invalid)throw Error('M02_R5_ACCOUNT_CHANGED');
    if(after.error&&authTransportUnavailable(after.error))throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    if(after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');

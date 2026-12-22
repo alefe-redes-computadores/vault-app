@@ -1902,98 +1902,181 @@ async function performPullAllData(userId: string): Promise<void> {
     // VERSÍCULOS
     // ==========================================================
 
-    await processTable({
-      remoteTable:
-        "versiculos",
+    // HF03: Execute independent root/parent tables in bounded parallel wave (max 8),
+    // then child tables after their parents are hydrated to preserve all invariants.
+    await runPullTasks([
+      () => processTable({
+        remoteTable: "versiculos",
+        queueTable: "versiculos",
+        localTable: db.versiculos,
+        query: async () => await readPostgrest(supabase.from("versiculos").select("*").eq("user_id", userId)),
+      }),
+      // M4 P2: pull owner-scoped, respeita fila local e tombstones; falha entra no gate crítico.
+      () => processTable({
+        remoteTable: 'surgery_consultation_links_m4',
+        queueTable: 'surgery_consultation_links_m4',
+        localTable: db.surgery_consultation_links_m4,
+        query: async () => await readPostgrest(supabase.from('surgery_consultation_links_m4').select('*').eq('user_id', userId)),
+      }),
+      // M5 REAB parent
+      () => processTable({
+        remoteTable: 'rehab_programs_m5',
+        queueTable: 'rehab_programs_m5',
+        localTable: db.rehab_programs_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_programs_m5').select('*').eq('user_id', userId)),
+      }),
+      // A5 parent
+      () => processTable({
+        remoteTable: 'hospitalizations_a5',
+        queueTable: 'hospitalizations_a5',
+        localTable: db.hospitalizations_a5,
+        query: async () => await readPostgrest(supabase.from('hospitalizations_a5').select('*').eq('user_id', userId)),
+      }),
+      // A7: additive surgical facts, owner-scoped and respecting offline outbox/tombstones.
+      () => processTable({
+        remoteTable: 'surgery_journey_events_a7',
+        queueTable: 'surgery_journey_events_a7',
+        localTable: db.surgery_journey_events_a7,
+        query: async () => await readPostgrest(supabase.from('surgery_journey_events_a7').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'surgery_team_a7',
+        queueTable: 'surgery_team_a7',
+        localTable: db.surgery_team_a7,
+        query: async () => await readPostgrest(supabase.from('surgery_team_a7').select('*').eq('user_id', userId)),
+      }),
+      // A8 parent: courses hydrate before immutable events.
+      () => processTable({
+        remoteTable: 'vaccination_courses_a8',
+        queueTable: 'vaccination_courses_a8',
+        localTable: db.vaccination_courses_a8,
+        query: async () => await readPostgrest(supabase.from('vaccination_courses_a8').select('*').eq('user_id', userId)),
+      }),
+      // A9: immutable facts hydrate after A7/A8/M5 parents.
+      () => processTable({
+        remoteTable: 'procedure_events_a9',
+        queueTable: 'procedure_events_a9',
+        localTable: db.procedure_events_a9,
+        query: async () => await readPostgrest(supabase.from('procedure_events_a9').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'sensitivity_events_a9',
+        queueTable: 'sensitivity_events_a9',
+        localTable: db.sensitivity_events_a9,
+        query: async () => await readPostgrest(supabase.from('sensitivity_events_a9').select('*').eq('user_id', userId)),
+      }),
+      // A7/M5 continuity parent
+      () => processTable({
+        remoteTable: 'surgical_intents_a7m5',
+        queueTable: 'surgical_intents_a7m5',
+        localTable: db.surgical_intents_a7m5,
+        query: async () => await readPostgrest(supabase.from('surgical_intents_a7m5').select('*').eq('user_id', userId)),
+      }),
+      // A1: after legacy providers, prescriptions and treatments are hydrated.
+      () => processTable({
+        remoteTable: "a1_treatment_phases",
+        queueTable: "a1_treatment_phases",
+        localTable: db.a1_treatment_phases,
+        query: async () => await readPostgrest(supabase.from("a1_treatment_phases").select("*").eq("user_id", userId)),
+      }),
+      () => processTable({
+        remoteTable: "a1_prescription_links",
+        queueTable: "a1_prescription_links",
+        localTable: db.a1_prescription_links,
+        query: async () => await readPostgrest(supabase.from("a1_prescription_links").select("*").eq("user_id", userId)),
+      }),
+      () => processTable({
+        remoteTable: "a1_supply_locations",
+        queueTable: "a1_supply_locations",
+        localTable: db.a1_supply_locations,
+        query: async () => await readPostgrest(supabase.from("a1_supply_locations").select("*").eq("user_id", userId)),
+      }),
+    ], 8);
 
-      queueTable:
-        "versiculos",
-
-      localTable:
-        db.versiculos,
-
-      query:
-        async () =>
-          await readPostgrest(supabase
-            .from("versiculos")
-            .select("*")
-            .eq(
-              "user_id",
-              userId
-            )),
-    });
-
-    // M4 P2: pull owner-scoped, respeita fila local e tombstones; falha entra no gate crítico.
-    await processTable({
-      remoteTable: 'surgery_consultation_links_m4',queueTable: 'surgery_consultation_links_m4',
-      localTable: db.surgery_consultation_links_m4,
-      query: async()=>await readPostgrest(supabase.from('surgery_consultation_links_m4').select('*').eq('user_id',userId)),
-    });
-    // M5 REAB: após consultas, cirurgias e profissionais legados; respeita pendências e tombstones.
-    await processTable({remoteTable:'rehab_programs_m5',queueTable:'rehab_programs_m5',
-      localTable:db.rehab_programs_m5,query:async()=>await readPostgrest(supabase.from('rehab_programs_m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'rehab_program_team_m5',queueTable:'rehab_program_team_m5',
-      localTable:db.rehab_program_team_m5,query:async()=>await readPostgrest(supabase.from('rehab_program_team_m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'rehab_sessions_m5',queueTable:'rehab_sessions_m5',
-      localTable:db.rehab_sessions_m5,query:async()=>await readPostgrest(supabase.from('rehab_sessions_m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'rehab_session_team_m5',queueTable:'rehab_session_team_m5',
-      localTable:db.rehab_session_team_m5,query:async()=>await readPostgrest(supabase.from('rehab_session_team_m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'rehab_origin_links_m5',queueTable:'rehab_origin_links_m5',
-      localTable:db.rehab_origin_links_m5,query:async()=>await readPostgrest(supabase.from('rehab_origin_links_m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'rehab_session_events_m5',queueTable:'rehab_session_events_m5',
-      localTable:db.rehab_session_events_m5,query:async()=>await readPostgrest(supabase.from('rehab_session_events_m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'rehab_milestones_m5',queueTable:'rehab_milestones_m5',
-      localTable:db.rehab_milestones_m5,query:async()=>await readPostgrest(supabase.from('rehab_milestones_m5').select('*').eq('user_id',userId))});
-    // A5: six canonical hospitalization tables, owner scoped and queue-aware.
-    await processTable({remoteTable:'hospitalizations_a5',queueTable:'hospitalizations_a5',
-      localTable:db.hospitalizations_a5,query:async()=>await readPostgrest(supabase.from('hospitalizations_a5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'hospitalization_stays_a5',queueTable:'hospitalization_stays_a5',
-      localTable:db.hospitalization_stays_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_stays_a5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'hospitalization_team_a5',queueTable:'hospitalization_team_a5',
-      localTable:db.hospitalization_team_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_team_a5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'hospitalization_events_a5',queueTable:'hospitalization_events_a5',
-      localTable:db.hospitalization_events_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_events_a5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'hospitalization_relations_a5',queueTable:'hospitalization_relations_a5',
-      localTable:db.hospitalization_relations_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_relations_a5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'hospitalization_discharge_a5',queueTable:'hospitalization_discharge_a5',
-      localTable:db.hospitalization_discharge_a5,query:async()=>await readPostgrest(supabase.from('hospitalization_discharge_a5').select('*').eq('user_id',userId))});
-    // A7: additive surgical facts, owner-scoped and respecting offline outbox/tombstones.
-    await processTable({remoteTable:'surgery_journey_events_a7',queueTable:'surgery_journey_events_a7',
-      localTable:db.surgery_journey_events_a7,query:async()=>await readPostgrest(supabase.from('surgery_journey_events_a7').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'surgery_team_a7',queueTable:'surgery_team_a7',
-      localTable:db.surgery_team_a7,query:async()=>await readPostgrest(supabase.from('surgery_team_a7').select('*').eq('user_id',userId))});
-    // A8: courses must hydrate before immutable events; pending local rows protected by processTable.
-    await processTable({remoteTable:'vaccination_courses_a8',queueTable:'vaccination_courses_a8',
-      localTable:db.vaccination_courses_a8,query:async()=>await readPostgrest(supabase.from('vaccination_courses_a8').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'vaccination_events_a8',queueTable:'vaccination_events_a8',
-      localTable:db.vaccination_events_a8,query:async()=>await readPostgrest(supabase.from('vaccination_events_a8').select('*').eq('user_id',userId))});
-    // A9: immutable facts hydrate after A7/A8/M5 and pending local outbox is protected by processTable.
-    await processTable({remoteTable:'procedure_events_a9',queueTable:'procedure_events_a9',
-      localTable:db.procedure_events_a9,query:async()=>await readPostgrest(supabase.from('procedure_events_a9').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'sensitivity_events_a9',queueTable:'sensitivity_events_a9',
-      localTable:db.sensitivity_events_a9,query:async()=>await readPostgrest(supabase.from('sensitivity_events_a9').select('*').eq('user_id',userId))});
-    // A7/M5 continuity: parent facts before links; never overwrite pending offline rows.
-    await processTable({remoteTable:'surgical_intents_a7m5',queueTable:'surgical_intents_a7m5',
-      localTable:db.surgical_intents_a7m5,query:async()=>await readPostgrest(supabase.from('surgical_intents_a7m5').select('*').eq('user_id',userId))});
-    await processTable({remoteTable:'surgery_evidence_links_a7m5',queueTable:'surgery_evidence_links_a7m5',
-      localTable:db.surgery_evidence_links_a7m5,query:async()=>await readPostgrest(supabase.from('surgery_evidence_links_a7m5').select('*').eq('user_id',userId))});
-    // A1: after legacy providers, prescriptions and treatments are hydrated.
-    // processTable protects unsynced local events and pending queue entries.
-    await processTable({
-      remoteTable: "a1_treatment_phases", queueTable: "a1_treatment_phases",
-      localTable: db.a1_treatment_phases,
-      query: async () => await readPostgrest(supabase.from("a1_treatment_phases").select("*").eq("user_id",userId)),
-    });
-    await processTable({
-      remoteTable: "a1_prescription_links", queueTable: "a1_prescription_links",
-      localTable: db.a1_prescription_links,
-      query: async () => await readPostgrest(supabase.from("a1_prescription_links").select("*").eq("user_id",userId)),
-    });
-    await processTable({
-      remoteTable: "a1_supply_locations", queueTable: "a1_supply_locations",
-      localTable: db.a1_supply_locations,
-      query: async () => await readPostgrest(supabase.from("a1_supply_locations").select("*").eq("user_id",userId)),
-    });
+    await runPullTasks([
+      // M5 REAB children
+      () => processTable({
+        remoteTable: 'rehab_program_team_m5',
+        queueTable: 'rehab_program_team_m5',
+        localTable: db.rehab_program_team_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_program_team_m5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'rehab_sessions_m5',
+        queueTable: 'rehab_sessions_m5',
+        localTable: db.rehab_sessions_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_sessions_m5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'rehab_session_team_m5',
+        queueTable: 'rehab_session_team_m5',
+        localTable: db.rehab_session_team_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_session_team_m5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'rehab_origin_links_m5',
+        queueTable: 'rehab_origin_links_m5',
+        localTable: db.rehab_origin_links_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_origin_links_m5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'rehab_session_events_m5',
+        queueTable: 'rehab_session_events_m5',
+        localTable: db.rehab_session_events_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_session_events_m5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'rehab_milestones_m5',
+        queueTable: 'rehab_milestones_m5',
+        localTable: db.rehab_milestones_m5,
+        query: async () => await readPostgrest(supabase.from('rehab_milestones_m5').select('*').eq('user_id', userId)),
+      }),
+      // A5 children
+      () => processTable({
+        remoteTable: 'hospitalization_stays_a5',
+        queueTable: 'hospitalization_stays_a5',
+        localTable: db.hospitalization_stays_a5,
+        query: async () => await readPostgrest(supabase.from('hospitalization_stays_a5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'hospitalization_team_a5',
+        queueTable: 'hospitalization_team_a5',
+        localTable: db.hospitalization_team_a5,
+        query: async () => await readPostgrest(supabase.from('hospitalization_team_a5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'hospitalization_events_a5',
+        queueTable: 'hospitalization_events_a5',
+        localTable: db.hospitalization_events_a5,
+        query: async () => await readPostgrest(supabase.from('hospitalization_events_a5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'hospitalization_relations_a5',
+        queueTable: 'hospitalization_relations_a5',
+        localTable: db.hospitalization_relations_a5,
+        query: async () => await readPostgrest(supabase.from('hospitalization_relations_a5').select('*').eq('user_id', userId)),
+      }),
+      () => processTable({
+        remoteTable: 'hospitalization_discharge_a5',
+        queueTable: 'hospitalization_discharge_a5',
+        localTable: db.hospitalization_discharge_a5,
+        query: async () => await readPostgrest(supabase.from('hospitalization_discharge_a5').select('*').eq('user_id', userId)),
+      }),
+      // A8 child
+      () => processTable({
+        remoteTable: 'vaccination_events_a8',
+        queueTable: 'vaccination_events_a8',
+        localTable: db.vaccination_events_a8,
+        query: async () => await readPostgrest(supabase.from('vaccination_events_a8').select('*').eq('user_id', userId)),
+      }),
+      // A7/M5 child
+      () => processTable({
+        remoteTable: 'surgery_evidence_links_a7m5',
+        queueTable: 'surgery_evidence_links_a7m5',
+        localTable: db.surgery_evidence_links_a7m5,
+        query: async () => await readPostgrest(supabase.from('surgery_evidence_links_a7m5').select('*').eq('user_id', userId)),
+      }),
+    ], 8);
 
     // ==========================================================
     // FINALIZAÇÃO

@@ -9,6 +9,7 @@ import {parseNonnegativeDecimal} from "@/lib/forms/decimal-draft";
 import {useAuth} from "@/hooks/useAuth";
 import {useActivePersonId} from "@/hooks/useActivePersonId";
 import {useMacro02AuthorityStatusR5} from "@/hooks/useMacro02ModeR5";
+import {getObservedMacro02UIMode} from "@/lib/sync/macro02-device-r5";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import { assessDoseQuantitySafety } from "@/lib/health-intelligence/dose-quantity-safety";
 import {Macro02AuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
@@ -204,7 +205,24 @@ function PremiumPendingDosesModal({
   const [batchDetails,setBatchDetails]=useState<string[]>([]);
   const listScroll=useRef(0);
   const [defaultNotice,setDefaultNotice]=useState("");
+  const plannedDraftCache=useMemo(()=>{
+    const storage=typeof window==='undefined'?undefined:window.localStorage;
+    const map=new Map<string,HomeDoseDraft>();
+    for(const dose of doses){
+      const base=preferredHomeDoseDraft(dose.review,storage);
+      const recognized=!base.unitReviewed?resolveRecognizedAdministrationUnit(dose.review,storage):null;
+      const unitFields=recognized?.unit;
+      map.set(homeReviewKey(dose.review),{
+        ...base,
+        ...(unitFields?.unidade_dose?{code:unitFields.unidade_dose,customLabel:unitFields.unidade_dose_rotulo??'',unitReviewed:true}:{}),
+        quantity:dose.review.suggestedQuantity?.toString()??'',
+      });
+    }
+    return map;
+  },[doses,defaultNotice]);
   const plannedDraft=(dose:PendingDose):HomeDoseDraft=>{
+    const cached=plannedDraftCache.get(homeReviewKey(dose.review));
+    if(cached)return cached;
     const storage=typeof window==='undefined'?undefined:window.localStorage;
     const base=preferredHomeDoseDraft(dose.review,storage);
     const recognized=!base.unitReviewed?resolveRecognizedAdministrationUnit(dose.review,storage):null;
@@ -1502,8 +1520,12 @@ export function PendingDosesModal(props:PendingDosesModalProps){
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
  const premiumOwner=useRef<string|null>(null);
  if(!props.isOpen){premiumOwner.current=null;return null;}
+ // HF01: avoid mounting Macro02AuthorityHoldR5 on Frame 1 and abruptly switching to
+ // PremiumPendingDosesModal when this exact (user, person) scope was already observed
+ // as 'premium'. Writes stay strictly fail-closed because authorityPending remains true.
+ const observedPremium=Boolean(user?.id&&activePersonId&&getObservedMacro02UIMode(user.id,activePersonId)==='premium');
  const isolatedIndividual=mode==='hold'&&!!isolatedMedicationId&&isolatedMedicationId===props.isolatedMedicationId&&props.doses.length===1&&props.doses[0].medicamentoId!==isolatedMedicationId&&!!props.initialDoseKey;
- if(mode==='premium')premiumOwner.current=scope;
+ if(mode==='premium'||(mode==='checking'&&observedPremium))premiumOwner.current=scope;
  else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
  if(scope&&(isolatedIndividual||mode==='premium'||((mode==='checking'||mode==='unavailable')&&premiumOwner.current===scope)))return <PremiumPendingDosesModal key={scope} {...props} authorityPending={props.authorityPending||mode==='checking'||mode==='unavailable'} authorityUnavailable={props.authorityUnavailable||mode==='unavailable'}/>;
  if(mode==='hold'||mode==='checking'||mode==='unavailable'||props.authorityPending)return <Macro02AuthorityHoldR5 checking={mode==='checking'||(props.authorityPending&&!props.authorityUnavailable&&mode!=='hold')} unavailable={mode==='unavailable'||props.authorityUnavailable} onClose={props.onClose}/>;

@@ -384,6 +384,20 @@ function makeMemoryStorage() {
   assert.doesNotMatch(medDetalhes, /med\.horarios/);
   assert.match(medHist, /!searchParams\.get\("id"\)/);
   assert.doesNotMatch(navSrc, /"destinos"/);
+  // HF01/HF02/HF03 systemic recovery contracts (post-B2438 physical homologation)
+  assert.equal((pullSrc.match(/await runPullTasks\(\[/g) || []).length, 4);
+  const enrollmentSrc = fs.readFileSync(path.join(ROOT, "lib/sync/macro02-enrollment-r5.ts"), "utf8");
+  assert.match(enrollmentSrc, /Promise\.all\(\[/);
+  assert.match(enrollmentSrc, /DEADLINE_MS=8000/);
+  const pendingSrc = fs.readFileSync(path.join(ROOT, "components/PendingDosesModal.tsx"), "utf8");
+  assert.match(pendingSrc, /getObservedMacro02UIMode/);
+  assert.match(pendingSrc, /plannedDraftCache/);
+  const expPrefSrc = fs.readFileSync(path.join(ROOT, "components/ExperiencePreferencesProvider.tsx"), "utf8");
+  assert.match(expPrefSrc, /lastChoicesRef/);
+  const toggleSrc = fs.readFileSync(path.join(ROOT, "components/home/HomeEssentialToggleM118.tsx"), "utf8");
+  assert.match(toggleSrc, /useLayoutEffect/);
+  const cssSrc = fs.readFileSync(path.join(ROOT, "app/globals.css"), "utf8");
+  assert.match(cssSrc, /\[data-vault-home-optional-p6\]\s*\{\s*content-visibility:\s*auto/);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 + B2438 P0 contracts verified.");
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 + B2438 P0 + REAL-EXP-GOLD contracts verified.");

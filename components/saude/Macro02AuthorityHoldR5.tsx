@@ -12,7 +12,7 @@ export function Macro02AuthorityHoldR5({onClose,checking=false,unavailable=false
    <span className="min-w-0 flex-1 text-sm font-medium">Preparando registro…</span>
    {onClose&&<button type="button" aria-label="Fechar" onClick={onClose} className="grid min-h-11 min-w-11 place-items-center rounded-xl text-ink-muted"><X size={18}/></button>}
   </div>;
-  return onClose?<div role="dialog" aria-modal="true" aria-label="Preparando registro" className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{progress}</div>:<main className="flex min-h-[40vh] items-start justify-center bg-void px-4 pt-8">{progress}</main>;
+  return onClose?<div role="dialog" aria-modal="true" aria-label="Preparando registro" className="fixed inset-0 z-[100] flex items-end justify-center overscroll-none bg-void/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm">{progress}</div>:<main className="flex min-h-[40vh] items-start justify-center bg-void px-4 pt-8">{progress}</main>;
  }
  const title=unavailable?'Conferência temporariamente indisponível':'Novos registros temporariamente indisponíveis';
  const content=<div className="w-full max-w-md rounded-3xl border border-surface-border bg-surface p-5 text-ink-primary shadow-xl" aria-busy={checking}>
@@ -20,7 +20,7 @@ export function Macro02AuthorityHoldR5({onClose,checking=false,unavailable=false
   {unavailable&&!checking&&<button type="button" className="mt-4 flex min-h-11 w-full items-center justify-center rounded-2xl bg-ice px-4 text-sm font-semibold text-void" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button>}
   {!checking&&!unavailable&&<Link href={returnTo?withReturnTarget('/recuperacao',returnTo):'/recuperacao'} className="mt-4 flex min-h-11 items-center justify-center rounded-2xl border border-surface-border bg-void px-4 text-sm font-semibold text-ice" onClick={onClose}>Resolver acesso</Link>}
  </div>;
- return onClose?<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">{content}</div>:<main className="flex min-h-screen items-start justify-center bg-void px-4 pb-32 pt-8">{content}</main>;
+ return onClose?<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-center justify-center overscroll-none bg-void/80 p-4 backdrop-blur-sm">{content}</div>:<main className="flex min-h-screen items-start justify-center bg-void px-4 pb-32 pt-8">{content}</main>;
 }
 
 // Same read-only hold and authorized destinations as before. Use the app router
