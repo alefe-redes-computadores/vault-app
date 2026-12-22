@@ -1920,9 +1920,9 @@ async function performPullAllData(userId: string): Promise<void> {
       }),
       // M5 REAB parent
       () => processTable({
-        remoteTable: 'rehab_programs_m5',
-        queueTable: 'rehab_programs_m5',
-        localTable: db.rehab_programs_m5,
+        remoteTable:'rehab_programs_m5',
+        queueTable:'rehab_programs_m5',
+        localTable:db.rehab_programs_m5,
         query: async () => await readPostgrest(supabase.from('rehab_programs_m5').select('*').eq('user_id', userId)),
       }),
       // A5 parent
@@ -1996,39 +1996,39 @@ async function performPullAllData(userId: string): Promise<void> {
     await runPullTasks([
       // M5 REAB children
       () => processTable({
-        remoteTable: 'rehab_program_team_m5',
-        queueTable: 'rehab_program_team_m5',
-        localTable: db.rehab_program_team_m5,
+        remoteTable:'rehab_program_team_m5',
+        queueTable:'rehab_program_team_m5',
+        localTable:db.rehab_program_team_m5,
         query: async () => await readPostgrest(supabase.from('rehab_program_team_m5').select('*').eq('user_id', userId)),
       }),
       () => processTable({
-        remoteTable: 'rehab_sessions_m5',
-        queueTable: 'rehab_sessions_m5',
-        localTable: db.rehab_sessions_m5,
+        remoteTable:'rehab_sessions_m5',
+        queueTable:'rehab_sessions_m5',
+        localTable:db.rehab_sessions_m5,
         query: async () => await readPostgrest(supabase.from('rehab_sessions_m5').select('*').eq('user_id', userId)),
       }),
       () => processTable({
-        remoteTable: 'rehab_session_team_m5',
-        queueTable: 'rehab_session_team_m5',
-        localTable: db.rehab_session_team_m5,
+        remoteTable:'rehab_session_team_m5',
+        queueTable:'rehab_session_team_m5',
+        localTable:db.rehab_session_team_m5,
         query: async () => await readPostgrest(supabase.from('rehab_session_team_m5').select('*').eq('user_id', userId)),
       }),
       () => processTable({
-        remoteTable: 'rehab_origin_links_m5',
-        queueTable: 'rehab_origin_links_m5',
-        localTable: db.rehab_origin_links_m5,
+        remoteTable:'rehab_origin_links_m5',
+        queueTable:'rehab_origin_links_m5',
+        localTable:db.rehab_origin_links_m5,
         query: async () => await readPostgrest(supabase.from('rehab_origin_links_m5').select('*').eq('user_id', userId)),
       }),
       () => processTable({
-        remoteTable: 'rehab_session_events_m5',
-        queueTable: 'rehab_session_events_m5',
-        localTable: db.rehab_session_events_m5,
+        remoteTable:'rehab_session_events_m5',
+        queueTable:'rehab_session_events_m5',
+        localTable:db.rehab_session_events_m5,
         query: async () => await readPostgrest(supabase.from('rehab_session_events_m5').select('*').eq('user_id', userId)),
       }),
       () => processTable({
-        remoteTable: 'rehab_milestones_m5',
-        queueTable: 'rehab_milestones_m5',
-        localTable: db.rehab_milestones_m5,
+        remoteTable:'rehab_milestones_m5',
+        queueTable:'rehab_milestones_m5',
+        localTable:db.rehab_milestones_m5,
         query: async () => await readPostgrest(supabase.from('rehab_milestones_m5').select('*').eq('user_id', userId)),
       }),
       // A5 children

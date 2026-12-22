@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import { useModalGuard } from "@/hooks/useModalGuard";
 import { useAndroidModalViewport } from "@/hooks/useAndroidModalViewport";
-import { deliverAttachmentFile } from "@/lib/documents/attachment-delivery";
+import { deliverAttachmentFile, type DeliveryOutcome, type DeliveryPhase } from "@/lib/documents/attachment-delivery";
 import { loadPdfDocumentFromBytes, renderPdfPageToCanvas } from "@/lib/documents/pdf-canvas-renderer";
 import { isGenericAttachmentName } from "@/lib/health-documents/attachment-presentation-names";
 import { useToast } from "@/components/ToastProvider";
@@ -55,6 +56,9 @@ export function VaultAttachmentViewer({
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"download" | "share" | null>(null);
+  const [deliveryPhase, setDeliveryPhase] = useState<DeliveryPhase | null>(null);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [downloadedOutcomes, setDownloadedOutcomes] = useState<Record<string, DeliveryOutcome>>({});
   const [confirmExternal, setConfirmExternal] = useState(false);
   const pdfDocRef = useRef<Awaited<ReturnType<typeof loadPdfDocumentFromBytes>> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -72,6 +76,8 @@ export function VaultAttachmentViewer({
       setZoom(1);
       setPageNum(1);
       setErrorMsg(null);
+      setDeliveryError(null);
+      setDeliveryPhase(null);
       setConfirmExternal(false);
     }
   }, [open, initialIndex, items.length]);
@@ -170,52 +176,74 @@ export function VaultAttachmentViewer({
 
   if (!open || !portalReady || !current) return null;
 
+  const itemKey = `${current.id}:${current.url}`;
+  const savedOutcome = downloadedOutcomes[itemKey] ?? null;
+
+  const openSavedOutcome = (outcome: DeliveryOutcome) => {
+    if ((outcome.method === "documents" || outcome.method === "downloads") && outcome.uri) {
+      void import("@capacitor/share")
+        .then(({ Share }) => Share.share({ title: current.label, files: [outcome.uri!] }))
+        .catch(() => {
+          void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
+        });
+      return;
+    }
+    if (current.url) {
+      void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
+    }
+  };
+
+  const describeOutcome = (outcome: DeliveryOutcome): string => {
+    if (outcome.method === "documents") return `Salvo em Documentos/${outcome.path || `VAULT/${current.filename}`}`;
+    if (outcome.method === "downloads") return `Salvo em ${outcome.path || `Download/VAULT/${current.filename}`}`;
+    if (outcome.method === "cache-share") return "Escolha onde salvar o arquivo no aparelho.";
+    return "Download enviado ao navegador.";
+  };
+
   const handleDeliver = async (mode: "download" | "share") => {
     if (busyAction) return;
     setBusyAction(mode);
+    setDeliveryError(null);
+    setDeliveryPhase("fetching");
     try {
       const outcome = await deliverAttachmentFile({
         url: current.url,
         filename: current.filename,
         mode,
+        onProgress: setDeliveryPhase,
       });
       if (mode === "download") {
-        const openDownloaded = () => {
-          if ((outcome.method === "documents" || outcome.method === "downloads") && outcome.uri) {
-            void import("@capacitor/share")
-              .then(({ Share }) => Share.share({ title: current.label, files: [outcome.uri!] }))
-              .catch(() => {
-                void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
-              });
-            return;
-          }
-          if (current.url) {
-            void deliverAttachmentFile({ url: current.url, filename: current.filename, mode: "external" });
-          }
-        };
+        if (outcome.method === "documents" || outcome.method === "downloads" || outcome.method === "browser") {
+          setDownloadedOutcomes((prev) => ({ ...prev, [itemKey]: outcome }));
+        }
+        const canOpen = outcome.method === "documents" || outcome.method === "downloads" || (outcome.method === "browser" && Boolean(current.url));
         showToast(
-          outcome.method === "documents"
-            ? "Arquivo baixado · Documentos/VAULT"
-            : outcome.method === "downloads"
-              ? "Arquivo baixado · Downloads/VAULT"
-              : outcome.method === "cache-share"
-                ? "Escolha onde salvar o arquivo."
-                : "Download iniciado.",
+          describeOutcome(outcome),
           "success",
           6000,
-          outcome.method === "documents" || outcome.method === "downloads" || (outcome.method === "browser" && current.url)
-            ? { label: "Abrir arquivo", onClick: openDownloaded }
-            : undefined
+          canOpen ? { label: "Abrir arquivo", onClick: () => openSavedOutcome(outcome) } : undefined
         );
       } else {
         showToast("Compartilhamento pronto.", "success");
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Não foi possível concluir a ação.", "error");
+      const msg = err instanceof Error ? err.message : "Não foi possível concluir a ação.";
+      setDeliveryError(msg);
+      showToast(msg, "error");
     } finally {
+      setDeliveryPhase(null);
       setBusyAction(null);
     }
   };
+
+  const deliveryPhaseLabel =
+    deliveryPhase === "verifying"
+      ? "Confirmando gravação…"
+      : deliveryPhase === "saving"
+        ? "Salvando no aparelho…"
+        : busyAction === "share"
+          ? "Preparando compartilhamento…"
+          : "Obtendo arquivo…";
 
   return createPortal(
     <div
@@ -257,12 +285,22 @@ export function VaultAttachmentViewer({
           </div>
           <button
             type="button"
-            aria-label="Baixar arquivo"
+            aria-label={savedOutcome ? "Arquivo já salvo nesta sessão — baixar novamente" : "Baixar arquivo"}
             disabled={busyAction !== null}
             onClick={() => void handleDeliver("download")}
-            className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised text-ink-secondary disabled:opacity-45"
+            className={`grid size-11 shrink-0 place-items-center rounded-xl border disabled:opacity-45 ${
+              savedOutcome
+                ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
+                : "border-surface-border bg-surface-raised text-ink-secondary"
+            }`}
           >
-            {busyAction === "download" ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
+            {busyAction === "download" ? (
+              <Loader2 size={17} className="animate-spin" />
+            ) : savedOutcome ? (
+              <Check size={17} />
+            ) : (
+              <Download size={17} />
+            )}
           </button>
           <button
             type="button"
@@ -282,6 +320,53 @@ export function VaultAttachmentViewer({
             <ExternalLink size={16} />
           </button>
         </header>
+
+        {busyAction && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 border-b border-ice/25 bg-ice/10 px-4 py-2 text-xs text-ice"
+          >
+            <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{deliveryPhaseLabel}</span>
+          </div>
+        )}
+
+        {!busyAction && deliveryError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-coral/30 bg-coral/10 px-4 py-2 text-xs text-coral"
+          >
+            <span className="min-w-0 flex-1">{deliveryError}</span>
+            <button
+              type="button"
+              onClick={() => void handleDeliver("download")}
+              className="min-h-9 shrink-0 rounded-lg border border-coral/40 px-2.5 font-semibold text-coral"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
+        {!busyAction && !deliveryError && savedOutcome && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-400/25 bg-emerald-400/10 px-4 py-2 text-xs text-emerald-100"
+          >
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <Check size={14} className="shrink-0 text-emerald-300" aria-hidden="true" />
+              <span className="truncate">{describeOutcome(savedOutcome)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => openSavedOutcome(savedOutcome)}
+              className="min-h-9 shrink-0 rounded-lg bg-emerald-400/20 px-2.5 font-semibold text-emerald-100"
+            >
+              Abrir arquivo
+            </button>
+          </div>
+        )}
 
         {confirmExternal && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/25 bg-amber-500/10 px-4 py-2 text-xs text-amber-100">

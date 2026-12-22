@@ -30,16 +30,20 @@ export type DeliveryOutcome = {
   errorDetail?: string;
 };
 
+export type DeliveryPhase = "fetching" | "saving" | "verifying";
+
 export async function deliverAttachmentFile({
   blob,
   url,
   filename,
   mode = "download",
+  onProgress,
 }: {
   blob?: Blob | null;
   url?: string | null;
   filename: string;
   mode?: "download" | "share" | "external";
+  onProgress?: (phase: DeliveryPhase) => void;
 }): Promise<DeliveryOutcome> {
   const targetFilename = safeFilename(filename);
 
@@ -51,6 +55,7 @@ export async function deliverAttachmentFile({
 
   let resolvedBlob = blob ?? null;
   if (!resolvedBlob && url) {
+    onProgress?.("fetching");
     // Supabase Storage signed URLs are cross-origin from Capacitor localhost WebView.
     // Omit same-origin credentials for cross-origin URLs so CORS succeeds cleanly.
     let sameOrigin = false;
@@ -70,6 +75,7 @@ export async function deliverAttachmentFile({
   }
 
   if (Capacitor.isNativePlatform()) {
+    onProgress?.("saving");
     const base64 = await blobToBase64(resolvedBlob);
     if (mode === "download") {
       const candidates: Array<{
@@ -89,6 +95,7 @@ export async function deliverAttachmentFile({
             directory: candidate.directory,
             recursive: true,
           });
+          onProgress?.("verifying");
           const stat = await Filesystem.stat({
             path: candidate.path,
             directory: candidate.directory,

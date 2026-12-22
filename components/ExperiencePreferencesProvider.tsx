@@ -50,9 +50,8 @@ function ScopedPreferences({userId,children}:{userId:string;children:ReactNode})
     const token=lifetime.current;
     const current=()=>token!==null&&lifetime.current===token;
     if(!ready||!current()||pending.current.has(key))return;
-    pending.current.add(key);
+    pending.current.add(key);setBusy([...pending.current]);
     startTransition(()=>{
-      setBusy([...pending.current]);
       setOptimistic(prev=>({...prev,[key]:value}));
       if(key==="home_mode")clearHomeReveal();
     });
