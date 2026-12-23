@@ -126,9 +126,13 @@ const MAX_BACKOFF_MS = SYNC_MAX_BACKOFF_MS;
 let globalProcessingPromise:
   Promise<SyncProcessResult> | null =
   null;
-// LF-S01: Coalesce follow-up push requests enqueued while a pass is in flight
+// LF-S01 / P0 B2439: Coalesce follow-up push requests enqueued while a pass is in flight
 // so a newly saved preference or dose never waits up to SYNC_MAX_BACKOFF_MS (60s).
+// Each sync:process Event MUST be handled once across all mounted useSyncQueue() hooks;
+// otherwise sibling listeners echo the same event, set pendingFollowUpPush = true, and
+// trigger an infinite self-sustaining loop even when db.syncQueue is empty.
 let pendingFollowUpPush = false;
+const handledSyncProcessEvents = new WeakSet<Event>();
 
 // ============================================================
 // TIPOS
@@ -6155,7 +6159,11 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
             navigator.onLine
           ) {
             pendingFollowUpPush = false;
-            window.dispatchEvent(new Event("sync:process"));
+            void db.syncQueue.count().then((remainingCount) => {
+              if (remainingCount > 0 && navigator.onLine) {
+                window.dispatchEvent(new Event("sync:process"));
+              }
+            }).catch(() => {});
           }
         }
       },
@@ -6249,13 +6257,20 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   useEffect(
     () => {
       const handleProcess =
-        () => {
+        (event: Event) => {
+          if (handledSyncProcessEvents.has(event)) {
+            return;
+          }
+          handledSyncProcessEvents.add(event);
           if (
             isOnline
           ) {
             void processQueue().then((result) => {
-              // LF-S02: Keep runtime sync truth aligned after automatic background push.
-              if (result.offline) return;
+              // LF-S02 / P0 B2439: Keep runtime sync truth aligned after automatic background push.
+              if (result.offline) {
+                setVaultSyncRuntime({ phase: "idle", error: null });
+                return;
+              }
               if (result.fatalError || result.permanentlyFailed > 0) {
                 setVaultSyncRuntime({
                   phase: "error",
@@ -6263,10 +6278,17 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 });
                 return;
               }
-              if (result.remaining === 0 && !getPullFailureMessage()) {
+              if (result.remaining > 0) {
+                setVaultSyncRuntime({ phase: "idle", error: null });
+                return;
+              }
+              if (!getPullFailureMessage()) {
                 setVaultSyncRuntime({ phase: "synced", error: null });
               }
-            }).catch(() => {});
+            }).catch((error: unknown) => {
+              const message = error instanceof Error ? error.message : "Não foi possível concluir a sincronização.";
+              setVaultSyncRuntime({ phase: "error", error: message });
+            });
           }
         };
 

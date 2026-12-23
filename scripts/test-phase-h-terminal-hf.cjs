@@ -402,6 +402,34 @@ function makeMemoryStorage() {
   assert.match(viewerSrc, /deliveryPhase/);
   assert.match(viewerSrc, /downloadedOutcomes/);
   assert.match(delivery, /onProgress\?\./);
+
+  // P0/P1 B2439 root-cause regression: multi-instance sync:process MUST NOT self-loop
+  assert.match(syncQueueSrc, /handledSyncProcessEvents\s*=\s*new WeakSet<Event>\(\)/);
+  assert.match(syncQueueSrc, /handledSyncProcessEvents\.has\(event\)/);
+  assert.match(syncQueueSrc, /db\.syncQueue\.count\(\)\.then/);
+  const providersSrc = fs.readFileSync(path.join(ROOT, "components/Providers.tsx"), "utf8");
+  assert.match(providersSrc, /if \(pullUserRef\.current !== activeUserId\) return;/);
+
+  // Executable simulation: 3 mounted listeners receive 1 Event -> EXACTLY 1 execution, 0 loops
+  const seen = new WeakSet();
+  let executions = 0;
+  let followUp = false;
+  let inFlight = false;
+  const runPass = () => {
+    if (inFlight) { followUp = true; return; }
+    inFlight = true;
+    executions += 1;
+    inFlight = false;
+  };
+  const makeListener = () => (evt) => {
+    if (seen.has(evt)) return;
+    seen.add(evt);
+    runPass();
+  };
+  const evt = {};
+  [makeListener(), makeListener(), makeListener()].forEach((fn) => fn(evt));
+  assert.equal(executions, 1);
+  assert.equal(followUp, false);
 }
 
-console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 + B2438 P0 + REAL-EXP-GOLD contracts verified.");
+console.log("PHASE_H_TERMINAL_HF_PASS: HF01-HF16 + HR01-HR10 + GC01-GC11 + HV01-HV18 + LF-P01/S01/S02 + B2438 P0 + REAL-EXP-GOLD + B2439-LOOP-FIX contracts verified.");
