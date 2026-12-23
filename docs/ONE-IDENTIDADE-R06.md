@@ -21,3 +21,12 @@ Confirmação visual do proprietário antes de publicar. APK não compilado; lau
 ## Abertura animada
 
 `BrandOpening` usa a geometria do master: entrada curta e, enquanto o app carrega de verdade, a barra da assinatura indica o carregamento. Sem espera artificial; respeita movimento reduzido. Usada na abertura, no carregamento e no login onde houver.
+
+## Continuidade (23/12/2026)
+
+- Nome de exibição "ONE VAULT" autorizado pelo dono; `appId`, assinatura, armazenamento, sessões e bancos inalterados. Frases de produto ("inteligência do Vault", "Vault Insight") mantidas.
+- Splash Android e WebView usam `#06090E` (fundo real do app) para não haver clarão.
+- Testado: `tsc` sem erros; `test-brand-r06`, identidade v25-4/v25-6; export Android (`CAPACITOR_BUILD=1`) aberto em navegador local, com fontes simuladas.
+- Falhas já existentes antes da identidade: `test-v36-final-r2-contract` (painel visual ausente) e `test-notificacoes-pre-apk-v25-5` (atalho ímpar); `test-v63-release-gate` falhava (causa não apurada).
+- **Pendente:** comparação antes/depois de toda a bateria `scripts/test-*` após o nome ONE VAULT (interrompida); APK e S24 Ultra não executados.
+- **Integração:** a branch parte de `main` (32066d9). Os donos das frentes em HOLD devem absorver estes commits sem reconstruir; sem merge ou publicação por esta sessão.

@@ -19,7 +19,7 @@ export function VaultStartupState({phase,slow=false,onRetry}:{phase:StartupPhase
   return <main className="vault-auth-surface relative flex min-h-[100dvh] items-center justify-center bg-void px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] text-ink-primary">
     <section className="w-full max-w-[360px] text-center">
       <BrandOpening size={144} loading={!unavailable} className="mx-auto mb-5 text-[#9180FF]" />
-      <p className="font-display text-3xl font-medium tracking-[.22em] text-ink-primary">VAULT</p>
+      <p className="font-display text-3xl font-medium tracking-[.22em] text-ink-primary">ONE VAULT</p>
       <p className="mt-3 text-sm leading-relaxed text-ink-muted">Sua saúde. Sua história. Sua vida.</p>
       <div role={phase === "error" ? "alert" : "status"} className="mt-12 flex flex-col items-center gap-4">
         {unavailable && <Icon size={24} className={phase === "error" ? "text-coral" : "text-amber-300"} aria-hidden="true" />}

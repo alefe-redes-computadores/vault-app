@@ -128,8 +128,8 @@ export default function LoginPage() {
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-ice/10 to-transparent" />
       <div className="relative mx-auto w-full max-w-md">
         {recovering?<header className="mb-5"><h1 className="font-display text-2xl font-semibold text-ink-primary">Recuperar senha</h1><p className="mt-1 text-sm text-ink-muted">Vault • Acesso seguro</p></header>:<header className="mb-5 text-center">
-          <img src="/icon-v2-192x192.png?v=r06" alt="Vault" width={72} height={72} className="mx-auto mb-2 h-[72px] w-[72px] object-contain" />
-          <h1 className="text-gradient font-display text-3xl font-semibold tracking-tight">Vault</h1>
+          <img src="/icon-v2-192x192.png?v=r06" alt="ONE VAULT" width={72} height={72} className="mx-auto mb-2 h-[72px] w-[72px] object-contain" />
+          <h1 className="text-gradient font-display text-3xl font-semibold tracking-tight">ONE VAULT</h1>
           <p className="mt-3 font-display text-lg font-semibold text-ink-primary">Sua saúde. Sua história. Sua vida.</p>
           <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-ink-muted">Tudo o que importa, protegido e conectado em um só lugar.</p>
         </header>}

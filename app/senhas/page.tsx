@@ -416,7 +416,7 @@ export default function PasswordsPage() {
         <ListPageHeader
           title="Senhas"
           subtitle={`${totalCount} ${credentialLabel}`}
-          badgeLabel="Vault"
+          badgeLabel="ONE VAULT"
           badgeColor="text-ice/90"
           icon={
             <KeyRound

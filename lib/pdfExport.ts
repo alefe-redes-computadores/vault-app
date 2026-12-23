@@ -70,7 +70,7 @@ function createPdf(
   pdf.setProperties({
     title,
     creator:
-      "Vault",
+      "ONE VAULT",
   });
 
   return pdf;

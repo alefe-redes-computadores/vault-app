@@ -375,7 +375,7 @@ export default function DiagnosticoPage() {
           <button onClick={() => router.replace("/mais")} aria-label="Voltar para Mais" className="rounded-xl border border-surface-border p-3">
             <ArrowLeft size={18} />
           </button>
-          <div><p className="font-mono text-[11px] uppercase tracking-[.25em] text-ice">Vault</p><h1 className="text-xl font-semibold">Central de Diagnóstico</h1></div>
+          <div><p className="font-mono text-[11px] uppercase tracking-[.25em] text-ice">ONE VAULT</p><h1 className="text-xl font-semibold">Central de Diagnóstico</h1></div>
         </header>
 
         {!isOnline && <div className="mt-5 flex gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4"><WifiOff className="shrink-0 text-amber-400" /><p className="text-sm text-ink-muted">Sem rede. Seus dados permanecem no aparelho e a fila será retomada quando a conexão voltar.</p></div>}
