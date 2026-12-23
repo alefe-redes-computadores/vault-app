@@ -1906,16 +1906,16 @@ async function performPullAllData(userId: string): Promise<void> {
     // then child tables after their parents are hydrated to preserve all invariants.
     await runPullTasks([
       () => processTable({
-        remoteTable:"versiculos",
-        queueTable:"versiculos",
-        localTable:db.versiculos,
+        remoteTable: "versiculos",
+        queueTable: "versiculos",
+        localTable: db.versiculos,
         query: async () => await readPostgrest(supabase.from("versiculos").select("*").eq("user_id", userId)),
       }),
       // M4 P2: pull owner-scoped, respeita fila local e tombstones; falha entra no gate crítico.
       () => processTable({
-        remoteTable:'surgery_consultation_links_m4',
-        queueTable:'surgery_consultation_links_m4',
-        localTable:db.surgery_consultation_links_m4,
+        remoteTable: 'surgery_consultation_links_m4',
+        queueTable: 'surgery_consultation_links_m4',
+        localTable: db.surgery_consultation_links_m4,
         query: async () => await readPostgrest(supabase.from('surgery_consultation_links_m4').select('*').eq('user_id', userId)),
       }),
       // M5 REAB parent
@@ -1974,21 +1974,21 @@ async function performPullAllData(userId: string): Promise<void> {
       }),
       // A1: after legacy providers, prescriptions and treatments are hydrated.
       () => processTable({
-        remoteTable:"a1_treatment_phases",
-        queueTable:"a1_treatment_phases",
-        localTable:db.a1_treatment_phases,
+        remoteTable: "a1_treatment_phases",
+        queueTable: "a1_treatment_phases",
+        localTable: db.a1_treatment_phases,
         query: async () => await readPostgrest(supabase.from("a1_treatment_phases").select("*").eq("user_id", userId)),
       }),
       () => processTable({
-        remoteTable:"a1_prescription_links",
-        queueTable:"a1_prescription_links",
-        localTable:db.a1_prescription_links,
+        remoteTable: "a1_prescription_links",
+        queueTable: "a1_prescription_links",
+        localTable: db.a1_prescription_links,
         query: async () => await readPostgrest(supabase.from("a1_prescription_links").select("*").eq("user_id", userId)),
       }),
       () => processTable({
-        remoteTable:"a1_supply_locations",
-        queueTable:"a1_supply_locations",
-        localTable:db.a1_supply_locations,
+        remoteTable: "a1_supply_locations",
+        queueTable: "a1_supply_locations",
+        localTable: db.a1_supply_locations,
         query: async () => await readPostgrest(supabase.from("a1_supply_locations").select("*").eq("user_id", userId)),
       }),
     ], 8);
