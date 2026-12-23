@@ -727,13 +727,13 @@ export function Providers({
       if (!isOnline || !user || !isPullDone) return;
       const activeUserId = user.id;
       void (async () => {
-        setVaultSyncRuntime({ phase: "pushing", error: null }, activeUserId);
+        setVaultSyncRuntime({ phase: "pushing", error: null });
         console.log("Executando push da fila de sincronização...");
         try {
           const result = await processQueue();
           if (pullUserRef.current !== activeUserId) return;
           if (result.offline) {
-            setVaultSyncRuntime({ phase: "idle", error: null }, activeUserId);
+            setVaultSyncRuntime({ phase: "idle", error: null });
             return;
           }
           // VAULT_SYNC_TERMINAL_STATE_V50_1_1
@@ -744,7 +744,7 @@ export function Providers({
               phase: "error",
               error: result.fatalError ||
                 "Há itens que precisam de revisão na sincronização.",
-            }, activeUserId);
+            });
             return;
           }
 
@@ -752,21 +752,21 @@ export function Providers({
             // Itens em backoff continuam preservados na fila, mas o
             // processador desta rodada já terminou. Não manter a interface
             // fingindo que existe um envio ativo.
-            setVaultSyncRuntime({ phase: "idle", error: null }, activeUserId);
+            setVaultSyncRuntime({ phase: "idle", error: null });
             return;
           }
 
           const partialPullIssue = getPullFailureMessage();
           if (partialPullIssue) {
-            setVaultSyncRuntime({ phase: "error", error: partialPullIssue }, activeUserId);
+            setVaultSyncRuntime({ phase: "error", error: partialPullIssue });
             return;
           }
-          setVaultSyncRuntime({ phase: "synced", error: null }, activeUserId);
+          setVaultSyncRuntime({ phase: "synced", error: null });
         } catch (error) {
           if (pullUserRef.current !== activeUserId) return;
           const message = error instanceof Error ? error.message : "Não foi possível concluir a sincronização.";
           console.error("Erro ao processar fila após o pull:", error);
-          setVaultSyncRuntime({ phase: "error", error: message }, activeUserId);
+          setVaultSyncRuntime({ phase: "error", error: message });
         }
       })();
     },
