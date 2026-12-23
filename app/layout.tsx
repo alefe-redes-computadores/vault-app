@@ -146,7 +146,7 @@ export default function RootLayout({
 
         <link
           rel="apple-touch-icon"
-          href="/apple-icon.png?v=2"
+          href="/apple-icon.png?v=r06"
         />
 
         <meta
@@ -171,7 +171,7 @@ export default function RootLayout({
 
         <meta
           name="msapplication-TileImage"
-          content="/icon-v2-512x512.png"
+          content="/icon-v2-512x512.png?v=r06"
         />
       </head>
 

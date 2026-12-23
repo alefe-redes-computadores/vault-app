@@ -158,9 +158,10 @@ jobs:
 
       - name: Gerar identidade visual Android
         run: |
-          test -f assets/icon.png
-          test -f assets/splash.png
-          npx @capacitor/assets generate --android
+          # Identidade ONE R06: saídas versionadas, apenas conferidas e copiadas.
+          node scripts/test-brand-r06.cjs
+          node scripts/apply-android-brand-r06.cjs
+          test -s android/app/src/main/res/drawable/ic_launcher_monochrome.xml
 
       - name: Sincronizar Capacitor
         run: npx cap sync android

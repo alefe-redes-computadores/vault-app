@@ -21,7 +21,7 @@ export function VaultStartupState({phase,slow=false,onRetry}:{phase:StartupPhase
         <span className="absolute inset-0 rounded-full border border-ice/10" aria-hidden="true"/>
         <span className="absolute inset-3 rounded-full border border-ice/15" aria-hidden="true"/>
         <span className="absolute inset-6 rounded-full bg-ice/[.09]" aria-hidden="true"/>
-        <img src="/icon-v2-192x192.png" alt="" width={96} height={96} className="relative size-24 object-contain" aria-hidden="true"/>
+        <img src="/icon-v2-192x192.png?v=r06" alt="" width={96} height={96} className="relative size-24 object-contain" aria-hidden="true"/>
       </div>
       <p className="font-display text-3xl font-medium tracking-[.22em] text-ink-primary">VAULT</p>
       <p className="mt-3 text-sm leading-relaxed text-ink-muted">Sua saúde. Sua história. Sua vida.</p>
