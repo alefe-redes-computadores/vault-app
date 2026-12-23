@@ -17,3 +17,7 @@ Determinação do proprietário (23/12/2026). Os masters são autoridade visual 
 ## Pendente
 
 Confirmação visual do proprietário antes de publicar. APK não compilado; launcher, notificação real, splash e atualização in-place exigem homologação física. Os workflows de laboratório antigos (`guardian-*`) ainda usam a geração anterior.
+
+## Abertura animada
+
+`BrandOpening` usa a geometria do master: entrada curta e, enquanto o app carrega de verdade, a barra da assinatura indica o carregamento. Sem espera artificial; respeita movimento reduzido. Usada na abertura, no carregamento e no login onde houver.

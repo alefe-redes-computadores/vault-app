@@ -21,7 +21,7 @@ expect(layout.includes('/apple-icon.png?v=r06'), "Apple icon incorreto");
 expect(!layout.includes("icon-144x144"), "Referência antiga de 144 px permaneceu");
 expect(login.includes('/icon-v2-192x192.png'), "Login não usa a identidade nova");
 expect(!login.includes("ring-gradient glow-ice mb-4"), "Moldura antiga permaneceu no login");
-expect(splash.includes('/icon-v2-192x192.png'), "Splash React não usa a identidade nova");
+expect(splash.includes('<BrandOpening') && read("components/brand/BrandOpening.tsx").includes('r06-bar'), "Splash React não usa a identidade nova");
 expect(!splash.includes("ring-gradient glow-ice flex h-[72px]"), "Moldura antiga permaneceu no splash");
 expect(sw.includes('vault-shell-v25-7'), "Cache do SW não mudou");
 expect(sw.includes('/icon-maskable-v2-1024x1024.png'), "SW não inclui maskable novo");
