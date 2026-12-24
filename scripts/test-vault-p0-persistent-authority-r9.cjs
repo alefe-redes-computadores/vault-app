@@ -26,7 +26,7 @@ function load(rel){const filename=path.resolve(root,rel);if(cache.has(filename))
  if(id==='@/lib/supabase/client')return {supabase};
  if(id==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:session.user},error:null})};
  if(id==='@/lib/sync/macro02-atomic')return load('lib/sync/macro02-atomic.ts');
- if(id.startsWith('@/')||id.startsWith('.')){const base=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(filename),id);for(const f of [base,base+'.ts',base+'.tsx',path.join(base,'index.ts')])if(fs.existsSync(f)&&fs.statSync(f).isFile())return load(f);}
+ if(id.startsWith('@/')||id.startsWith('.')){const base=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(filename),id);for(const f of [base,base+'.ts',base+'.tsx',path.join(base,'index.ts')])if(fs.existsSync(f)&&fs.statSync(f).isFile())return f.endsWith('.json')?{__esModule:true,default:JSON.parse(fs.readFileSync(f,'utf8'))}:load(f);}
  return req(id);
 };mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,filename);return mod.exports;}
 const {atomicQueueKey}=load('lib/dose-premium/atomic-envelope.ts');
