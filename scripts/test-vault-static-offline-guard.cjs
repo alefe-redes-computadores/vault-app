@@ -24,7 +24,7 @@ try{
  for(const mode of ['web','android']){
   fs.rmSync(path.join(tmp,'out'),{recursive:true,force:true});
   for(const n of ['sw.js',fallback,'manifest.json'])write('out/'+n,fs.readFileSync(path.join(tmp,'public',n)));
-  for(const i of JSON.parse(fs.readFileSync(path.join(tmp,'public/manifest.json'))).icons||[])write('out'+i.src,'icon fixture');
+  for(const i of JSON.parse(fs.readFileSync(path.join(tmp,'public/manifest.json'))).icons||[])write('out'+i.src.split(/[?#]/)[0],'icon fixture');
   for(const r of routes)write('out/'+dest(r,mode),html);
   write('out/404.html',html);write('out/_next/static/chunk.js','chunk');
   process.env.CAPACITOR_BUILD=mode==='web'?'0':'1';process.env.VAULT_WEB_STATIC_BUILD=mode==='web'?'1':'0';process.env.NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=mode;
