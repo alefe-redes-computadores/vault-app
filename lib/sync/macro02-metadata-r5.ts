@@ -29,7 +29,7 @@ export async function sendMacro02MetadataR5(item:SyncQueueItem,uid:string):Promi
   try{return assertMacro02MetadataAck(intent,data);}catch{throw Error('M02_METADATA_TRANSPORT_ACK');}
  });
 }
-export async function finalizeMacro02MetadataR5(item:SyncQueueItem,ack:unknown):Promise<boolean>{
+export async function finalizeMacro02MetadataR5(item:SyncQueueItem,ack:unknown,assertRecoverySession:()=>void=()=>{}):Promise<boolean>{
  if(item.payload.macro02_compound!==undefined)throw Error("M02_COMPOUND_FINALIZE_REQUIRED");
  const intent=metadataIntentFromQueue(item);if(!intent)throw Error('M02_METADATA_INTENT');
  const recoveryId=item.payload.legacy_recovery_id;
@@ -38,7 +38,7 @@ export async function finalizeMacro02MetadataR5(item:SyncQueueItem,ack:unknown):
  // Keep exact original local bytes until the new receipt is consumed.
  let confirmedDates:Record<string,unknown>|undefined;
  return withSession(intent.account_id,(guard,account)=>finalizeMacro02MetadataReceipt({
-  assertSession:guard,authenticatedAccount:account,
+  assertSession:()=>{assertRecoverySession();guard();},authenticatedAccount:account,
   transaction:run=>db.transaction('rw',[db.syncQueue,...RESIDUAL_TABLES.map(t=>db.table(t)),...(archive?[archive]:[])],run),
   queue:id=>db.syncQueue.get(id),row:async(t,id)=>{
    const row=await db.table(t).get(id);

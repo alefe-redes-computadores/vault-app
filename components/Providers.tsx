@@ -1400,7 +1400,7 @@ export function Providers({
         <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))]">
           <div className="mb-8">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-ice/20 bg-ice/10"><span className="font-display text-lg font-bold text-ice">V</span></div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-ice/80">Vault</p>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-ice/80">ONE VAULT</p>
             <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary">Quem está usando o Vault?</h1>
             <p className="mt-2 text-sm leading-6 text-ink-muted">Escolha o perfil para abrir os dados corretos.</p>
           </div>

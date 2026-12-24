@@ -44,6 +44,7 @@ export async function runQueueDispatchR5(item:SyncQueueItem,uid:string,host:{
  pendingPredecessor:()=>Promise<boolean>;
  dispatch:()=>Promise<boolean>;
  recoverCommitted?:(enrollment:Enrollment)=>Promise<boolean>;
+ recoverBlocked?:(enrollment:Enrollment)=>Promise<boolean>;
  allowIsolatedDose?:(enrollment:Enrollment)=>Promise<boolean>;
  /** Incomplete read is never ordinary/global authorization or recovery. */
  requireIsolated?:boolean;
@@ -64,6 +65,7 @@ export async function runQueueDispatchR5(item:SyncQueueItem,uid:string,host:{
    if(!enrollment||(reason!==null&&reason!=='authority')||!host.allowIsolatedDose||!await host.allowIsolatedDose(enrollment))return blocked(reason??'authority');
   }else if(reason&&!(reason==='authority'&&enrollment&&host.allowIsolatedDose&&await host.allowIsolatedDose(enrollment))){
    if(reason==='authority'&&enrollment&&host.recoverCommitted&&await host.recoverCommitted(enrollment))return {kind:'attempted',finalized:true};
+   if(reason==='authority'&&enrollment&&host.recoverBlocked&&await host.recoverBlocked(enrollment))return {kind:'attempted',finalized:true};
    return blocked(reason);
   }
  }

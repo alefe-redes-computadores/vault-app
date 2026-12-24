@@ -708,7 +708,7 @@ function VaultMembersContent() {
 
             <div className="min-w-0">
               <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-ice/90">
-                Vault
+                ONE VAULT
               </p>
 
               <h1 className="max-w-[220px] truncate font-display text-xl font-semibold text-ink-primary">

@@ -5579,6 +5579,24 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 }
               }
 
+              // One bounded receipt-only pass for previously blocked/failed
+              // protected intentions. Never reset their retry budget.
+              const recoveryChecked=new Set<string>();
+              if(!independentOwner){
+                const blockedAuthority=(await readMacro02AuthorityQueue()).filter(row=>row.payload?.user_id===authenticatedUser.id&&(row.eligibility_block==='authority'||row.failed));
+                if(blockedAuthority.length){
+                  const {readMacro02EnrollmentR5}=await import('@/lib/sync/macro02-enrollment-r5');
+                  const enrollment=await readMacro02EnrollmentR5(authenticatedUser.id).catch(()=>null);
+                  if(enrollment?.state==='premium'){
+                    const {recoverBlockedReceiptR9}=await import('@/lib/sync/persistent-authority-recovery-r9');
+                    for(const row of blockedAuthority.slice(0,8)){
+                      if(!row.id)continue;recoveryChecked.add(row.id);
+                      if(await recoverBlockedReceiptR9(row,authenticatedUser.id,enrollment)){result.succeeded++;result.processed++;}
+                    }
+                  }
+                }
+              }
+
               const queue =
                 await db.syncQueue
                   .toCollection()
@@ -5898,6 +5916,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     recoverCommitted:async enrollment=>{
                       const {recoverCommittedAuthorityIntentR5}=await import('@/lib/sync/macro02-authority-recovery-r5');
                       return recoverCommittedAuthorityIntentR5(item,authenticatedUser.id,enrollment);
+                    },
+                    recoverBlocked:async enrollment=>{
+                      if(!item.id||recoveryChecked.has(item.id)||recoveryChecked.size>=8)return false;
+                      recoveryChecked.add(item.id);
+                      const {recoverBlockedReceiptR9}=await import('@/lib/sync/persistent-authority-recovery-r9');
+                      return recoverBlockedReceiptR9(item,authenticatedUser.id,enrollment);
                     },
                     pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
                     dispatch:async()=>{

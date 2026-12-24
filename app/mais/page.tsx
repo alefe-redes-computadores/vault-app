@@ -704,7 +704,7 @@ export default function MaisPage() {
         !granted
       ) {
         showError(
-          "Notificações bloqueadas. No Android, abra Configurações > Apps > Vault > Notificações."
+          "Notificações bloqueadas. No Android, abra Configurações > Apps > ONE VAULT > Notificações."
         );
 
         return;

@@ -39,7 +39,7 @@ try{
 }finally{fs.rmSync(tmp,{recursive:true,force:true});for(const [k,v] of Object.entries(env)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 
 (async()=>{
- const origin='https://vault.example',shell='vault-shell-v25-6',legacy='vault-shell-v24',other='another-app';
+ const origin='https://vault.example',shell='vault-shell-v25-7',legacy='vault-shell-v24',other='another-app';
  const stores=new Map(),events={},calls=[];let network=true,control='public, max-age=60',quota=false;
  const req=(s,mode='navigate',headers={})=>({url:new URL(s,origin).href,mode,method:'GET',headers:new Headers(headers)});
  const key=r=>typeof r==='string'?new URL(r,origin).href:r.url;

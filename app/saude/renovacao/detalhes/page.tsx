@@ -559,7 +559,7 @@ function DetalhesRenovacaoContent() {
                 <p
                   className={`font-mono text-[11px] uppercase tracking-[0.28em] ${theme.textClass}`}
                 >
-                  Vault
+                  ONE VAULT
                 </p>
 
                 <h1 className="mt-0.5 min-w-0 break-words font-display text-lg font-semibold leading-snug text-ink-primary">

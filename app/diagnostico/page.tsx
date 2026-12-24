@@ -133,6 +133,13 @@ export default function DiagnosticoPage() {
     : [], [queueRows,user?.id]);
   const unknownOwnerQueue = user?.id ? (queueRows ?? []).filter(item=>typeof item.payload.user_id!=="string"||!item.payload.user_id).length : 0;
   const queueKnown=queueRows!==undefined;
+  const [authorityEvidence,setAuthorityEvidence]=useState<{owner:string;report:unknown}|null>(null);
+  const [authorityReading,setAuthorityReading]=useState(false);
+  const readAuthorityEvidence=async()=>{
+    if(!user?.id||authorityReading)return;
+    const owner=user.id;setAuthorityReading(true);setAuthorityEvidence(null);
+    try{const {inspectPersistentAuthorityR9}=await import('@/lib/sync/persistent-authority-recovery-r9');setAuthorityEvidence({owner,report:await inspectPersistentAuthorityR9(owner)});}catch{showToast('Evidência indisponível. Os registros permanecem preservados.','error');}finally{setAuthorityReading(false);}
+  };
   const [operationHistory,setOperationHistory]=useState<{owner?:string;entries:OperationEvidence[]}>({entries:[]});
   useEffect(()=>{
     const refresh=()=>setOperationHistory({owner:user?.id,entries:readOperationEvidence(user?.id)});
@@ -395,7 +402,7 @@ export default function DiagnosticoPage() {
           <button onClick={() => router.replace("/mais")} aria-label="Voltar para Mais" className="rounded-xl border border-surface-border p-3">
             <ArrowLeft size={18} />
           </button>
-          <div><p className="font-mono text-[11px] uppercase tracking-[.25em] text-ice">Vault</p><h1 className="text-xl font-semibold">Central de Diagnóstico</h1></div>
+          <div><p className="font-mono text-[11px] uppercase tracking-[.25em] text-ice">ONE VAULT</p><h1 className="text-xl font-semibold">Central de Diagnóstico</h1></div>
         </header>
 
         {!isOnline && <div className="mt-5 flex gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4"><WifiOff className="shrink-0 text-amber-400" /><p className="text-sm text-ink-muted">Sem rede. Seus dados permanecem no aparelho e a fila será retomada quando a conexão voltar.</p></div>}
@@ -422,6 +429,7 @@ export default function DiagnosticoPage() {
         <p className="mt-2 px-1 text-[10px] leading-relaxed text-ink-muted">Esta tela nunca descarta itens. Toda nova tentativa passa pela fila oficial e mantém o funcionamento offline.</p>
         <SyncDoseRefreshSummary userId={user?.id} />
         {user?.id&&queue.some(item=>item.eligibility_block==="authority")&&<Macro02ActiveDeviceVerificationR5 uid={user.id} synchronize={syncNow} syncBusy={syncBusy}/>}
+        {(unknownOwnerQueue>0||queue.some(item=>item.eligibility_block==='authority'||item.eligibility_block==='ambiguous'||item.failed))&&<section className="mt-4 rounded-[20px] border border-surface-border bg-surface p-3.5"><h2 className="font-semibold">Pendências de acesso</h2><p className="mt-1 text-xs text-ink-muted">A confirmação do registro e a autorização do aparelho são verificações distintas. A fila permanece preservada quando a prova não é suficiente.</p><button type="button" disabled={authorityReading||!isOnline} onClick={()=>void readAuthorityEvidence()} className="mt-3 rounded-xl border border-surface-border px-3 py-2 text-sm">{authorityReading?'Consultando evidências…':'Ver evidências da pendência'}</button>{authorityEvidence&&authorityEvidence.owner===user?.id&&<details className="mt-3" open><summary className="text-xs text-ink-secondary">Diagnóstico sem dados pessoais</summary><pre className="mt-2 whitespace-pre-wrap break-all text-[10px] text-ink-muted">{JSON.stringify(authorityEvidence.report,null,2)}</pre></details>}</section>}
 
         <section className="mt-4 rounded-[20px] border border-surface-border bg-surface p-4" aria-label="Operações recentes">
           <h2 className="font-semibold">Operações recentes e falhas</h2>
