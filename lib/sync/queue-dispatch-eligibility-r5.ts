@@ -42,6 +42,7 @@ export async function runQueueDispatchR5(item:SyncQueueItem,uid:string,host:{
  readEnrollment:()=>Promise<Enrollment>;
  readAuthorityRows:()=>Promise<readonly PendingItem[]>;
  pendingPredecessor:()=>Promise<boolean>;
+ recoverBlocked?:(enrollment:Enrollment)=>Promise<boolean>;
  dispatch:()=>Promise<boolean>;
 }):Promise<DispatchOutcome>{
  const blocked=async(reason:Block):Promise<DispatchOutcome>=>await markQueueEligibilityR5(item,reason)?{kind:"blocked",reason}:{kind:"superseded"};
@@ -55,6 +56,9 @@ export async function runQueueDispatchR5(item:SyncQueueItem,uid:string,host:{
    if(message.startsWith("M02_ENROLLMENT_"))return blocked("ambiguous");
   }
   const reason=classifyMacro02QueueEligibilityR5(enrollment,item,await host.readAuthorityRows(),uid);
+  // A receipt read is not a dispatch or grant. Only the exact existing
+  // finalizer may resolve the blocked intent; every other case remains held.
+  if(reason==='authority'&&enrollment&&host.recoverBlocked&&await host.recoverBlocked(enrollment))return {kind:'attempted',finalized:true};
   if(reason)return blocked(reason);
  }
  if(await host.pendingPredecessor())return blocked("dependency");

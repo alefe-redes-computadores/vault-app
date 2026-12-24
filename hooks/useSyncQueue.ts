@@ -12,6 +12,7 @@ import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentV
 import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueueFailureR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
+import {recoverBlockedReceiptR9} from "@/lib/sync/persistent-authority-recovery-r9";
 import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
@@ -5521,6 +5522,17 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
               });
 
+              // One bounded receipt-only pass for previously blocked/failed
+              // protected intentions. Never reset their retry budget.
+              const recoveryChecked=new Set<string>();
+              const blockedAuthority=(await readMacro02AuthorityQueue()).filter(row=>row.payload?.user_id===authenticatedUser.id&&(row.eligibility_block==='authority'||row.failed));
+              if(blockedAuthority.length){
+                const enrollment=await readMacro02EnrollmentR5(authenticatedUser.id).catch(()=>null);
+                if(enrollment?.state==='premium')for(const row of blockedAuthority.slice(0,8)){
+                  if(!row.id)continue;recoveryChecked.add(row.id);
+                  if(await recoverBlockedReceiptR9(row,authenticatedUser.id,enrollment)){result.succeeded++;result.processed++;}
+                }
+              }
               const queue =
                 await db.syncQueue
                   .toCollection()
@@ -5805,6 +5817,10 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
                     readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
                     readAuthorityRows:readMacro02AuthorityQueue,
+                    recoverBlocked:async enrollment=>{
+                      if(!item.id||recoveryChecked.has(item.id)||recoveryChecked.size>=8)return false;
+                      recoveryChecked.add(item.id);return recoverBlockedReceiptR9(item,authenticatedUser.id,enrollment);
+                    },
                     pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
                     dispatch:async()=>{
                     if(item.table==='edge_attachment_lab'){
