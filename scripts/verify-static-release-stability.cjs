@@ -22,7 +22,7 @@ function verify(root,mode){
  for(const p of ['login','auth/callback','onboarding','hoje','saude/tratamentos/detalhes','saude/medicamentos/detalhes','saude/fornecimento'])assert(set.has(pageFile(p)),'missing key route '+p);
  const manifest=JSON.parse(fs.readFileSync(path.join(out,'manifest.json'),'utf8'));
  for(const u of [manifest.start_url,...(manifest.shortcuts||[]).map(s=>s.url)]){assert(typeof u==='string'&&u.startsWith('/'),'invalid manifest URL');const route=new URL(u,'https://example.invalid').pathname.replace(/^\/|\/$/g,'');assert(set.has(pageFile(route)),'manifest route missing '+u)}
- for(const icon of manifest.icons||[])assert(set.has(icon.src.replace(/^\//,'')),'missing icon '+icon.src);
+ for(const icon of manifest.icons||[])assert(set.has(icon.src.split(/[?#]/)[0].replace(/^\//,'')),'missing icon '+icon.src);
  for(const name of ['sw.js','manifest.json','vault-offline-fallback.html'])assert(sha(path.join(root,'public',name))===sha(path.join(out,name)),'public asset drift '+name);
  let html=0,assets=0;for(const p of paths.filter(x=>x.endsWith('.html'))){const s=fs.readFileSync(path.join(out,p),'utf8');html++;for(const m of s.matchAll(/(?:src|href)=["'](\/_next\/static\/[^"'#?]+)(?:[^"']*)["']/g)){assert(set.has(decodeURIComponent(m[1].slice(1))),'missing static asset '+m[1]);assets++}}
  assert(assets>0,'no Next static assets referenced');
