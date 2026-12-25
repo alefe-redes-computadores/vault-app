@@ -1249,11 +1249,15 @@ export const doseLogsRepository = {
     const identities=inputs.map(collectiveDoseIdentity);
     const slots=inputs.map(input=>JSON.stringify([requireMedicamentoId(input.medicamentoId),requireDate(input.data),requireHorario(input.horario)]));
     if(new Set(slots).size!==slots.length)throw Error('Há registros repetidos na revisão.');
-    const authorities=await Promise.all(inputs.map(input=>prepareMacro02ClinicalWrite(user.id,{
-      personId:scope.person_id,medicationId:requireMedicamentoId(input.medicamentoId),
+    const medIds=inputs.map(input=>requireMedicamentoId(input.medicamentoId));
+    const uniqueMedIds=[...new Set(medIds)];
+    const uniqueAuthorities=await Promise.all(uniqueMedIds.map(medicationId=>prepareMacro02ClinicalWrite(user.id,{
+      personId:scope.person_id,medicationId,
     })));
+    const authorityByMed=new Map(uniqueMedIds.map((id,idx)=>[id,uniqueAuthorities[idx]]));
+    const authorities=medIds.map(id=>authorityByMed.get(id)!);
     const wall=Date.now(),mono=performance.now();
-    if(authorities.some(a=>a.writer!=='premium'||a.epoch!==authorities[0].epoch))throw Error('A autoridade da revisão mudou.');
+    if(uniqueAuthorities.some(a=>a.writer!=='premium'||a.epoch!==uniqueAuthorities[0].epoch))throw Error('A autoridade da revisão mudou.');
     const sync:CollectiveSyncWave={dirty:false,closed:false};
     return identities.map((identity,i)=>{
       const ticket=Object.freeze({kind:'collective-dose-preparation' as const});

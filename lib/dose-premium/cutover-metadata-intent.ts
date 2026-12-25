@@ -21,7 +21,8 @@ const only=(a:Row,b:Row,fields:readonly string[])=>{if(changed(a,b).some(k=>!fie
 const samePrefix=(before:unknown,after:unknown)=>{if(before!=null&&!Array.isArray(before)||after!=null&&!Array.isArray(after))return false;const a=(before??[]) as unknown[],b=(after??[]) as unknown[];return a.length<=b.length&&a.every((r,i)=>same(r,b[i]));};
 const plannedDose=(r:Row)=>r.dose_kind==='planned'&&missing(r,['tomado_em','ignorado_em','unidade_dose','unidade_dose_rotulo','fonte_unidade','estoque_movimento','farmaco_snapshot'])&&validDay(r.data)&&validHour(r.horario)&&quantity(r.quantidade);
 const purePrescription=(r:Row)=>missing(r,['data_aquisicao','tipo_aquisicao','quantidade','preco','lote','validade_produto']);
-const unresolvedWithdrawal=(r:Row)=>['agendada','cancelada','nao_realizada'].includes(String(r.status))&&missing(r,['renovacao_realizada_id','quantidade_retirada','realizada_em'])&&validDay(r.data)&&(r.horario==null||validHour(r.horario))&&quantity(r.quantidade_prevista);
+const unresolvedWithdrawal=(r:Row)=>['agendada','cancelada','nao_realizada'].includes(String(r.status))&&missing(r,['renovacao_realizada_id','quantidade_retirada','realizada_em'])&&validDay(r.data)&&(r.horario==null||r.horario===''||validHour(r.horario))&&quantity(r.quantidade_prevista);
+const deletableWithdrawal=(r:Row)=>['agendada','cancelada','nao_realizada'].includes(String(r.status))&&missing(r,['renovacao_realizada_id','quantidade_retirada','realizada_em'])&&validDay(r.data)&&(r.horario==null||r.horario===''||validHour(r.horario))&&(r.quantidade_prevista==null||r.quantidade_prevista===''||quantity(r.quantidade_prevista));
 const scope=(r:Row,uid:string)=>{if(!uuid(r.id)||r.user_id!==uid||!uuid(r.person_id))fail('SCOPE');};
 const medicationFields=['nome','dosagem','medico','farmacia','medico_id','farmacia_id','hospital_id','local_id','document_id','data_receita','proxima_renovacao','observacoes','tipo_receita','lembrete_receita_modo','lembrete_receita_data','tipo_uso','tipo_aquisicao','data_retorno_sus','forma_farmaceutica','cor_principal','cor_secundaria','status','estoque_horarios','formato','cores','motivo_descontinuacao','medico_descontinuacao_id','medico_descontinuacao_nome','substituido_por_id','data_descontinuacao','preco','historico_dosagens','catalog_snapshot','contexto_clinico_m1','cid_ids','tratamento_ids','updated_at'];
 const discontinuation=['status','data_descontinuacao','motivo_descontinuacao','medico_descontinuacao_id','medico_descontinuacao_nome','substituido_por_id','updated_at'];
@@ -69,7 +70,7 @@ export function validateMacro02MetadataChange(change:MetadataChange,uid:string):
   case 'prescription-delete':
    if(table!=='renovacoes'||!a||b||!purePrescription(a))fail('ACQUISITION_CORRECTION_REQUIRED');return;
   case 'withdrawal-plan':
-   if(table!=='retiradas'||a&&!unresolvedWithdrawal(a)||b&&!unresolvedWithdrawal(b))fail('WITHDRAWAL_FACT');
+   if(table!=='retiradas'||a&&!(b?unresolvedWithdrawal(a):deletableWithdrawal(a))||b&&!unresolvedWithdrawal(b))fail('WITHDRAWAL_FACT');
    if(a&&b){const reassign=a.medicamento_id!==b.medicamento_id;if(reassign&&(a.status!=='agendada'||b.status!=='agendada'||!missing(a,['renovacao_origem_id','fornecimento_id','fornecimento_ciclo_id'])||!missing(b,['renovacao_origem_id','fornecimento_id','fornecimento_ciclo_id'])))fail('WITHDRAWAL_REASSIGN');only(a,b,reassign?[...withdrawalFields,'medicamento_id']:withdrawalFields);if(!samePrefix(a.reagendamentos,b.reagendamentos)||!samePrefix(a.a3_location_changes,b.a3_location_changes))fail('WITHDRAWAL_HISTORY');}return;
   case 'withdrawal-annotate':
    if(table!=='retiradas'||!a||!b||a.status!=='realizada'||b.status!=='realizada')fail('WITHDRAWAL_ANNOTATE');only(a,b,['observacoes','updated_at']);return;

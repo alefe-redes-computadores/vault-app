@@ -1,7 +1,14 @@
 "use client";
 
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+
+export interface BatchProgressItem {
+  key: string;
+  label: string;
+  status: "checking" | "writing" | "saved" | "failed";
+  detail?: string;
+}
 
 export interface BatchProgressSheetProps {
   open: boolean;
@@ -9,83 +16,160 @@ export interface BatchProgressSheetProps {
   total: number;
   saved: number;
   failed: number;
+  items?: BatchProgressItem[];
+  checkMs?: number;
+  writeMs?: number;
   ariaLabel?: string;
 }
 
-export function BatchProgressSheet({
-  open,
+/** Single authoritative progress surface shared by inline modal flows
+ * (PendingDosesModal) and standalone bottom-sheet flows (/hoje, /revisao-retroativa). */
+export function BatchProgressContent({
   phase,
   total,
   saved,
   failed,
+  items,
+  checkMs,
+  writeMs,
   ariaLabel = "Processamento da revisão",
-}: BatchProgressSheetProps) {
+}: Omit<BatchProgressSheetProps, "open">) {
   const safeTotal = Math.max(1, total);
   const completed = Math.min(safeTotal, saved + failed);
   const remaining = Math.max(0, total - completed);
   const percent = Math.round((completed / safeTotal) * 100);
+  const allSavedLocal = phase === "writing" && remaining === 0 && failed === 0;
 
   return (
-    <BottomSheet isOpen={open} onClose={() => {}} height="auto" compact dismissible={false}>
-      <section aria-label={ariaLabel} className="space-y-3 py-1">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-400/12 text-emerald-300">
-            {phase === "writing" && remaining === 0 && failed === 0 ? (
-              <CheckCircle2 size={20} aria-hidden="true" />
-            ) : (
-              <Loader2 size={20} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            )}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p role="status" className="truncate text-sm font-semibold text-ink-primary">
-              {phase === "checking" ? "Conferindo horários e estoque" : "Salvando no aparelho"}
-            </p>
-            <p className="text-xs text-ink-muted">
-              {total} {total === 1 ? "selecionado" : "selecionados"}
+    <section
+      aria-label={ariaLabel}
+      data-phase={phase}
+      data-total={total}
+      data-saved={saved}
+      data-failed={failed}
+      data-check-ms={checkMs !== undefined ? Math.round(checkMs) : undefined}
+      data-write-ms={writeMs !== undefined ? Math.round(writeMs) : undefined}
+      className="space-y-3 rounded-2xl border border-emerald-400/20 bg-surface-raised p-3.5"
+    >
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-400/12 text-emerald-300">
+          {allSavedLocal ? (
+            <CheckCircle2 size={20} aria-hidden="true" />
+          ) : (
+            <Loader2 size={20} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p role="status" className="truncate text-sm font-semibold text-ink-primary">
+            {phase === "checking"
+              ? "Validando horários e estoque"
+              : allSavedLocal
+              ? "Salvo neste aparelho"
+              : "Salvando no aparelho"}
+          </p>
+          <p className="text-xs text-ink-muted">
+            {total} {total === 1 ? "selecionado" : "selecionados"}
+            {phase === "writing" ? " · sincronização em segundo plano" : ""}
+          </p>
+        </div>
+        {phase === "writing" && (
+          <div className="shrink-0 text-right tabular-nums">
+            <p className="text-sm font-bold text-ink-primary">
+              {saved}/{total}
             </p>
           </div>
-          {phase === "writing" && (
-            <div className="shrink-0 text-right tabular-nums">
-              <p className="text-sm font-bold text-ink-primary">
-                {saved}/{total}
-              </p>
-            </div>
-          )}
-        </div>
-
-        {phase === "checking" ? (
-          <>
-            <div
-              role="progressbar"
-              aria-label="Conferência em andamento"
-              className="h-2 overflow-hidden rounded-full bg-surface-raised"
-            >
-              <div className="h-full w-2/5 animate-pulse rounded-full bg-emerald-400/75 motion-reduce:animate-none" />
-            </div>
-            <p className="text-xs text-ink-secondary">Nenhum registro salvo nesta revisão.</p>
-          </>
-        ) : (
-          <>
-            <div
-              role="progressbar"
-              aria-label="Registros processados"
-              aria-valuemin={0}
-              aria-valuemax={total}
-              aria-valuenow={completed}
-              className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
-            >
-              <div
-                className="h-full rounded-full bg-emerald-400 transition-[width] duration-200 motion-reduce:transition-none"
-                style={{ width: `${percent}%` }}
-              />
-            </div>
-            <p role="status" className="text-xs text-ink-secondary tabular-nums">
-              {saved} {saved === 1 ? "salvo" : "salvos"} · {remaining} em andamento
-              {failed > 0 ? ` · ${failed} para revisar` : ""}
-            </p>
-          </>
         )}
-      </section>
+      </div>
+
+      {phase === "checking" ? (
+        <>
+          <div
+            role="progressbar"
+            aria-label="Validação em andamento"
+            className="h-2 overflow-hidden rounded-full bg-void/40"
+          >
+            <div className="h-full w-2/5 animate-pulse rounded-full bg-emerald-400/75 motion-reduce:animate-none" />
+          </div>
+          <p className="text-xs text-ink-secondary">
+            Conferindo unidade, horário e saldo antes de gravar neste aparelho.
+          </p>
+        </>
+      ) : (
+        <>
+          <div
+            role="progressbar"
+            aria-label="Registros processados"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={completed}
+            className="h-1.5 overflow-hidden rounded-full bg-void/40"
+          >
+            <div
+              className="h-full rounded-full bg-emerald-400 transition-[width] duration-200 motion-reduce:transition-none"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <p role="status" className="text-xs text-ink-secondary tabular-nums">
+            {saved} {saved === 1 ? "salvo localmente" : "salvos localmente"} · {remaining} em andamento
+            {failed > 0 ? ` · ${failed} para revisar` : ""}
+          </p>
+        </>
+      )}
+
+      {items && items.length > 0 && (
+        <ul className="max-h-44 space-y-1.5 overflow-y-auto overscroll-contain border-t border-surface-border/60 pt-2.5">
+          {items.map((item) => (
+            <li
+              key={item.key}
+              className="flex items-center gap-2 rounded-xl bg-void/30 px-2.5 py-1.5 text-xs"
+            >
+              {item.status === "saved" ? (
+                <CheckCircle2 size={14} className="shrink-0 text-emerald-300" aria-hidden="true" />
+              ) : item.status === "failed" ? (
+                <AlertCircle size={14} className="shrink-0 text-coral" aria-hidden="true" />
+              ) : (
+                <Loader2
+                  size={14}
+                  className={`shrink-0 animate-spin motion-reduce:animate-none ${
+                    item.status === "writing" ? "text-emerald-300" : "text-ink-muted"
+                  }`}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
+                {item.label}
+              </span>
+              <span className="shrink-0 text-[11px] text-ink-muted">
+                {item.status === "saved"
+                  ? "Salvo"
+                  : item.status === "failed"
+                  ? "Revisar"
+                  : item.status === "writing"
+                  ? "Salvando…"
+                  : "Validando…"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function BatchProgressSheet({
+  open,
+  ...props
+}: BatchProgressSheetProps) {
+  return (
+    <BottomSheet
+      isOpen={open}
+      onClose={() => {}}
+      height="auto"
+      compact
+      dismissible={false}
+      backdrop="soft"
+    >
+      <BatchProgressContent {...props} />
     </BottomSheet>
   );
 }

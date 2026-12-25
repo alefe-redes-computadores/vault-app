@@ -30,6 +30,7 @@ interface BottomSheetProps {
   hideFooterWhileTyping?: boolean;
   /** Nested editors with an explicit save/discard flow may block outside dismissal. */
   dismissible?: boolean;
+  backdrop?: "default" | "soft";
 
   height?:
     | "auto"
@@ -49,6 +50,7 @@ export function BottomSheet({
   hideFooterWhileTyping = false,
   height = "auto",
   dismissible = true,
+  backdrop = "default",
 }: BottomSheetProps) {
   const [portalReady, setPortalReady] = useState(false);
   const backdropPress=useRef<{id:number;x:number;y:number;released:boolean}|null>(null);
@@ -94,7 +96,7 @@ export function BottomSheet({
       ref={layerRef}
       data-keyboard-open={keyboardOpen ? "true" : "false"}
       style={layerStyle}
-      className="vault-modal-layer fixed inset-0 z-[100] flex items-end justify-center bg-black/75 px-0 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md animate-in fade-in duration-200 motion-reduce:animate-none sm:p-4"
+      className={`vault-modal-layer fixed inset-0 z-[100] flex items-end justify-center px-0 pt-[env(safe-area-inset-top,0px)] animate-in fade-in duration-200 motion-reduce:animate-none sm:p-4 ${backdrop === "soft" ? "bg-void/45 backdrop-blur-sm" : "bg-black/75 backdrop-blur-md"}`}
       onPointerDownCapture={event=>{
         backdropPress.current=null;
         if(dismissible&&event.isPrimary&&event.button===0&&event.target===event.currentTarget){

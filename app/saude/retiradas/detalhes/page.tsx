@@ -518,7 +518,7 @@ function DetalhesRetiradaContent() {
         );
 
         router.replace(
-          "/saude/retiradas"
+          backTarget || "/saude/retiradas"
         );
       } catch (
         error

@@ -62,7 +62,7 @@ import { medicationPending } from "@/lib/dose-premium/atomic-envelope";
 import {readMedicationQueueRowsMany} from "@/lib/sync/medication-chain";
 import {captureStockCount,explicitStockUnit,cycleIdentity,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { MedicationFormatIcon } from "@/components/saude/MedicationFormatIcon";
-import { BatchProgressSheet } from "@/components/ui/BatchProgressSheet";
+import { BatchProgressContent, type BatchProgressItem } from "@/components/ui/BatchProgressSheet";
 
 export type PendingDose = {
   review:HomeDoseReview;
@@ -366,7 +366,7 @@ function PremiumPendingDosesModal({
   const [isProcessingAll, setIsProcessingAll] = useState(false);
   const [collectiveReview,setCollectiveReview]=useState<ReviewSelectionR3|null>(null);
   const [collectiveResult,setCollectiveResult]=useState<{saved:number;unattempted:number;attention:number;errors:string[]}|null>(null);
-  const [collectiveProgress,setCollectiveProgress]=useState<{total:number;saved:number;failed:number;phase:"checking"|"writing"}|null>(null);
+  const [collectiveProgress,setCollectiveProgress]=useState<{total:number;saved:number;failed:number;phase:"checking"|"writing";items?:BatchProgressItem[];checkMs?:number;writeMs?:number}|null>(null);
   const collectiveOpen=collectiveReview!==null;
   const [amounts,setAmounts]=useState<Record<string,string>>({});
   const [collectiveChoices,setCollectiveChoices]=useState<ReviewTemporalDraftR3>({});
@@ -753,7 +753,11 @@ function PremiumPendingDosesModal({
           }
         }catch(error){fail(target,error);}
       }
-      if(targets.length>1)setCollectiveProgress({total:targets.length,saved:0,failed:0,phase:"writing"});
+      const tWriteStart=performance.now();
+      const itemStatus=new Map<string,BatchProgressItem>(
+        work.map(({value:{dose}})=>{const k=homeReviewKey(dose.review);return [k,{key:k,label:doseLabel(dose),status:"writing" as const}];})
+      );
+      if(targets.length>1)setCollectiveProgress({total:targets.length,saved:0,failed:0,phase:"writing",items:[...itemStatus.values()],writeMs:0});
       await runCollectiveStatusWaves(reviewScope,work,async({dose,resolution},ticket)=>{
         const key=homeReviewKey(dose.review);
         const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
@@ -761,11 +765,17 @@ function PremiumPendingDosesModal({
         assertHomeReviewScope(current.review,reviewScope,current);
         await onResolveDose(current,{...resolution,collectivePreparation:ticket},'collective');
         successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));
-        if(targets.length>1)setCollectiveProgress({total:targets.length,saved:successful.size,failed:failures.length,phase:"writing"});
+        itemStatus.set(key,{key,label:doseLabel(dose),status:"saved"});
+        if(targets.length>1)setCollectiveProgress({total:targets.length,saved:successful.size,failed:failures.length,phase:"writing",items:[...itemStatus.values()],writeMs:performance.now()-tWriteStart});
         if(resolution.kind!=='ignored'&&resolution.confirmation?.unit&&current.review.stockRow){
           try{rememberConfirmedAdministrationUnit(current.review.stockRow,reviewScope,resolution.confirmation.unit,window.localStorage);}catch{/* optional memory */}
         }
-      },({dose},error)=>{fail(dose,error);if(targets.length>1)setCollectiveProgress({total:targets.length,saved:successful.size,failed:failures.length,phase:"writing"});});
+      },({dose},error)=>{
+        fail(dose,error);
+        const key=homeReviewKey(dose.review);
+        itemStatus.set(key,{key,label:doseLabel(dose),status:"failed"});
+        if(targets.length>1)setCollectiveProgress({total:targets.length,saved:successful.size,failed:failures.length,phase:"writing",items:[...itemStatus.values()],writeMs:performance.now()-tWriteStart});
+      });
       if(successful.size>0)setResolvedInSession(value=>value+successful.size);
     }finally{setCollectiveProgress(null);resolutionLock.current=false;setIsProcessingAll(false);}
     setBulkTargets(rows=>rows.filter(row=>!successful.has(homeReviewKey(row.review))));
@@ -788,8 +798,18 @@ function PremiumPendingDosesModal({
     const selection=collectiveReview;
     const confirmedAt=new Date().toISOString(),today=getLocalTodayISO();
     const live=liveDosesRef.current.filter(dose=>!resolvedKeysRef.current.has(pendingDoseKey(dose)));
+    const tCheckStart=performance.now();
+    let checkMs=0;
+    let tWriteStart=0;
+    const itemStatus=new Map<string,BatchProgressItem>(
+      selection.keys.map(k=>{
+        const d=live.find(row=>homeReviewKey(row.review)===k);
+        return [k,{key:k,label:d?doseLabel(d):"Dose",status:"checking" as const}];
+      })
+    );
+    const snapshotItems=()=>[...itemStatus.values()];
     resolutionLock.current=true;setIsProcessingAll(true);setCollectiveError("");
-    setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"checking"});
+    setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"checking",items:snapshotItems()});
     const scrollBefore=dialogRef.current?.scrollTop??0;
     let stockIssue:string|undefined;
     let attempted=0;
@@ -826,9 +846,15 @@ function PremiumPendingDosesModal({
         const tickets=offset===0?await prepareCheckedCollectiveStatusWave(reviewScope,inputs,checkStock)
           :await doseLogsRepository.prepareCollectiveStatusWave(reviewScope,inputs);
         try{
-        if(offset===0)setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing"});
+        if(offset===0){
+          checkMs=performance.now()-tCheckStart;
+          tWriteStart=performance.now();
+          setCollectiveProgress({total:selection.keys.length,saved:0,failed:0,phase:"writing",items:snapshotItems(),checkMs});
+        }
         let waveSaved=0;
         for(const [index,{key,dose,confirmation,resolution}] of wave.entries()){
+        itemStatus.set(key,{key,label:doseLabel(dose),status:"writing"});
+        setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing",items:snapshotItems(),checkMs,writeMs:performance.now()-tWriteStart});
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
           if(!current||resolvedKeysRef.current.has(pendingDoseKey(current)))throw Error("A pendência mudou. Abra a revisão atual.");
@@ -836,15 +862,15 @@ function PremiumPendingDosesModal({
           attempted++;
           await onResolveDose(current,{...resolution,confirmedAt,confirmation,requireRegisteredStock:true,collectivePreparation:tickets[index]},"collective");
           successful.add(key);resolvedKeysRef.current.add(pendingDoseKey(current));waveSaved++;
+          itemStatus.set(key,{key,label:doseLabel(dose),status:"saved"});
           try{if(current.review.stockRow)rememberConfirmedAdministrationUnit(current.review.stockRow,reviewScope,confirmation.unit,window.localStorage);}catch{/* optional memory */}
         }catch(error){
           const message=operationFeedback(error,"Não foi possível confirmar o registro");
           failures.push(doseLabel(dose)+": "+message);
+          itemStatus.set(key,{key,label:doseLabel(dose),status:"failed",detail:message});
           setOccurrenceErrors(previous=>({...previous,[key]:message}));
         }
-        if(index===wave.length-1||(index+1)%2===0){
-          setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing"});
-        }
+        setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing",items:snapshotItems(),checkMs,writeMs:performance.now()-tWriteStart});
         }
         if(waveSaved>0)setResolvedInSession(count=>count+waveSaved);
         }finally{doseLogsRepository.releaseCollectiveStatusWave(tickets);}
@@ -1094,13 +1120,17 @@ function PremiumPendingDosesModal({
 
         {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Verificando se já é possível salvar…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
         {saving && !collectiveProgress && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>}
-        <BatchProgressSheet
-          open={Boolean(collectiveProgress)}
-          phase={collectiveProgress?.phase ?? "checking"}
-          total={collectiveProgress?.total ?? 0}
-          saved={collectiveProgress?.saved ?? 0}
-          failed={collectiveProgress?.failed ?? 0}
-        />
+        {collectiveProgress && (
+          <BatchProgressContent
+            phase={collectiveProgress.phase}
+            total={collectiveProgress.total}
+            saved={collectiveProgress.saved}
+            failed={collectiveProgress.failed}
+            items={collectiveProgress.items}
+            checkMs={collectiveProgress.checkMs}
+            writeMs={collectiveProgress.writeMs}
+          />
+        )}
 
         <div className="contents">
         {batchError && !bulkResolutionOpen && !stockConfirmationOpen && !selectedDose && <div className="rounded-xl border border-amber-400/25 px-3 py-2 text-xs text-ink-primary">

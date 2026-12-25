@@ -113,12 +113,13 @@ export function retireAcknowledgedHomeDoseDefault(review:HomeDoseReview,storage:
  if(!key||review.stockRow?.synced!==true||(review.habitual!==null&&!canonicalHomeDoseDefault(review)))return false;
  try{storage.removeItem(key);return true;}catch{return false;}
 }
-/** HF04: scoped device-local fallback when dosagem is blank, isolated by owner/person/med/presentation. */
+/** HF04/VT14: scoped device-local fallback when dosagem (or form) is blank,
+ * isolated strictly by owner/person/med/presentation. Never crosses medications. */
 export function scopedFallbackUnitKey(review:HomeDoseReview):string|null {
  const {user_id,person_id,medicamento_id}=review.scope;
  const row=review.stockRow;
  const presentation=review.presentation;
- return presentation&&presentation[0]&&!presentation[1]&&!review.blocked&&user_id&&person_id&&medicamento_id&&row?.id===medicamento_id&&row.user_id===user_id&&row.person_id===person_id
+ return presentation&&!presentation[1]&&!review.blocked&&user_id&&person_id&&medicamento_id&&row?.id===medicamento_id&&row.user_id===user_id&&row.person_id===person_id
    ? `vault:home-dose-unit-nodose:v1:${JSON.stringify([user_id,person_id,medicamento_id,...presentation])}`
    : null;
 }
