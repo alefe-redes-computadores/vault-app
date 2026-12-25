@@ -85,7 +85,7 @@ export function BatchProgressContent({
         <>
           <div
             role="progressbar"
-            aria-label="Validação em andamento"
+            aria-label="Conferência em andamento"
             className="h-2 overflow-hidden rounded-full bg-void/40"
           >
             <div className="h-full w-2/5 animate-pulse rounded-full bg-emerald-400/75 motion-reduce:animate-none" />

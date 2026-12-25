@@ -819,7 +819,7 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       const checking=processing.getByRole('progressbar',{name:'Conferência em andamento'});
       assert.equal(await checking.getAttribute('value'),null);
       assert.equal(await checking.getAttribute('aria-valuenow'),null);
-      assert(await processing.getByText('Nenhum registro salvo nesta revisão.',{exact:true}).isVisible());
+      assert(await processing.getByText('Conferindo unidade, horário e saldo antes de gravar neste aparelho.',{exact:true}).isVisible());
       assert.equal(await processing.getByRole('progressbar',{name:'Registros processados'}).count(),0);
       assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
       assert.equal(await processing.isVisible(),true);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
