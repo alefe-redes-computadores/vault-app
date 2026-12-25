@@ -75,7 +75,7 @@ function ScopedCount({owner,personId,id}:{owner?:string;personId:string|null;id:
     }
   }
 
-  return <PageTransition><main className="min-h-screen bg-void pb-32 text-ink-primary">
+  return <PageTransition><main className="min-h-[100dvh] bg-void pb-[max(8rem,env(safe-area-inset-bottom))] text-ink-primary">
     <header className="flex items-center gap-3 border-b border-surface-border/50 px-4 py-4 header-safe-top">
       <button type="button" aria-label="Voltar" onClick={() => router.push(returnTo)} className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised"><ArrowLeft size={18}/></button>
       <div className="min-w-0"><p className="font-mono text-[10px] uppercase tracking-widest text-ink-muted">Controle de estoque</p><h1 className="font-display text-lg font-bold">Informar saldo</h1></div>
@@ -87,7 +87,7 @@ function ScopedCount({owner,personId,id}:{owner?:string;personId:string|null;id:
       </div>
       <div className="rounded-[22px] border border-surface-border bg-surface p-4">
         <DecimalField label="Quantidade disponível agora" value={countText} unit={med?.estoque_unidade_medida||undefined} disabled={!med?.id||busy||needsReview} required placeholder="Ex.: 30 (ou 0, se confirmado)" error={error} onChange={raw=>{if(med?.id&&expectedRef.current?.id!==med.id)expectedRef.current={id:med.id,snapshot:captureStockCount(med)};setCountText(raw);setError("");}}/>
-        <p className="mt-2 text-xs leading-relaxed text-ink-muted">Registre a contagem que você verificou. Isso corrige apenas o saldo, não cria compra, retirada ou receita. Se comprou ou retirou unidades, utilize Repor estoque para registrar o evento real.</p>
+        <p className="mt-2 text-xs leading-relaxed text-ink-muted">A contagem ajusta apenas o saldo físico — não registra dose, compra ou retirada. Para novas entradas, use Repor estoque.</p>
         {needsReview&&<div className="mt-3 space-y-2"><p role="status" className="text-xs text-ink-muted">Confira o saldo registrado acima antes de repetir a operação.</p><Button type="button" variant="secondary" fullWidth disabled={!med?.id||busy} onClick={()=>{if(!med?.id)return;expectedRef.current={id:med.id,snapshot:captureStockCount(med)};setNeedsReview(false);setError("");}}>Rever saldo atual</Button></div>}
       </div>
       <Button type="button" fullWidth loading={busy} disabled={!med?.id||parsed.state!=="valid"||needsReview} onClick={confirm}><CheckCircle2 size={18}/> Confirmar contagem</Button>

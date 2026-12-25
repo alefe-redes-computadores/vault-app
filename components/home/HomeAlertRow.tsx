@@ -253,3 +253,30 @@ export function AlertRow({
     </button>
   );
 }
+
+/** VT05–VT09: single authoritative alert surface. Renders one card directly,
+ * or a contextual horizontal snap collection when multiple equivalent alerts exist. */
+export function AlertCollection({
+  alerts,
+  ariaLabel = "Alertas em destaque",
+}: {
+  alerts: readonly DashboardAlert[];
+  ariaLabel?: string;
+}) {
+  if (!alerts.length) return null;
+  if (alerts.length === 1) return <AlertRow alert={alerts[0]} />;
+  return (
+    <div
+      role="region"
+      aria-label={ariaLabel}
+      className="-mx-1 flex snap-x snap-mandatory gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-1"
+    >
+      {alerts.map((alert) => (
+        <div key={alert.id} className="w-[88%] max-w-[360px] shrink-0 snap-start">
+          <AlertRow alert={alert} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
