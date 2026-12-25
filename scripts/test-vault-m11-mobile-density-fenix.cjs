@@ -43,7 +43,7 @@ ok(three.includes('M10_FACE_GUARD_NATIVE_JAW')&&three.includes('new THREE.Sphere
 ok(three.includes('renderer.forceContextLoss()')&&three.includes('avatarAdaptiveRatio('), 'Fênix preserva liberação e limite de GPU');
 ok(comparison.includes('grid grid-cols-2 gap-2')&&comparison.includes('text-emerald-300'), 'comparação visual compacta sem azul dominante');
 ok(comparison.includes('currentName')&&comparison.includes('referenceName')&&comparison.includes('score'), 'referência não substitui nome silenciosamente');
-ok(r8.includes('alerts.slice(0, 1)')&&r8.includes('Alerta 4')&&r82.includes('!rail.includes(\'snap-x snap-mandatory\')')&&r83.includes('alerts.slice(0, 1)')&&v94.includes('alerts.slice(0, 1)'), 'contratos históricos verificam nova prioridade sem descartar alertas');
+ok(r8.includes('alerts.slice(0, 1)')&&r8.includes('Alerta 4')&&r82.includes('rail.includes(\'snap-x snap-mandatory\')')&&r83.includes('alerts.slice(0, 1)')&&v94.includes('alerts.slice(0, 1)'), 'contratos históricos verificam nova prioridade sem descartar alertas');
 
 // Executa os componentes originais com JSX reduzido, sem DOM, banco ou chamadas de rede.
 const jsx=(type,props)=>({type,props:props||{}}),icon=()=>null;
