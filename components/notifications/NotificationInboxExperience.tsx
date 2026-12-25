@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
-import {useRouter} from "next/navigation";
+import {useRouter,useSearchParams} from "next/navigation";
 import {Bell,BellRing,BellOff,Check,CheckCheck,ChevronRight,ChevronDown,CalendarDays,FlaskConical,Package,FileClock,FileText,Pill,HeartPulse,BrainCircuit,Stethoscope,Inbox,Search,Archive,SlidersHorizontal} from "lucide-react";
 import {BottomSheet} from "@/components/ui/BottomSheet";
 import {triggerHaptic} from "@/lib/haptics";
@@ -55,9 +55,12 @@ export function NotificationQuickMenu(){
  </BottomSheet></>;
 }
 export function NotificationInboxExperience(){
- const data=useNotificationInbox(),router=useRouter(),{isEnabled}=useNotificationPreference(),permission=useNotifications();
- const [search,setSearch]=useState(""),[tab,setTab]=useState<"all"|"unread"|"priority"|"routine"|"acquisition"|"documents"|"agenda"|"brain"|"history">("all"),[category,setCategory]=useState<InboxCategory|"all">("all"),[filterOpen,setFilterOpen]=useState(false);
- useEffect(()=>{setSearch("");setTab("all");setCategory("all");setFilterOpen(false);},[data.scope]);
+ const data=useNotificationInbox(),router=useRouter(),params=useSearchParams(),{isEnabled}=useNotificationPreference(),permission=useNotifications();
+ const validTabs=new Set(["all","unread","priority","routine","acquisition","documents","agenda","brain","history"]);
+ const requestedTab=params?.get("tab")??"";
+ const initialTab=(validTabs.has(requestedTab)?requestedTab:"all") as "all"|"unread"|"priority"|"routine"|"acquisition"|"documents"|"agenda"|"brain"|"history";
+ const [search,setSearch]=useState(""),[tab,setTab]=useState<"all"|"unread"|"priority"|"routine"|"acquisition"|"documents"|"agenda"|"brain"|"history">(initialTab),[category,setCategory]=useState<InboxCategory|"all">("all"),[filterOpen,setFilterOpen]=useState(false);
+ useEffect(()=>{setSearch("");setTab(initialTab);setCategory("all");setFilterOpen(false);},[data.scope,initialTab]);
  const {groups,collapsedDuplicates}=useMemo(()=>{
   const q=normalized(search.trim()),map=new Map<string,InboxCommunication[]>(),seenSignatures=new Set<string>();
   let collapsed=0;

@@ -194,11 +194,11 @@ export function AlertRow({
         );
       }}
       aria-label={`${getAlertKindLabel(alert.kind)}. ${alert.title}. ${alert.subtitle}. ${getAlertBadgeLabel(alert)}. Abrir detalhes`}
-      className="flex min-h-12 w-full min-w-0 items-center justify-between gap-3 rounded-[22px] border border-surface-border/65 bg-surface p-3.5 text-left shadow-sm transition-[background-color,transform,border-color] active:scale-[0.985] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+      className="flex min-h-14 w-full min-w-0 items-center justify-between gap-3 rounded-[22px] border border-surface-border/70 bg-surface p-4 text-left shadow-sm transition-[background-color,transform,border-color] active:scale-[0.985] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
           style={{
             backgroundColor:
               `${alert.color}18`,
@@ -212,18 +212,18 @@ export function AlertRow({
 
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-1.5">
-            <span className="rounded-md border border-surface-border/40 bg-surface-raised px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-ink-muted">
+            <span className="rounded-full border border-surface-border/60 bg-surface-raised px-2 py-0.5 text-[11px] font-medium leading-tight text-ink-muted">
               {getAlertKindLabel(
                 alert.kind
               )}
             </span>
           </div>
 
-          <p className="line-clamp-1 text-xs font-bold leading-tight text-ink-primary">
+          <p className="line-clamp-1 text-sm font-semibold leading-snug text-ink-primary">
             {alert.title}
           </p>
 
-          <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-ink-muted">
+          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">
             {alert.subtitle}
           </p>
         </div>
@@ -231,7 +231,7 @@ export function AlertRow({
 
       <div className="flex shrink-0 flex-col items-end gap-2">
         <span
-          className="whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold"
+          className="whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold leading-tight"
           style={{
             backgroundColor:
               `${alert.color}18`,
@@ -246,7 +246,7 @@ export function AlertRow({
         </span>
 
         <ChevronRight
-          size={14}
+          size={15}
           className="text-ink-faint"
         />
       </div>
