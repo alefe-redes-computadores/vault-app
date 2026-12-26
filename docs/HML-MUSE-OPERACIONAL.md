@@ -327,3 +327,29 @@ A auditoria direta da tabela `logs` (`source = 'edge_logs'`) revelou **todas** a
   - `N=8`: `17 -> 9` commits (**-47%**).
 - **Combinação de ambiente:** Frontend `https://vault-hml.vercel.app` em `586a98eb` (sem redeploy silencioso) + Supabase HML `hnjcjleecmczclhfbccr` em revisão `hml_m07`.
 - **HOLD mantido:** nova APK (`B2442` preservada), merge em `main`, migrations produtivas e produção.
+
+## 15. Fechamento de Contratos M07: Prova RX04, Gate 70×76×22 e Régua GOLD O4
+
+### Prova causal exata do documento original (`attachments_count = 0`) nos `edge_logs`
+- `17:50:32.346Z` — `public.documents` criado (`4d19f67e-d14d-4265-8aba-568fffa4f54e`, `attachments_count = 0`).
+- `17:54:24.437Z` — PDF (`686` bytes) salvo com sucesso em `storage.objects` (`vault-attachments`).
+- `17:54:26.137Z` a `17:55:49.183Z` — **8 chamadas consecutivas** a `POST /rest/v1/rpc/vault_rx04_update_document` retornaram **`404`** (antes da aplicação de `hml_m05`).
+- Após `hml_m05`, nenhuma nova tentativa partiu do cliente (item retido em backoff/erro local). O contrato ativo no HML confere exatamente as **17 colunas** de `DOCUMENT_ACK_COLUMNS` (`lib/sync/document-ack.ts:15`). Nenhuma edição artificial foi feita na linha ou na fila; um retry legítimo no cliente agora alcança a RPC real com CAS completo.
+
+### Reconciliação exata do gate `scripts/hml/check-pull-schema-parity.cjs`
+- **Pull (`lib/sync/pull.ts` + `CLINICAL_EXAM_TABLES_M1`):** **70** tabelas.
+- **Frontend direto (`.from(...)` em `lib/`, `hooks/`, `components/`, `app/`):** **76** tabelas.
+- **Delta não-pull (`13` tabelas):** `brain_active_probes`, `brain_active_probe_responses` e as `11` tabelas globais read-only `medication_*`. Todas presentes e certificadas sob `authenticated` no HML (**97** tabelas `public` totais, **0** sem RLS).
+- **RPCs (`22/22` classificadas, `0` sem classificação, `0` stubs inseguros):**
+  - **`required_legacy` (4/22 — todas ATIVAS e certificadas no HML):** `search_medication_catalog`, `vault_macro02_read_enrollment_r5`, `vault_rx04_update_document`, `vault_rx04_delete_document`.
+  - **`conditional_macro02_gen2` (10/22 — inativas enquanto `enrollment.state = 'legacy'`):** `vault_macro02_active_snapshot_r5`, `vault_macro02_commit_atomic_r5`, `vault_macro02_commit_compound_r6`, `vault_macro02_commit_metadata_r5`, `vault_macro02_read_active_receipts_r7`, `vault_macro02_read_dose_receipts`, `vault_macro02_read_legacy_evidence_r8`, `vault_macro02_read_stock_count_v51`, `vault_macro02_reconcile_legacy_r8`, `vault_macro02_rx04_contract_v1`.
+  - **`conditional_lab` (1/22):** `vault_macro02_cutover_snapshot_lab`.
+  - **`conditional_visual_cas` (1/22 — requer worker role `vault_visual_r03_worker`):** `vault_set_treatment_visual_r04`.
+  - **`conditional_no_canonical_migration` (6/22 — sem migration em `supabase/migrations/`):** `vault_hc_canonical_snapshot`, `vault_hc_review_apply`, `vault_hc_review_heads`, `vault_hc_review_read`, `vault_vital_meal_f2_review`, `vault_vital_recipe_f2_review`.
+
+### Régua GOLD O4 aplicada em `components/ui/BatchProgressSheet.tsx`
+- Alinhado ao contrato visual de referência (`O4 — Régua GOLD para o progresso das doses`):
+  - Contador proeminente **`{saved} de {total}`** + **`{percent}%`** acima da barra única `h-2`.
+  - Checklist vertical de 3 etapas distinguindo explicitamente **`Seleção conferida`**, **`Registrando doses`** (local) e **`Confirmação na nuvem`** (assíncrona/pendente — nunca declarada concluída no save local).
+  - Caixa de tranquilização: *"Os registros já salvos serão preservados caso a conexão seja interrompida."*
+- **Nota de publicação:** `https://vault-hml.vercel.app` permanece em `586a98eb` até liberação coordenada do lote com o Muse (zero micro-deploy silencioso). Merge, nova APK (`B2442` preservada), migrations produtivas e produção permanecem em **HOLD**.

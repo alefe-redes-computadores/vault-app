@@ -83,6 +83,10 @@ export function BatchProgressContent({
 
       {phase === "checking" ? (
         <>
+          <div className="flex items-baseline justify-between text-xs tabular-nums">
+            <span className="font-semibold text-ink-primary">Conferindo seleção</span>
+            <span className="text-ink-muted">{total} {total === 1 ? "item" : "itens"}</span>
+          </div>
           <div
             role="progressbar"
             aria-label="Conferência em andamento"
@@ -96,6 +100,12 @@ export function BatchProgressContent({
         </>
       ) : (
         <>
+          <div className="flex items-baseline justify-between tabular-nums">
+            <span className="text-base font-bold text-ink-primary">
+              {saved} de {total}
+            </span>
+            <span className="text-xs font-medium text-emerald-300">{percent}%</span>
+          </div>
           <div
             role="progressbar"
             aria-label="Registros processados"
@@ -110,11 +120,45 @@ export function BatchProgressContent({
             />
           </div>
           <p role="status" className="text-xs text-ink-secondary tabular-nums">
-            {saved} {saved === 1 ? "salvo localmente" : "salvos localmente"} · {remaining} em andamento
-            {failed > 0 ? ` · ${failed} para revisar` : ""}
+            {allSavedLocal
+              ? "Registros salvos neste aparelho · aguardando confirmação na nuvem"
+              : `${saved} ${saved === 1 ? "salvo localmente" : "salvos localmente"} · ${remaining} em andamento${failed > 0 ? ` · ${failed} para revisar` : ""}`}
           </p>
         </>
       )}
+
+      <ul aria-label="Etapas do registro" className="space-y-1.5 border-t border-surface-border/60 pt-2.5 text-xs">
+        <li className="flex items-center gap-2">
+          {phase === "checking" ? (
+            <Loader2 size={14} className="shrink-0 animate-spin text-emerald-300 motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={14} className="shrink-0 text-emerald-300" aria-hidden="true" />
+          )}
+          <span className={phase === "checking" ? "font-medium text-ink-primary" : "text-ink-secondary"}>
+            Seleção conferida
+          </span>
+        </li>
+        <li className="flex items-center gap-2">
+          {phase === "checking" ? (
+            <span className="inline-block size-3.5 shrink-0 rounded-full bg-ink-muted/35" aria-hidden="true" />
+          ) : allSavedLocal ? (
+            <CheckCircle2 size={14} className="shrink-0 text-emerald-300" aria-hidden="true" />
+          ) : (
+            <Loader2 size={14} className="shrink-0 animate-spin text-emerald-300 motion-reduce:animate-none" aria-hidden="true" />
+          )}
+          <span className={phase === "writing" ? "font-medium text-ink-primary" : "text-ink-muted"}>
+            Registrando doses
+          </span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span className="inline-block size-3.5 shrink-0 rounded-full bg-ink-muted/35" aria-hidden="true" />
+          <span className="text-ink-muted">Confirmação na nuvem</span>
+        </li>
+      </ul>
+
+      <div className="rounded-xl bg-emerald-400/10 px-3 py-2 text-[11px] leading-relaxed text-ink-secondary">
+        Os registros já salvos serão preservados caso a conexão seja interrompida.
+      </div>
 
       {items && items.length > 0 && (
         <ul className="max-h-44 space-y-1.5 overflow-y-auto overscroll-contain border-t border-surface-border/60 pt-2.5">
