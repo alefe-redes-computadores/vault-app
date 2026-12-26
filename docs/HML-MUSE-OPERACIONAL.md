@@ -292,3 +292,38 @@ A auditoria direta da tabela `logs` (`source = 'edge_logs'`) revelou **todas** a
   5. Isola por `user_id`/`person_id`.
   6. Mantém a pendência para nova tentativa em caso de falha transitória.
 - **Nota de governança:** `https://vault-hml.vercel.app` permanece em `586a98eb` (sem redeploy silencioso durante reteste ativo do Muse). A correção `hml_m06` já está ativa diretamente no banco HML `hnjcjleecmczclhfbccr`. Merge, nova APK (`B2442` preservada), migrations produtivas e produção permanecem em **HOLD**.
+
+## 14. Auditoria Preventiva Exaustiva (`hml_m07`), Verdade Remota e Benchmark GV03
+
+### Evidência pós-`hml_m06` nos `edge_logs` reais (`20:14Z–20:36Z`)
+- **`GET /rest/v1/vital_workout_sessions`** → **`200 OK`** (anteriormente `14x GET 400`).
+- **`GET /rest/v1/vital_nutrition_plan_versions`** → **`200 OK`** (anteriormente `14x GET 400`).
+- **`POST /auth/v1/token?grant_type=refresh_token`** → **`200 OK`**.
+- **Total de respostas HTTP `4xx/5xx` nessa janela:** **`0`** (`{"result":[]}`).
+
+### Verdade remota exata dos registros do Muse (sem alteração/reset/ACK fabricado)
+- **`storage.objects`:** PDF `95c3ce9f-1906-471d-ad59-a7ba087f6e17/saude/f11a5885-0513-49fe-9a7d-a5479a454902.pdf` (`686` bytes, `application/pdf`, `created_at = 2026-12-26T17:54:24.437Z`).
+- **`public.documents`:** `id = 4d19f67e-d14d-4265-8aba-568fffa4f54e` (`category_id = saude`, `type = laudo`, `created_at = 2026-12-26T17:50:32.346Z`, **`attachments_count = 0`**). O anexo já está no Storage privado, mas a atualização de metadados na linha `documents` ainda não recebeu ACK remoto — mantendo a operação original `DOCUMENTS` pendente no cliente.
+- **`public.medicamentos`:** `id = d031a212-2f76-4083-9cde-4efcf7ee013d` (`created_at = 2026-12-26T19:37:58.630Z`, `has_ctx_m1 = false`, `has_habitual_key = null`).
+
+### Paridade preventiva frontend × HML (`hml_m07_preventive_full_parity.sql`)
+- **Varredura estática completa** (`lib/`, `hooks/`, `components/`, `app/`): **77 tabelas** em `.from(...)` e **22 RPCs** em `.rpc(...)`.
+- **`hml_m07` aplicada e certificada sob `SET LOCAL ROLE authenticated`:**
+  - Criadas as **7 tabelas faltantes**: `brain_active_probes`, `brain_active_probe_responses` (RLS M153 P2 hardened), `medication_commercial_identities`, `medication_product_identity_memberships`, `medication_product_substances`, `medication_regulatory_rule_exceptions`, e `medication_use_evidence` (somente `authenticated` + `review_status = 'verified'`, zero escrita, revogada de `anon`).
+  - **Resultado HML:** **77/77 (100%)** tabelas frontend presentes; **97** tabelas `public` totais; **0** tabelas sem RLS; `evidence_anon_select = false`, `evidence_auth_insert = false`; `documents = 1`, `medicamentos = 1`, `storage.objects = 1`.
+- **Inventário honesto de RPCs (ZERO FALSE GREEN — sem stubs inseguros):**
+  - **Presentes e certificadas no HML (4/22):** `search_medication_catalog(p_query, p_limit, p_min_score)`, `vault_macro02_read_enrollment_r5()`, `vault_rx04_update_document(p_before, p_after)`, `vault_rx04_delete_document(p_before)`.
+  - **Ausentes no HML (18/22 — aguardam provisão das worker roles/SQL canônico completo, não simuladas):**
+    - `vault_hc_canonical_snapshot`, `vault_hc_review_apply`, `vault_hc_review_heads`, `vault_hc_review_read`
+    - `vault_macro02_active_snapshot_r5`, `vault_macro02_commit_atomic_r5`, `vault_macro02_commit_compound_r6`, `vault_macro02_commit_metadata_r5`, `vault_macro02_cutover_snapshot_lab`, `vault_macro02_read_active_receipts_r7`, `vault_macro02_read_dose_receipts`, `vault_macro02_read_legacy_evidence_r8`, `vault_macro02_read_stock_count_v51`, `vault_macro02_reconcile_legacy_r8`, `vault_macro02_rx04_contract_v1`
+    - `vault_set_treatment_visual_r04`
+    - `vault_vital_meal_f2_review`, `vault_vital_recipe_f2_review`
+
+### Benchmark comportamental GV03 (`scripts/test-gv03-batch-wave-behavioral.cjs`)
+- Mede os commits React da malha real de `components/PendingDosesModal.tsx` (`MAX_COLLECTIVE_WAVE`, guard `if (wave.length === 1)`):
+  - `N=1`: preserva feedback pré-gravação (sem regressão).
+  - `N=2`: `5 -> 3` commits (**-40%**).
+  - `N=4`: `9 -> 5` commits (**-44%**).
+  - `N=8`: `17 -> 9` commits (**-47%**).
+- **Combinação de ambiente:** Frontend `https://vault-hml.vercel.app` em `586a98eb` (sem redeploy silencioso) + Supabase HML `hnjcjleecmczclhfbccr` em revisão `hml_m07`.
+- **HOLD mantido:** nova APK (`B2442` preservada), merge em `main`, migrations produtivas e produção.
