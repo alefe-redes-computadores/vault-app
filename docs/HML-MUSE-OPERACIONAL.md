@@ -399,3 +399,25 @@ Distingue explicitamente:
 - **VD05 (Reconstrução independente):** exige perfil/incógnito **realmente limpo** (sem IndexedDB/localStorage compartilhados, exigindo login Google).
 - **VD06 (`AGENTS.md` + Gate):** adicionada **Regra 11** em `AGENTS.md`, criado `scripts/test-vd01-vd06-document-integrity.cjs` (`11/11 PASS`) e integrado ao gate de 7 camadas (`scripts/hml/verify-contract-layers.cjs`).
 - **Publicação:** `https://vault-hml.vercel.app` preservado em `586a98eb` até publicação cumulativa coordenada (zero micro-deploy silencioso). Nova APK (`B2442`), merge, migrations produtivas e produção permanecem em **HOLD**.
+
+## 18. Publicação Cumulativa HML (`1cecac73`) e Matriz de Re-homologação Muse
+
+### Identidade da candidata cumulativa HML
+- **SHA publicado:** `1cecac7352c04ada2c9573a69feaee4fb16494b5` (`140` commits desde B2428 `ce30081d`)
+- **Deployment Vercel (`vault-hml`):** `dpl_DuoahrgPEr3GDmq5GoAA9QynvoY7` (`https://vault-hml.vercel.app`)
+- **Supabase HML autorizado:** `hnjcjleecmczclhfbccr` (`vault-edge-lab`, revisão `hml_m07`, `97` tabelas `public`, `0` sem RLS)
+- **Fechamento adicional pré-deploy:** `components/galeria/DocumentViewer.tsx` atualizado para resolver PDF `<iframe>` e `<img>` via `downloadAuthorizedAttachmentIfPrivate()` + revogação segura de Blob URL + piso `11px` (`VD01_VD06_DOCUMENT_INTEGRITY_TEST=14/14 PASS`).
+
+### Matriz de re-homologação direcionada para o Muse
+| Área | Critério objetivo |
+| --- | --- |
+| **Identidade HML** | Confirmar `1cecac73` em `/vault-release.json` e selo HML visível |
+| **VD01 (Storage privado)** | `"Abrir arquivo"` e `"Abrir PDF externamente"` abrem via `blob:` autenticado (zero `404 "Bucket not found"`, bucket mantido privado) |
+| **VD02 (Viewer PDF/Imagem)** | PDF original `HOMOLOG-VLT-ANEXO-01` legível no canvas com fundo `#FFFFFF`, zoom/fechamento estáveis e download íntegro |
+| **VD03 (Diagnóstico)** | `"Documentos"` `1×1` (1 arquivo vinculado) vs `"Anexos clínicos (exames/consultas)"` `0×0` (entidades distintas) |
+| **VD04 (Conferência)** | Texto distingue sincronização geral confirmada da conferência recente de doses da sessão |
+| **GOLD O4 (Lote)** | `BatchProgressSheet` exibe `{saved} de {total}`, `{percent}%`, checklist 3 etapas separando local × nuvem e aviso de preservação |
+| **VD05 (Perfil limpo)** | Janela anônima/perfil realmente limpo (login Google exigido, sem IndexedDB/localStorage prévios) recuperando documento, PDF, medicamento e pessoas |
+| **Macro02 Gen2 vs Legado** | `4/4` RPCs `required_legacy` certificadas ao vivo no HML; `18` RPCs condicionais (`10` Gen2 + `1` lab + `1` visual CAS + `6` capability-gated) permanecem explicitamente separadas como não-ativadas no modo legado |
+
+- **HOLD mantido:** nova APK (`B2442` preservada), merge em `main`, migrations produtivas e produção.
