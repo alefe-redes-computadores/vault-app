@@ -19,6 +19,21 @@ function decodeJwtRole(token) {
   }
 }
 
+const BUILTIN_DENYLIST_REFS = Object.freeze([
+  'gqxqbfkcgfhsqtwjlhvz', // Vault produção
+  'bwggczkzsqcdeayyysmx', // Finanças produção
+  'lsjlbssmasghzrbfnlkl', // Finanças HML (proibida comunicação cruzada)
+]);
+const DEFAULT_HML_ALLOWLIST_REFS = Object.freeze([
+  'hnjcjleecmczclhfbccr', // vault-edge-lab (único autorizado para Vault HML)
+]);
+
+function extractSupabaseRef(hostname) {
+  const lower = String(hostname || '').trim().toLowerCase();
+  const m = /^([a-z0-9-]+)\.supabase\.co$/.exec(lower);
+  return m ? m[1] : null;
+}
+
 function validateHmlEnv(env, options = {}) {
   const errors = [];
   if (env.VAULT_HML_MODE !== '1') {
@@ -41,18 +56,33 @@ function validateHmlEnv(env, options = {}) {
     if (/REPLACE_WITH_/i.test(rawUrl)) {
       errors.push('NEXT_PUBLIC_SUPABASE_URL ainda contém placeholder.');
     }
-    const denylist = (env.VAULT_PROD_SUPABASE_REF_DENYLIST || '')
+
+    const customDenylist = (env.VAULT_PROD_SUPABASE_REF_DENYLIST || '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
+    const denylist = Array.from(new Set([...BUILTIN_DENYLIST_REFS, ...customDenylist]));
     const hostLower = parsedUrl.hostname.toLowerCase();
     for (const ref of denylist) {
       if (hostLower.includes(ref)) {
-        errors.push(`BLOQUEADO: host HML coincide com ref de produção na denylist (${ref}).`);
+        errors.push(`BLOQUEADO: host HML coincide com ref proibida na denylist (${ref}).`);
       }
     }
-    if (!isLocal && env.VAULT_REQUIRE_DENYLIST === '1' && denylist.length === 0) {
-      errors.push('VAULT_PROD_SUPABASE_REF_DENYLIST obrigatória para HML remoto.');
+
+    if (!isLocal) {
+      const allowlist = (env.VAULT_HML_SUPABASE_REF_ALLOWLIST || DEFAULT_HML_ALLOWLIST_REFS.join(','))
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const ref = extractSupabaseRef(hostLower);
+      if (!ref || !allowlist.includes(ref)) {
+        errors.push(
+          `BLOQUEADO: ref "${ref || hostLower}" não está na allowlist explícita HML (${allowlist.join(', ')}).`
+        );
+      }
+      if (env.VAULT_REQUIRE_DENYLIST === '1' && customDenylist.length === 0) {
+        errors.push('VAULT_PROD_SUPABASE_REF_DENYLIST obrigatória para HML remoto.');
+      }
     }
   }
 
@@ -83,8 +113,9 @@ function runSelfTest() {
   const baseEnv = {
     VAULT_HML_MODE: '1',
     VAULT_REQUIRE_DENYLIST: '1',
-    VAULT_PROD_SUPABASE_REF_DENYLIST: 'prodref123',
-    NEXT_PUBLIC_SUPABASE_URL: 'https://hmlref456.supabase.co',
+    VAULT_PROD_SUPABASE_REF_DENYLIST: BUILTIN_DENYLIST_REFS.join(','),
+    VAULT_HML_SUPABASE_REF_ALLOWLIST: DEFAULT_HML_ALLOWLIST_REFS.join(','),
+    NEXT_PUBLIC_SUPABASE_URL: 'https://hnjcjleecmczclhfbccr.supabase.co',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.sig',
     NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT: 'ff8af18dbcda355e1df3d882f5f618ab1fdf63e6',
     CAPACITOR_BUILD: '0',
@@ -93,7 +124,10 @@ function runSelfTest() {
 
   assert.equal(validateHmlEnv(baseEnv, { expectedHead: baseEnv.NEXT_PUBLIC_VAULT_EMBEDDED_COMMIT }).ok, true);
   assert.equal(validateHmlEnv({ ...baseEnv, VAULT_HML_MODE: '0' }).ok, false);
-  assert.equal(validateHmlEnv({ ...baseEnv, NEXT_PUBLIC_SUPABASE_URL: 'https://prodref123.supabase.co' }).ok, false);
+  assert.equal(validateHmlEnv({ ...baseEnv, NEXT_PUBLIC_SUPABASE_URL: 'https://gqxqbfkcgfhsqtwjlhvz.supabase.co' }).ok, false);
+  assert.equal(validateHmlEnv({ ...baseEnv, NEXT_PUBLIC_SUPABASE_URL: 'https://bwggczkzsqcdeayyysmx.supabase.co' }).ok, false);
+  assert.equal(validateHmlEnv({ ...baseEnv, NEXT_PUBLIC_SUPABASE_URL: 'https://lsjlbssmasghzrbfnlkl.supabase.co' }).ok, false);
+  assert.equal(validateHmlEnv({ ...baseEnv, NEXT_PUBLIC_SUPABASE_URL: 'https://unknownref999.supabase.co' }).ok, false);
   assert.equal(validateHmlEnv({ ...baseEnv, VAULT_PROD_SUPABASE_REF_DENYLIST: '' }).ok, false);
   assert.equal(
     validateHmlEnv({
@@ -114,7 +148,7 @@ function runSelfTest() {
     }).ok,
     true
   );
-  console.log('HML_ISOLATION_GUARD_SELFTEST=7/7 PASS');
+  console.log('HML_ISOLATION_GUARD_SELFTEST=10/10 PASS');
 }
 
 if (require.main === module) {
@@ -132,4 +166,10 @@ if (require.main === module) {
   console.log('HML_ISOLATION_GUARD=PASS head=' + expectedHead);
 }
 
-module.exports = { validateHmlEnv, decodeJwtRole };
+module.exports = {
+  validateHmlEnv,
+  decodeJwtRole,
+  extractSupabaseRef,
+  BUILTIN_DENYLIST_REFS,
+  DEFAULT_HML_ALLOWLIST_REFS,
+};

@@ -119,3 +119,32 @@ Para ativar o HML externo em uma única rodada, são necessárias apenas estas a
 3. **Vercel (`team_n2i94Lft51Jjn4eZfNxbw0Us`, plano `hobby`):**
    - Nenhum projeto `vault-hml` criado ainda para evitar deploy quebrado sem URL/chave do Supabase HML.
    - No projeto produtivo `vault-app` (`prj_ZJ2s9TA7XvVEEkdQvzNd1sPW1sBT`), `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` estão protegidas como `sensitive` (valor não exposto pela API/MCP). Nenhuma alteração foi feita em produção.
+
+---
+
+## 8. Resolução e Provisionamento HML Concluído (2026-12-26)
+
+### Isolamento explícito (Denylist × Allowlist)
+- **Allowlist HML autorizada:** `hnjcjleecmczclhfbccr` (`vault-edge-lab`)
+- **Denylist obrigatória (bloqueada no guard *fail-closed*):**
+  - `gqxqbfkcgfhsqtwjlhvz` — Vault produção
+  - `bwggczkzsqcdeayyysmx` — Finanças produção
+  - `lsjlbssmasghzrbfnlkl` — Finanças HML (proibida comunicação cruzada)
+- **Guard:** `node scripts/hml/verify-hml-isolation.cjs --selftest` → **`HML_ISOLATION_GUARD_SELFTEST=10/10 PASS`**.
+
+### Auditoria e preparação do `vault-edge-lab` (`hnjcjleecmczclhfbccr`)
+- **Conectividade:** o banco estava em hibernação gratuita (`Project 71874549 is currently hibernated`) e foi acordado com request read-only (`GoTrue v2.197.0`).
+- **Auditoria de segurança (pré-reuso):**
+  - `0` edge functions, `0` buckets, `0` objetos de Storage, `2` tabelas vazias (`public.persons`: 0 linhas, `public.settings`: 0 linhas), `2` usuários confirmados exclusivamente sintéticos (`@example.com`).
+  - Zero dados clínicos reais. Todas as 4 migrations originais de laboratório (`vault_edge_lab`) foram preservadas integralmente.
+- **Reconstrução aditiva aplicada:**
+  - `scripts/hml/bootstrap-base-schema.sql` (`hml_bootstrap_base_schema`) — tabelas base + chaves únicas `(id, user_id)` + RLS + buckets privados `vault-attachments` e `avatars` com 8 políticas `hml_*`.
+  - `scripts/hml/audit-migration-dependencies.cjs` + `scripts/hml/migration-order.json` — ordem determinística das 61 migrations (5 reordenações de mesmo dia resolvidas sem alterar migrations produtivas).
+  - `hml_m01_core_retiradas_goals_reminders` e `hml_m02_fornecimentos_and_sync_tables`.
+- **Certificação real executada em Postgres 17 (`hnjcjleecmczclhfbccr`):**
+  - `public_tables=60`, `tables_without_rls=0`, `storage_buckets=avatars(public=false), vault-attachments(public=false)`, `storage_policies_hml=8`, `migrations_applied=7`.
+  - Teste de isolamento RLS entre 2 usuários sintéticos + limpeza `reset-synthetic-only.sql`: **`RLS_AND_RESET_CERTIFIED=PASS`** (transação revertida; nenhum dado real afetado).
+
+### Projeto Vercel HML isolado
+- **Projeto:** `vault-hml` (`prj_GFJ7eoHcckn082WZWPENiXIXLTRE`) no time `team_n2i94Lft51Jjn4eZfNxbw0Us`.
+- **Isolamento:** sem conexão Git automática (`previewDeploymentsDisabled: true`), 11 variáveis HML configuradas (`NEXT_PUBLIC_SUPABASE_ANON_KEY` como `sensitive`), projeto produtivo `vault-app` intocado.
