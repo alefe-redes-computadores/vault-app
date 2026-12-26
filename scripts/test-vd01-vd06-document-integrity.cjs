@@ -18,6 +18,9 @@ assert.ok(extBlock, 'mode === "external" block must exist');
 assert.match(extBlock[0], /downloadAuthorizedAttachmentIfPrivate\(url\)/, 'external open must resolve private storage URL');
 assert.match(extBlock[0], /URL\.createObjectURL\(privateBlob\)/, 'external open must use temporary blob URL');
 assert.match(galeriaSrc, /deliverAttachmentFile\(\{\s*url:\s*item\.url/, 'galeria DocumentViewer must route external open through deliverAttachmentFile');
+assert.match(galeriaSrc, /src=\{resolvedUrl\}/, 'galeria DocumentViewer must render PDF iframe and image from resolvedUrl');
+assert.ok(!galeriaSrc.includes('src={item.url}'), 'galeria DocumentViewer must not pass raw private item.url to iframe/img');
+assert.ok(!galeriaSrc.includes('text-[10px]'), 'galeria DocumentViewer must not use text-[10px]');
 
 // VD02: PDF canvas renderer must paint white backing, cancel overlapping tasks, and disable eval; viewer must use pdfReadyVersion + resolvedImageUrl
 assert.match(rendererSrc, /ctx\.fillStyle\s*=\s*"#FFFFFF"/, 'PDF renderer must paint explicit white background');
@@ -34,4 +37,4 @@ assert.match(doseSumSrc, /Sincronização geral preservada/, 'VD04 must clarify 
 assert.ok(!doseSumSrc.includes('text-[9px]'), 'SyncDoseRefreshSummary must not use text-[9px]');
 assert.ok(!doseSumSrc.includes('text-[10px]'), 'SyncDoseRefreshSummary must not use text-[10px]');
 
-console.log('VD01_VD06_DOCUMENT_INTEGRITY_TEST=11/11 PASS');
+console.log('VD01_VD06_DOCUMENT_INTEGRITY_TEST=14/14 PASS');
