@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/Input";
 import { supabase } from "@/lib/supabase/client";
 import { Browser } from "@capacitor/browser";
 import { requestPasswordRecovery } from "@/lib/supabase/password-recovery";
+import { HmlEnvironmentBadge } from "@/components/brand/HmlEnvironmentBadge";
 import { RECOVERY_SENT, RECOVERY_CONTEXT, PASSWORD_MISMATCH, AUTH_OFFLINE, AUTH_TECHNICAL, LOGIN_CREDENTIALS, validAccountEmail } from "@/lib/supabase/account-contract.mjs";
 
 const GoogleIcon = () => (
@@ -130,6 +131,7 @@ export default function LoginPage() {
         {recovering?<header className="mb-5"><h1 className="font-display text-2xl font-semibold text-ink-primary">Recuperar senha</h1><p className="mt-1 text-sm text-ink-muted">Vault • Acesso seguro</p></header>:<header className="mb-5 text-center">
           <img src="/icon-v2-192x192.png?v=r06" alt="ONE VAULT" width={72} height={72} className="mx-auto mb-2 h-[72px] w-[72px] object-contain" />
           <h1 className="text-gradient font-display text-3xl font-semibold tracking-tight">ONE VAULT</h1>
+          <div className="mt-2 flex justify-center"><HmlEnvironmentBadge /></div>
           <p className="mt-3 font-display text-lg font-semibold text-ink-primary">Sua saúde. Sua história. Sua vida.</p>
           <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-ink-muted">Tudo o que importa, protegido e conectado em um só lugar.</p>
         </header>}

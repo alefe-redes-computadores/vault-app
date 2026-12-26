@@ -1379,7 +1379,7 @@ export function Providers({
   }
 
   if (ownedPersonCount === 0 && !confirmedOwnerLookup) {
-    return <VaultStartupState phase={!isOnline?"offline":pullError?"error":"cloud"} slow={slowPullOwner===user.id}
+    return <VaultStartupState phase={!isOnline?"offline":pullError?"error":"cloud"} slow={slowPullOwner===user.id} errorMessage={pullError}
       onRetry={pullError&&isOnline?()=>{triggerHaptic("light");setPullAttempt(value=>value+1);}:undefined}/>;
   }
 

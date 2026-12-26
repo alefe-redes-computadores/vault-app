@@ -148,3 +148,34 @@ Para ativar o HML externo em uma única rodada, são necessárias apenas estas a
 ### Projeto Vercel HML isolado
 - **Projeto:** `vault-hml` (`prj_GFJ7eoHcckn082WZWPENiXIXLTRE`) no time `team_n2i94Lft51Jjn4eZfNxbw0Us`.
 - **Isolamento:** sem conexão Git automática (`previewDeploymentsDisabled: true`), 11 variáveis HML configuradas (`NEXT_PUBLIC_SUPABASE_ANON_KEY` como `sensitive`), projeto produtivo `vault-app` intocado.
+
+---
+
+## 9. Recuperação P0 do Acesso HML (VLT-G01 / VLT-G02 / VLT-G03 — 2026-12-26)
+
+### Causa raiz comprovada de VLT-G02 (`HOLD` do Muse em `fa1ef567`)
+1. O login Google via Supabase Auth + callback PKCE **funcionou**: `auth.users` em `hnjcjleecmczclhfbccr` subiu de `2` para `3` contas.
+2. O bootstrap inicial (`Providers.tsx:1381–1384`) ficou preso em `pullError` porque `lib/sync/pull.ts` consulta **5 tabelas em chamadas multiline `.from(...)` ausentes** após o bootstrap inicial:
+   - `public.vault_members` (`pull.ts:823, 853, 1036`)
+   - `public.anexos_clinicos` (`pull.ts:1395`)
+   - `public.exame_tratamentos` (`pull.ts:1700`)
+   - `public.exame_cids` (`pull.ts:1770`)
+   - `public.tratamento_cids` (`pull.ts:1843`)
+3. Além disso, `public.persons` possuía apenas a policy `SELECT` (`edge_lab_person_read`), **sem policies `INSERT`/`UPDATE`/`DELETE`**, o que bloquearia o onboarding do primeiro perfil com `42501`.
+4. `components/SplashScreen.tsx` descartava `pullError`, exibindo apenas a mensagem genérica *"Não foi possível abrir seu espaço"*.
+
+### Correções aplicadas (sem desabilitar RLS nem criar bypass)
+- **Supabase HML (`hnjcjleecmczclhfbccr`, migration `hml_m03_fix_missing_pull_tables_and_persons_rls`):**
+  - Criadas as 5 tabelas faltantes com `ENABLE ROW LEVEL SECURITY` e policies restritas por ownership (`auth.uid()` / email JWT para convites pendentes em `vault_members` / parent ownership nas tabelas de junção).
+  - Adicionadas policies `persons_hml_insert_own`, `persons_hml_update_own` e `persons_hml_delete_own` em `public.persons`, preservando `edge_lab_person_read`.
+  - Executado `NOTIFY pgrst, 'reload schema'`.
+  - **Prova real em Postgres 17:** `0` tabelas sem cobertura CRUD de RLS (`65` tabelas públicas, `0` pendentes); **`VLT_G02_FIRST_AND_RECURRING_ACCESS=PASS`** (leitura inicial em todas as tabelas + `INSERT` onboarding + `UPDATE` recorrente + bloqueio `42501` de escrita cross-user em transação revertida).
+- **VLT-G03 (diagnóstico acionável e seguro):** `lib/sync/startup-diagnostics.ts` + `components/SplashScreen.tsx` + `components/Providers.tsx` classificam falhas em `VLT-SCHEMA-01`, `VLT-AUTHZ-01`, `VLT-AUTH-01`, `VLT-PROV-01`, `VLT-CONN-01` e `VLT-INIT-01`, preservando sessão e sem vazar tokens, SQL ou dados clínicos. Teste: `scripts/test-vlt-g03-startup-diagnostics.cjs` (`6/6 PASS`).
+- **VLT-G01 (identidade HML transversal):** `components/brand/HmlEnvironmentBadge.tsx` (`HML · v1.4.0 · <shortSha>`, piso `11px`, invisível em produção) integrado em `SplashScreen.tsx` (carregamento, offline e erro) e `app/login/page.tsx`.
+
+### Reconciliação estrutural & documental honesta
+- **`Macro02 Gen2`:** referências normativas em `docs/CORE-HEALTH-SWEEP-CONTINUITY-20261204.md:8`, `docs/GUARDIAN-XVII-CLINICAL-EXPERIENCE-CHECKPOINT.md:52`, `docs/VAULT-MACRO02-A10-OWNERSHIP.md` e `supabase/migrations/20261126184907_vault_evolution_macro02_r6_writers_inactive.sql`.
+- **`DS04`:** permanece explicitamente `HOLD_MISSING_REF` em `docs/guardian-master/phase-h-conformance-ledger.json:507-509` (PNG de referência ausente — não marcado como PASS).
+- **`VT33–VT36`:** mapeados em `docs/HML-MUSE-OPERACIONAL.md` seção 4 (`handledSyncProcessEvents`, `pullUserRef`, 4 ondas `pull.ts`, `DEADLINE_MS=8000`, `R9`, ONE R06, `ToastProvider z-[140]`).
+- **Equivalência 61 migrations × HML:** as 8 migrations aplicadas em `hnjcjleecmczclhfbccr` (4 originais de lab + 4 HML aditivas) garantem **100% das 65 tabelas lidas por `lib/sync/pull.ts`**, Storage (`vault-attachments` e `avatars` privados) e RLS CRUD completo. **Não** representam replay literal 1:1 das 61 migrations incrementais produtivas (módulos como catálogo regulatório e `vital_*` só serão adicionados se entrarem em escopo de teste).
+- **Compacto × Completo:** código ajustado em lotes anteriores à B2441; comprovação física no S24 Ultra permanece pendente.
