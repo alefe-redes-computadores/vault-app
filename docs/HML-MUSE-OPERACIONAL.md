@@ -353,3 +353,34 @@ A auditoria direta da tabela `logs` (`source = 'edge_logs'`) revelou **todas** a
   - Checklist vertical de 3 etapas distinguindo explicitamente **`Seleção conferida`**, **`Registrando doses`** (local) e **`Confirmação na nuvem`** (assíncrona/pendente — nunca declarada concluída no save local).
   - Caixa de tranquilização: *"Os registros já salvos serão preservados caso a conexão seja interrompida."*
 - **Nota de publicação:** `https://vault-hml.vercel.app` permanece em `586a98eb` até liberação coordenada do lote com o Muse (zero micro-deploy silencioso). Merge, nova APK (`B2442` preservada), migrations produtivas e produção permanecem em **HOLD**.
+
+## 16. Recuperação Legítima, Gate de 7 Camadas e Prova SSR GOLD O4
+
+### Mecanismo legítimo de retentativa do `DOCUMENTS` original
+- **Caminho oficial:** `resetFailedItems()` (`hooks/useSyncQueue.ts:6207`) → `resetSyncFailure(item)` (`lib/sync/queue-health.ts:43–50`) → `processQueue()` → `syncDocument(item, uid)` → `vault_rx04_update_document({ p_before, p_after })`.
+- **Integridade garantida:** `resetSyncFailure` altera **somente** `{ failed: false, retry_count: 0, next_retry_at: null, error: null }`, preservando integralmente `id`, `chave`, `table`, `operation`, `payload`, `document_before`, `document_dispatch` e idempotência.
+- **Condição terminal honesta:** `phase: 'synced'` só ocorre quando `remaining === 0 && permanentlyFailed === 0 && !getPullFailureMessage()`.
+- **Nota de sessão:** como a tentativa original (`4d19f67e-d14d-4265-8aba-568fffa4f54e`) falhou 8x com `404` antes de `hml_m05`, a retentativa coordenada pelo Muse na sessão original agora alcança o contrato real de 17 colunas no HML.
+
+### Investigação das 6 RPCs sem migration canônica
+Todas as 6 possuem gate explícito por objeto de capacidade (`cap.enabled && cap.baseline === approvedBaseline`), não sendo chamadas pelo fluxo legado ativo:
+- `vault_hc_review_apply` / `vault_hc_review_read` (`lib/health-connect/review-authority.ts:87–99`)
+- `vault_hc_review_heads` (`lib/health-connect/review-session.ts:31`)
+- `vault_hc_canonical_snapshot` (`lib/repositories/healthCanonicalWrite.ts`; somente `scripts/lab/macro03-hc-canonical/schema.sql`)
+- `vault_vital_meal_f2_review` (`lib/vital/nutrition-f2/remote-meal.ts:99–103`)
+- `vault_vital_recipe_f2_review` (`lib/vital/nutrition-f2/remote-recipe.ts:32`)
+
+### Gate permanente de 7 camadas (`scripts/hml/verify-contract-layers.cjs`)
+Distingue explicitamente:
+1. `table_existence` (`70` pull / `76` frontend / `97` public HML)
+2. `column_compatibility` (`17/17` colunas exatas de `DOCUMENT_ACK_COLUMNS`)
+3. `rpc_contract` (`22/22` classificadas, `4` `required_legacy` ativas, `18` condicionais, `0` stubs)
+4. `effective_authorization` (`0` tabelas sem RLS, grants `authenticated`-only)
+5. `behavioral_execution` (`UNIT_MEMORY 6/6`, `GV03 4/4`, `GOLD_O4_RENDER 4/4`)
+6. `remote_confirmation` (`PENDING_MUSE_RETRY` — honesto até o ACK real da sessão original)
+7. `failure_recovery` (`resetSyncFailure` verificado + `VLT_G03 6/6`)
+
+### Prova real SSR GOLD O4 (`scripts/test-gold-o4-render.cjs`)
+- Valida o HTML real de `BatchProgressContent` em `checking`, `writing` (`6 de 8` / `75%`) e `allSavedLocal` (`8 de 8` / `100%`, **ainda exibindo `aguardando confirmação na nuvem`** — nunca falsamente confirmando a nuvem durante save local!).
+- Mede latência real de SSR para lotes `N=1, 2, 4, 8, 16`.
+- **Nota:** MCP Supabase retornou timeout transiente na consulta de logs nesta rodada; nenhuma alteração destrutiva foi tentada. Nova APK (`B2442`), merge, migrations produtivas e produção permanecem em **HOLD**.
