@@ -854,7 +854,9 @@ function PremiumPendingDosesModal({
         let waveSaved=0;
         for(const [index,{key,dose,confirmation,resolution}] of wave.entries()){
         itemStatus.set(key,{key,label:doseLabel(dose),status:"writing"});
-        setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing",items:snapshotItems(),checkMs,writeMs:performance.now()-tWriteStart});
+        if(wave.length===1){
+          setCollectiveProgress({total:selection.keys.length,saved:successful.size,failed:failures.length,phase:"writing",items:snapshotItems(),checkMs,writeMs:performance.now()-tWriteStart});
+        }
         try{
           const current=liveDosesRef.current.find(row=>homeReviewKey(row.review)===key);
           if(!current||resolvedKeysRef.current.has(pendingDoseKey(current)))throw Error("A pendência mudou. Abra a revisão atual.");

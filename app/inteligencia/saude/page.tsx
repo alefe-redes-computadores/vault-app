@@ -258,7 +258,7 @@ export default function HealthIntelligenceLabPage() {
             <BrainCircuit size={18} className="shrink-0 text-violet-300" />
             <span className="min-w-0 flex-1">
               <strong className="block text-sm">Histórico e ferramentas</strong>
-              <span className="block truncate text-[10px] text-ink-muted">Timeline, sinais, consulta e como a inteligência funciona</span>
+              <span className="block truncate text-xs text-ink-muted">Timeline, sinais, consulta e como a inteligência funciona</span>
             </span>
             <ChevronRight size={17} className={`text-violet-300 transition-transform ${detailsExpanded ? "rotate-90" : ""}`} />
           </button>
@@ -277,7 +277,7 @@ export default function HealthIntelligenceLabPage() {
             <button
               type="button"
               onClick={() => router.push(preserveReturn("/saude/timeline"))}
-              className="shrink-0 rounded-full border border-ice/20 bg-ice/5 px-3 py-1.5 text-[10px] font-semibold text-ice"
+              className="shrink-0 rounded-full border border-ice/20 bg-ice/5 px-3 py-1.5 text-[11px] font-semibold text-ice"
             >
               Ver histórico completo
             </button>
@@ -315,7 +315,7 @@ export default function HealthIntelligenceLabPage() {
                   <div key={signal.id} className="rounded-[22px] border border-violet-400/15 bg-violet-400/[0.04] p-4">
                     <div className="flex items-center justify-between gap-3">
                       <p className="text-xs font-semibold">{humanSignalSubject(signal.subject, health.context?.medicamentos ?? [])}</p>
-                      <span className="rounded-full bg-violet-400/10 px-2 py-1 font-mono text-[9px] text-violet-300">{signal.confidenceScore}%</span>
+                      <span className="rounded-full bg-violet-400/10 px-2 py-1 font-mono text-[11px] text-violet-300">{signal.confidenceScore}%</span>
                     </div>
                     <p className="mt-1 font-mono text-xs uppercase text-ink-faint">{SIGNAL_KIND_LABEL[signal.kind] ?? signal.kind}{signal.direction ? ` · ${SIGNAL_DIRECTION_LABEL[signal.direction] ?? signal.direction}` : ""}</p>
                     {signal.evidence.map((line) => <p key={line} className="mt-2 text-xs text-ink-muted">{line}</p>)}
@@ -346,7 +346,7 @@ export default function HealthIntelligenceLabPage() {
                   key={days}
                   type="button"
                   onClick={() => setPeriod(days)}
-                  className={`rounded-lg px-2.5 py-1 text-[10px] ${period === days ? "bg-ice/10 text-ice" : "text-ink-muted"}`}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] ${period === days ? "bg-ice/10 text-ice" : "text-ink-muted"}`}
                 >
                   {days === "since_consultation" ? "Desde consulta" : `${days}d`}
                 </button>
@@ -418,7 +418,7 @@ export default function HealthIntelligenceLabPage() {
                       key={value}
                       type="button"
                       onClick={() => sendFeedback(insight, value as InsightFeedbackV4)}
-                      className="rounded-full border border-surface-border px-2.5 py-1.5 text-[9px] text-ink-muted active:scale-95"
+                      className="rounded-full border border-surface-border px-2.5 py-1.5 text-[11px] text-ink-muted active:scale-95"
                     >
                       {label}
                     </button>

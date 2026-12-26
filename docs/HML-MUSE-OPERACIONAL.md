@@ -230,3 +230,26 @@ Após `hml_m03`, as 5 tabelas anteriores (`vault_members`, `anexos_clinicos`, `e
 - **VLT-603 / VLT-604 / VLT-G01 / VLT-G03 / GV03–05:** prontos no branch; entram em vigor na Web HML após o próximo deploy autorizado quando a cota Vercel renovar.
 - **Baseline `ce30081df2a7b9aaed6244fcdbf445c5f7551629`:** não presente neste clone raso; diff integral completo deve ser gerado em clone completo / CI.
 - **B2442 (Android), merge em `main`, migrations produtivas, nova APK e publicação produtiva:** **HOLD**.
+
+---
+
+## 12. Auditoria Quantitativa Integral B2428 → HEAD & Fechamento GV01–06 / VLT-306 / AT15 (2026-12-26)
+
+### Histórico Git completo recuperado (`git fetch --unshallow origin`)
+- **Baseline:** `ce30081df2a7b9aaed6244fcdbf445c5f7551629` (B2428) → `e02a472b`
+- **Totais exatos:** **`133` commits** · **`386` arquivos** (`114` novos `A`, `272` modificados `M`) · **`+17.004` / `-3.542`** (saldo `+13.462`, sem dupla contagem e binários separados):
+
+| Categoria | Arquivos | +Adições | -Remoções |
+|---|---:|---:|---:|
+| Funcional (`app/`, `components/`, `hooks/`, `lib/`) | 250 | +10.327 | -3.317 |
+| Testes (`scripts/test-*`, specs) | 67 | +3.010 | -146 |
+| Documentação (`docs/`, `*.md`, `AGENTS.md`) | 11 | +2.124 | 0 |
+| Infra (`scripts/hml/`, `.github/`, `supabase/`, configs) | 14 | +1.543 | -79 |
+| Binários | 44 | 0 | 0 |
+| **Total** | **386** | **+17.004** | **-3.542** |
+
+### Melhorias aplicadas nesta execução
+- **GV03–06 (`components/PendingDosesModal.tsx:854–860`):** removida atualização redundante de `setCollectiveProgress` no início de cada item quando `wave.length > 1`, reduzindo pela metade os re-renders React por dose em lotes coletivos sem perder `checkMs`/`writeMs` nem checagens clínicas. Exclusão mútua verificada em `app/hoje/page.tsx:2335–2342`.
+- **VLT-306 (`app/inteligencia/page.tsx:231`):** corrigida concordância singular/plural (`"1 sinal"` vs `"N sinais"`).
+- **AT15 — piso tipográfico `11px`/`12px`:** eliminados todos os `text-[8px]`, `text-[9px]` e `text-[10px]` (15 ocorrências) em `app/inteligencia/page.tsx`, `app/inteligencia/saude/page.tsx` e `components/vault-intelligence/BrainV5DetailSheet.tsx`.
+- **Teste executável consolidado:** `scripts/test-gv01-gv06-batch-unit.cjs` (`11/11 PASS`).
