@@ -6162,7 +6162,9 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     "sync:end"
                   )
                 );
-                void flushPendingHabitualUnitSync().catch(() => {});
+                void flushPendingHabitualUnitSync().catch(() => {
+                  console.warn("[unit-memory] Falha transitória ao consolidar unidade habitual; será reavaliada no próximo ciclo.");
+                });
               }
             }
           };

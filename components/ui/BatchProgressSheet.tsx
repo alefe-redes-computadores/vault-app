@@ -102,7 +102,7 @@ export function BatchProgressContent({
             aria-valuemin={0}
             aria-valuemax={total}
             aria-valuenow={completed}
-            className="h-1.5 overflow-hidden rounded-full bg-void/40"
+            className="h-2 overflow-hidden rounded-full bg-void/40"
           >
             <div
               className="h-full rounded-full bg-emerald-400 transition-[width] duration-200 motion-reduce:transition-none"

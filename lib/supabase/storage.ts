@@ -157,3 +157,40 @@ export async function uploadGalleryAttachment(userId:string,file:File,folder:"pe
   return {url:locator,error:null};
  }catch{return {url:"",error:new Error("Envio do arquivo não confirmado. Confira novamente o mesmo envio.")};}
 }
+
+/**
+ * VLT-603: Resolve legacy Supabase public-format locators against private buckets
+ * via authenticated Storage download (RLS-enforced). Never makes buckets public.
+ * Returns null if the URL is not a private Supabase Storage locator for this origin.
+ */
+export async function downloadAuthorizedAttachmentIfPrivate(url: string): Promise<Blob | null> {
+  const origin = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  if (!url || !origin) return null;
+  let parsed: URL;
+  let expected: URL;
+  try {
+    parsed = new URL(url);
+    expected = new URL(origin);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== expected.origin) return null;
+  const match = /^\/storage\/v1\/object\/public\/(vault-attachments|avatars)\/(.+)$/.exec(parsed.pathname);
+  if (!match) return null;
+
+  const bucket = match[1];
+  const objectPath = decodeURIComponent(match[2]);
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  const uid = sessionData.session?.user.id;
+  if (sessionError || !uid) {
+    throw new Error("Sessão necessária para abrir o arquivo protegido.");
+  }
+  if (!objectPath.startsWith(`${uid}/`)) {
+    throw new Error("Você não tem autorização para acessar este arquivo.");
+  }
+  const { data, error } = await supabase.storage.from(bucket).download(objectPath);
+  if (error || !data) {
+    throw new Error("Não foi possível carregar o arquivo protegido.");
+  }
+  return data;
+}

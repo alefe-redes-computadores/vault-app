@@ -56,19 +56,23 @@ export async function deliverAttachmentFile({
   let resolvedBlob = blob ?? null;
   if (!resolvedBlob && url) {
     onProgress?.("fetching");
-    // Supabase Storage signed URLs are cross-origin from Capacitor localhost WebView.
-    // Omit same-origin credentials for cross-origin URLs so CORS succeeds cleanly.
-    let sameOrigin = false;
-    try {
-      sameOrigin = new URL(url, window.location.href).origin === window.location.origin;
-    } catch {
-      sameOrigin = false;
+    const { downloadAuthorizedAttachmentIfPrivate } = await import("@/lib/supabase/storage");
+    resolvedBlob = await downloadAuthorizedAttachmentIfPrivate(url);
+    if (!resolvedBlob) {
+      // Supabase Storage signed URLs are cross-origin from Capacitor localhost WebView.
+      // Omit same-origin credentials for cross-origin URLs so CORS succeeds cleanly.
+      let sameOrigin = false;
+      try {
+        sameOrigin = new URL(url, window.location.href).origin === window.location.origin;
+      } catch {
+        sameOrigin = false;
+      }
+      const response = await fetch(url, sameOrigin ? { credentials: "same-origin" } : undefined);
+      if (!response.ok) {
+        throw new Error("Não foi possível obter o arquivo para exportação.");
+      }
+      resolvedBlob = await response.blob();
     }
-    const response = await fetch(url, sameOrigin ? { credentials: "same-origin" } : undefined);
-    if (!response.ok) {
-      throw new Error("Não foi possível obter o arquivo para exportação.");
-    }
-    resolvedBlob = await response.blob();
   }
   if (!resolvedBlob) {
     throw new Error("Arquivo indisponível neste momento.");

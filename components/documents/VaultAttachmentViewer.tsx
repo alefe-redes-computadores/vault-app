@@ -101,11 +101,18 @@ export function VaultAttachmentViewer({
 
     void (async () => {
       try {
-        let sameOrigin = false;
-        try { sameOrigin = new URL(current.url, window.location.href).origin === window.location.origin; } catch { sameOrigin = false; }
-        const res = await fetch(current.url, sameOrigin ? { credentials: "same-origin" } : undefined);
-        if (!res.ok) throw new Error("Não foi possível carregar o PDF protegido.");
-        const buffer = await res.arrayBuffer();
+        const { downloadAuthorizedAttachmentIfPrivate } = await import("@/lib/supabase/storage");
+        const privateBlob = await downloadAuthorizedAttachmentIfPrivate(current.url);
+        let buffer: ArrayBuffer;
+        if (privateBlob) {
+          buffer = await privateBlob.arrayBuffer();
+        } else {
+          let sameOrigin = false;
+          try { sameOrigin = new URL(current.url, window.location.href).origin === window.location.origin; } catch { sameOrigin = false; }
+          const res = await fetch(current.url, sameOrigin ? { credentials: "same-origin" } : undefined);
+          if (!res.ok) throw new Error("Não foi possível carregar o PDF protegido.");
+          buffer = await res.arrayBuffer();
+        }
         if (cancelled) return;
         const pdf = await loadPdfDocumentFromBytes(buffer);
         if (cancelled) {

@@ -206,3 +206,27 @@ Após `hml_m03`, as 5 tabelas anteriores (`vault_members`, `anexos_clinicos`, `e
 - **Banco `hnjcjleecmczclhfbccr`:** `70` tabelas públicas, `tables_without_rls=0`, `tables_missing_crud_rls=0`, `tratamentos_has_visual_icon_expanded=true`.
 - **Teste real sob `SET LOCAL ROLE authenticated`:** **`VLT_201_AUTHENTICATED_PULL_CERTIFIED=PASS`** (12 tabelas anteriormente 404 + consulta exata de `tratamentos.visual_icon_expanded`).
 - **Frontend Vercel:** `https://vault-hml.vercel.app` continua em `fa1ef567` (cota diária Hobby `402 api-deployments-free-per-day`); como `VLT-201` foi corrigido integralmente no **banco HML**, o Muse já pode retestar imediatamente sem novo deploy. VLT-G01 e VLT-G03 seguem prontos no commit `d119eb08` aguardando renovação da cota.
+
+---
+
+## 11. Fechamento Terminal dos 4 P0s do Muse & Mandato Master (2026-12-26)
+
+### Evidência real coletada nos `edge_logs` de `hnjcjleecmczclhfbccr` (sessão Muse `17:41–18:31Z`)
+| Bloqueador | Evidência exata nos logs | Correção aplicada | Estado |
+|---|---|---|---|
+| **VLT-301 / VLT-401 / ~14s loop** | `[22x] POST 404 /rest/v1/rpc/vault_macro02_read_enrollment_r5` | RPC instalada em `hnjcjleecmczclhfbccr` (`hml_m05`), retornando `macro02-enrollment-r3` legacy exato (`6` chaves) para `auth.uid()`, revogado de `anon` | **Corrigido AO VIVO no banco HML** (`HML_M05_ALL_RPCS_AND_VITAL_CERTIFIED=PASS`) |
+| **VLT-602 / H01 (PDF preso)** | `[8x] POST 404 /rest/v1/rpc/vault_rx04_update_document` | RPCs canônicas `vault_rx04_update_document(jsonb,jsonb)` e `vault_rx04_delete_document(jsonb)` + `vault_rx04_delete_receipts` + trigger `vault_rx04_deleted` instaladas com CAS + replay idempotente + rejeição `40001` | **Corrigido AO VIVO no banco HML** (`HML_M05_ALL_RPCS_AND_VITAL_CERTIFIED=PASS`) |
+| **VLT-603 (Viewer/Download 400)** | `[2x] GET 400 /storage/v1/object/public/vault-attachments/.../*.pdf` | Helper `downloadAuthorizedAttachmentIfPrivate()` em `lib/supabase/storage.ts` adotado em `VaultAttachmentViewer.tsx` e `attachment-delivery.ts` (sem tornar bucket público; RLS estrito por `auth.uid()`) | **Implementado e testado** (`VLT_603_GV03_VLT604_CONTRACT_TEST=6/6 PASS`); aguarda redeploy Vercel após reset da cota |
+| **Catálogo & 13 `vital_*`** | `medication_catalog_versions` (`2x 404`), `search_medication_catalog` (`1x 404`), 13 tabelas `vital_*` (`6–8x 404`) | Criadas em `hml_m05` com RLS owner-scoped | **Corrigido AO VIVO no banco HML** |
+| **GV01–02 (unidade habitual)** | `hooks/useSyncQueue.ts:6165` silenciava falha de `flushPendingHabitualUnitSync()` | Log diagnóstico seguro adicionado (sem ocultar falha nem perder fila) | **Implementado**; validação ponta a ponta em dispositivo/HML pendente |
+| **GV03–05 / GOLD-V03** | `BatchProgressSheet.tsx` trocava barra `h-2` → `h-1.5` | Geometria unificada em `h-2` nas fases `checking` e `writing` | **Implementado e testado** (`VLT_603_GV03_VLT604_CONTRACT_TEST=6/6 PASS`) |
+| **VLT-604 / AT14** | `GlobalSyncIssueAlert.tsx` sobrepunha títulos/abas no topo (`fixed top`, `text-[10px]`) | Movido para rail inferior safe-area (`bottom`) acima da nav + piso `text-[11px]` | **Implementado e testado** (`VLT_603_GV03_VLT604_CONTRACT_TEST=6/6 PASS`) |
+| **AT01 (versionamento SQL)** | Drift `hml_m01–m05` fora do Git | `scripts/hml/migrations/hml_m05_rpcs_catalog_and_vital.sql` versionado | **Parcialmente concluído** (SQL `m05` versionado; replay literal das 61 migrations produtivas permanece fora de escopo HML) |
+
+### Governança e itens explicitamente em HOLD (ZERO FALSE GREEN)
+- **Fila `DOCUMENTS` original do Muse:** **preservada intacta** (zero logout, zero reset, zero exclusão).
+- **Deploy frontend Vercel (`vault-hml`):** permanece em `fa1ef567` devido à cota diária Hobby (`402 api-deployments-free-per-day`); nenhuma tentativa repetida nem contratação paga.
+- **VLT-301 / VLT-401 / VLT-602:** **prontos para reteste imediato pelo Muse** no banco `hnjcjleecmczclhfbccr` (sem exigir novo deploy).
+- **VLT-603 / VLT-604 / VLT-G01 / VLT-G03 / GV03–05:** prontos no branch; entram em vigor na Web HML após o próximo deploy autorizado quando a cota Vercel renovar.
+- **Baseline `ce30081df2a7b9aaed6244fcdbf445c5f7551629`:** não presente neste clone raso; diff integral completo deve ser gerado em clone completo / CI.
+- **B2442 (Android), merge em `main`, migrations produtivas, nova APK e publicação produtiva:** **HOLD**.
