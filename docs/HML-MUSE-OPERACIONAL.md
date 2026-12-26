@@ -99,3 +99,23 @@ Para ativar o HML externo em uma única rodada, são necessárias apenas estas a
 2. Fornecer o **project ref de produção** (apenas para preencher `VAULT_PROD_SUPABASE_REF_DENYLIST`, sem credenciais de produção).
 3. Autorizar a aplicação das **61 migrations** em `supabase/migrations/*.sql` no projeto HML.
 4. Autorizar a publicação do **Web HML** (ex.: projeto/preview Vercel separado com `git.deploymentEnabled: false` e `.env.hml`) e a criação das **contas sintéticas** para o Muse.
+
+---
+
+## 7. Achados Reais da Tentativa de Provisionamento (2026-12-26)
+
+1. **Bloqueio externo Supabase Free Tier (`nqvtzyncqdnjsjnvhmrv` — `VAULT Labs`):**
+   - A organização está no limite de **2 projetos gratuitos ativos**:
+     - `dfl-finance-hml` (`lsjlbssmasghzrbfnlkl`, `us-west-2`, `ACTIVE_HEALTHY`, criado em `2026-12-25`)
+     - `vault-edge-lab` (`hnjcjleecmczclhfbccr`, `us-east-1`, `ACTIVE_HEALTHY`, criado em `2026-12-03` — timeout na consulta read-only)
+   - `create_project("ONE Vault HML")` retornou: *`This organization can't create another free project: you're at your limit of 2 active free projects.`*
+   - Opções (exigem decisão soberana): (a) fazer upgrade do `VAULT Labs` para Pro (pago), (b) pausar explicitamente um dos projetos existentes (ex.: `vault-edge-lab` ou `dfl-finance-hml`), (c) criar uma nova organização gratuita separada, ou (d) autorizar reuso de `vault-edge-lab` após restabelecer conectividade.
+2. **Auditoria real das 61 migrations (`supabase/migrations/*.sql`):**
+   - **Ausência de baseline `CREATE TABLE` dentro de `supabase/migrations/`:** `medicamentos`, `dose_logs` e demais tabelas núcleo não possuem `CREATE TABLE` nessa pasta (`hasCreateMeds=false`, `hasCreateDoseLogs=false`). Um projeto vazio exige DDL base derivado de `MACRO02_R3_REMOTE_COLUMNS` + `docs/VAULT-A0-001-STORAGE.sql` + fixtures `macro02-activation-lab` antes das 61 migrations incrementais.
+   - **Colisões de ordenação lexicográfica no mesmo dia:**
+     - `20260905_add_medication_catalog_search.sql`, `20260905_add_medication_commercial_identities.sql` e `20260905_add_medication_product_substances.sql` ordenam antes de `20260905_create_medication_catalog.sql`.
+     - `20260909_add_retiradas_reagendamentos.sql` ordena antes de `20260909_create_retiradas.sql`.
+   - **Storage RLS:** `docs/VAULT-A0-001-STORAGE.sql` cobre `avatars`, `clinical-private`, `saude` e `documents`; para HML, garantir políticas explícitas também para `vault-attachments` (privado, `{auth.uid()}/{person_id}/...`).
+3. **Vercel (`team_n2i94Lft51Jjn4eZfNxbw0Us`, plano `hobby`):**
+   - Nenhum projeto `vault-hml` criado ainda para evitar deploy quebrado sem URL/chave do Supabase HML.
+   - No projeto produtivo `vault-app` (`prj_ZJ2s9TA7XvVEEkdQvzNd1sPW1sBT`), `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY` estão protegidas como `sensitive` (valor não exposto pela API/MCP). Nenhuma alteração foi feita em produção.
