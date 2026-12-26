@@ -253,3 +253,42 @@ Após `hml_m03`, as 5 tabelas anteriores (`vault_members`, `anexos_clinicos`, `e
 - **VLT-306 (`app/inteligencia/page.tsx:231`):** corrigida concordância singular/plural (`"1 sinal"` vs `"N sinais"`).
 - **AT15 — piso tipográfico `11px`/`12px`:** eliminados todos os `text-[8px]`, `text-[9px]` e `text-[10px]` (15 ocorrências) em `app/inteligencia/page.tsx`, `app/inteligencia/saude/page.tsx` e `components/vault-intelligence/BrainV5DetailSheet.tsx`.
 - **Teste executável consolidado:** `scripts/test-gv01-gv06-batch-unit.cjs` (`11/11 PASS`).
+
+## 13. Recuperação Remota `hml_m06` (edge_logs reais pós-M05) e Teste Comportamental GV01–02
+
+### Causa raiz comprovada nos `edge_logs` reais (`hnjcjleecmczclhfbccr`, janela `2026-12-26T19:00Z–20:15Z`)
+A auditoria direta da tabela `logs` (`source = 'edge_logs'`) revelou **todas** as respostas HTTP `4xx/5xx` ocorridas durante o reteste M05 do Muse:
+
+| Endpoint | Status | Qtde | Causa raiz exata |
+| --- | --- | --- | --- |
+| `GET /rest/v1/vital_workout_sessions` | `400` | `14x` (7 por `person_id`) | Colunas ausentes na tabela criada por `hml_m05`: `active_seconds`, `pause_seconds`, `duration_source`, `location_id`, `location_label`, `plan_version_id`, `rehab_program_id`, `notes`, `items`, `clock` |
+| `GET /rest/v1/vital_nutrition_plan_versions` | `400` | `14x` (7 por `person_id`) | Colunas ausentes na tabela criada por `hml_m05`: `modality_ids`, `modalities`, `custom_modality`, `rules`, `targets`, `origin`, `notes` |
+| `POST /rest/v1/rpc/search_medication_catalog` | `404` | `2x` | Divergência de nomes de parâmetros: `hml_m05` criou `(query_text, max_results)`, enquanto o cliente chama `(p_query, p_limit, p_min_score)` (contrato v2 de `20260908_improve_medication_catalog_search_v2.sql`) |
+| `HEAD /rest/v1/medication_substances` | `404` | `1x` | Tabela `public.medication_substances` (e irmãs do catálogo global) ausente no HML |
+| `POST /auth/v1/token?grant_type=refresh_token` | `400` | `1x` | Tentativa única de refresh token expirado |
+
+**Correlação com os achados do Muse:**
+- **`medicamentos` criado com sucesso:** `POST 201 /rest/v1/medicamentos?on_conflict=id&select=id,user_id,person_id,catalog_snapshot` às `19:37:59Z` — explica por que o registro apareceu persistido sem operação correspondente presa na fila.
+- **`documents` e `dose_logs`:** todas as leituras `GET` retornaram `200` (`19:36Z–19:39Z`); nenhuma falha `vault_rx04_*` ou `storage` ocorreu nessa janela. Os `14x+14x` `GET 400` em `vital_*` impediam a conclusão limpa do ciclo de conferência remota/pull, impedindo atualização do estado de sincronização confirmada no Diagnóstico.
+
+### Correção aplicada e certificada ao vivo (`hml_m06_vital_cols_and_catalog_rpc`)
+- **Migration versionada:** `scripts/hml/migrations/hml_m06_vital_cols_and_catalog_rpc.sql` (aplicada em `hnjcjleecmczclhfbccr`, estritamente aditiva e idempotente).
+- **Schema vital corrigido:** colunas adicionadas em `public.vital_nutrition_plan_versions` e `public.vital_workout_sessions` (`ADD COLUMN IF NOT EXISTS`). Auditoria confirmou que as outras 11 tabelas `vital_*` já possuíam todas as colunas.
+- **Catálogo global de medicamentos:** criadas `medication_substances`, `medication_products`, `medication_aliases`, `medication_presentations` e `medication_regulatory_rules` com RLS habilitado, `GRANT SELECT` somente para `authenticated` e zero policies de escrita para usuários.
+- **RPC `public.search_medication_catalog(p_query text, p_limit integer DEFAULT 10, p_min_score real DEFAULT 0.30)`:** recriada com a assinatura exata do cliente v2 (`GRANT EXECUTE` para `authenticated`, revogada de `public` e `anon`) + `NOTIFY pgrst, 'reload schema'`.
+- **Certificação real sob identidade `authenticated` (`SET LOCAL ROLE authenticated`):**
+  - `SELECT` exato de `vital_workout_sessions` e `vital_nutrition_plan_versions` (todas as colunas pedidas pelo cliente): **PASS**.
+  - `SELECT` de `medication_substances` (`active = true`): **PASS**.
+  - `search_medication_catalog(p_query => 'dipirona', p_limit => 10, p_min_score => 0.30)`: **PASS** (`auth_exec=true`, `anon_exec=false`).
+  - `public_tables_without_rls = 0`.
+  - **Dados preservados:** `documents = 1`, `medicamentos = 1`, `storage.objects = 1` (zero reset, zero limpeza de fila, zero ACK fabricado).
+
+### Teste comportamental executável (`GV01–02`)
+- **Criado:** `scripts/test-unit-memory-behavioral.cjs` — executa o código transpilado de `lib/sync/unit-memory.ts` com mocks isolados de `db`, `local-auth`, `medicamentosRepository` e `home-review`, comprovando **6/6 PASS**:
+  1. Adia flush enquanto existe operação atômica acoplada pendente na `syncQueue`.
+  2. Persiste canonicamente via `saveHabitualDoseUnit(..., enqueue: true)` e limpa a pendência quando a fila está livre.
+  3. Preserva `dose_habitual_r02: null` (remoção explícita) sem sobrescrever.
+  4. Invalida e limpa quando a apresentação do medicamento muda.
+  5. Isola por `user_id`/`person_id`.
+  6. Mantém a pendência para nova tentativa em caso de falha transitória.
+- **Nota de governança:** `https://vault-hml.vercel.app` permanece em `586a98eb` (sem redeploy silencioso durante reteste ativo do Muse). A correção `hml_m06` já está ativa diretamente no banco HML `hnjcjleecmczclhfbccr`. Merge, nova APK (`B2442` preservada), migrations produtivas e produção permanecem em **HOLD**.
