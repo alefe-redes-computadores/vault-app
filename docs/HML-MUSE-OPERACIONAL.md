@@ -179,3 +179,30 @@ Para ativar o HML externo em uma única rodada, são necessárias apenas estas a
 - **`VT33–VT36`:** mapeados em `docs/HML-MUSE-OPERACIONAL.md` seção 4 (`handledSyncProcessEvents`, `pullUserRef`, 4 ondas `pull.ts`, `DEADLINE_MS=8000`, `R9`, ONE R06, `ToastProvider z-[140]`).
 - **Equivalência 61 migrations × HML:** as 8 migrations aplicadas em `hnjcjleecmczclhfbccr` (4 originais de lab + 4 HML aditivas) garantem **100% das 65 tabelas lidas por `lib/sync/pull.ts`**, Storage (`vault-attachments` e `avatars` privados) e RLS CRUD completo. **Não** representam replay literal 1:1 das 61 migrations incrementais produtivas (módulos como catálogo regulatório e `vital_*` só serão adicionados se entrarem em escopo de teste).
 - **Compacto × Completo:** código ajustado em lotes anteriores à B2441; comprovação física no S24 Ultra permanece pendente.
+
+---
+
+## 10. Causa Raiz Definitiva de VLT-201 & Paridade 70/70 (2026-12-26)
+
+### Evidência real coletada nos `edge_logs` (ClickHouse) de `hnjcjleecmczclhfbccr`
+Após `hml_m03`, as 5 tabelas anteriores (`vault_members`, `anexos_clinicos`, `exame_tratamentos`, `exame_cids`, `tratamento_cids`) passaram a retornar **`HTTP 200`**. Porém os logs da sessão real do Muse (`17:30–17:34Z`) revelaram **mais 6 falhas exatas**:
+1. **5 tabelas dinâmicas M1 ausentes (`pull.ts:576`, `CLINICAL_EXAM_TABLES_M1`) — `HTTP 404`:**
+   - `public.exam_orders` (já existia, mas sem colunas completas)
+   - `public.exam_order_items` (`GET 404`)
+   - `public.exam_sessions` (`GET 404`)
+   - `public.exam_session_items` (`GET 404`)
+   - `public.clinical_assets` (`GET 404`)
+   - `public.consultation_exam_order_links` (`GET 404`)
+2. **1 coluna ausente em `public.tratamentos` — `HTTP 400` recorrente a cada 2 min:**
+   - `GET /rest/v1/tratamentos?select=id,user_id,person_id,visual_icon,visual_icon_revision,visual_icon_operation_id,visual_icon_updated_at,visual_icon_expanded`
+
+### Correção aplicada AO VIVO no Supabase HML (`hml_m04_fix_clinical_exam_m1_tables_and_visual_icon_expanded`)
+- Adicionada coluna `public.tratamentos.visual_icon_expanded` e colunas M1 faltantes em `exam_orders` e `clinical_asset_links`.
+- Criadas as 5 tabelas M1 faltantes com colunas canônicas de `lib/clinical-exams-m1/sync.ts`, `ENABLE ROW LEVEL SECURITY` e policies CRUD owner-scoped.
+- Executado `NOTIFY pgrst, 'reload schema'`.
+
+### Certificação automatizada + real sob `role authenticated`
+- **`scripts/hml/check-pull-schema-parity.cjs`:** **`PULL_SCHEMA_PARITY=PASS required=70/70 missing=`** (cobre single-line, multiline e `CLINICAL_EXAM_TABLES_M1`).
+- **Banco `hnjcjleecmczclhfbccr`:** `70` tabelas públicas, `tables_without_rls=0`, `tables_missing_crud_rls=0`, `tratamentos_has_visual_icon_expanded=true`.
+- **Teste real sob `SET LOCAL ROLE authenticated`:** **`VLT_201_AUTHENTICATED_PULL_CERTIFIED=PASS`** (12 tabelas anteriormente 404 + consulta exata de `tratamentos.visual_icon_expanded`).
+- **Frontend Vercel:** `https://vault-hml.vercel.app` continua em `fa1ef567` (cota diária Hobby `402 api-deployments-free-per-day`); como `VLT-201` foi corrigido integralmente no **banco HML**, o Muse já pode retestar imediatamente sem novo deploy. VLT-G01 e VLT-G03 seguem prontos no commit `d119eb08` aguardando renovação da cota.
