@@ -102,7 +102,11 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
           <div className="flex h-full min-h-0 w-full flex-col gap-2 py-2">
             <p className="shrink-0 truncate px-2 text-center text-xs text-white/70">{item.title} · página ajustável, zoom no visualizador</p>
             <iframe src={item.url} title={`Prévia completa do PDF: ${item.title}`} className="min-h-0 w-full flex-1 rounded-xl border border-white/10 bg-white" loading="lazy" />
-            <button type="button" onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}
+            <button type="button" onClick={() => {
+              void import("@/lib/documents/attachment-delivery").then(({ deliverAttachmentFile }) =>
+                deliverAttachmentFile({ url: item.url, filename: item.title || "documento.pdf", mode: "external" })
+              );
+            }}
               className="mx-auto flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 px-4 text-xs font-semibold text-white">
               <ExternalLink size={15}/> Abrir PDF externamente se necessário
             </button>

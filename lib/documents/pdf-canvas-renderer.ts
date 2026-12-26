@@ -1,6 +1,7 @@
 "use client";
 
 let workerConfigured = false;
+const activeRenderTasks = new WeakMap<HTMLCanvasElement, { cancel: () => void }>();
 
 export async function loadPdfDocumentFromBytes(data: ArrayBuffer) {
   const pdfjs = await import("pdfjs-dist");
@@ -8,7 +9,11 @@ export async function loadPdfDocumentFromBytes(data: ArrayBuffer) {
     pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
     workerConfigured = true;
   }
-  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(data) });
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(data),
+    useSystemFonts: true,
+    isEvalSupported: false,
+  });
   return loadingTask.promise;
 }
 
@@ -23,6 +28,16 @@ export async function renderPdfPageToCanvas({
   canvas: HTMLCanvasElement;
   scale?: number;
 }) {
+  const previous = activeRenderTasks.get(canvas);
+  if (previous) {
+    try {
+      previous.cancel();
+    } catch {
+      // ignore cancellation race
+    }
+    activeRenderTasks.delete(canvas);
+  }
+
   const page = await pdf.getPage(pageNumber);
   const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2.5) : 1;
   const viewport = page.getViewport({ scale });
@@ -36,10 +51,22 @@ export async function renderPdfPageToCanvas({
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Contexto gráfico indisponível.");
 
+  // Paint solid white backing so transparent PDF streams render crisply on dark themes
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   const renderTask = page.render({
     canvasContext: ctx,
     viewport: renderViewport,
+    background: "#FFFFFF",
   });
-  await renderTask.promise;
+  activeRenderTasks.set(canvas, renderTask);
+  try {
+    await renderTask.promise;
+  } finally {
+    if (activeRenderTasks.get(canvas) === renderTask) {
+      activeRenderTasks.delete(canvas);
+    }
+  }
   return { numPages: pdf.numPages };
 }

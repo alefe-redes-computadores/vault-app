@@ -86,11 +86,12 @@ function main() {
       unit_memory: runScript('scripts/test-unit-memory-behavioral.cjs'),
       gv03_batch_wave: runScript('scripts/test-gv03-batch-wave-behavioral.cjs'),
       gold_o4_render: runScript('scripts/test-gold-o4-render.cjs'),
+      document_integrity: runScript('scripts/test-vd01-vd06-document-integrity.cjs'),
     },
     remote_confirmation: {
-      status: 'PENDING_MUSE_RETRY',
+      status: 'DOCUMENTS_ROW_RECOVERED_VIEWER_PENDING_DEPLOY',
       original_document_id: '4d19f67e-d14d-4265-8aba-568fffa4f54e',
-      note: 'PDF (686B) present in storage.objects; document row awaits legitimate retry to vault_rx04_update_document (now live)',
+      note: 'DOCUMENTS row now has attachments_count=1 and queue 0/0/0 (confirmed 19:03:06). Private open + PDF viewer + VD03/VD04 fixes ready for cumulative HML deploy & clean-profile retest.',
     },
     failure_recovery: {
       status: 'PASS',

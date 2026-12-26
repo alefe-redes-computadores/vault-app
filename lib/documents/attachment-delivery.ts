@@ -49,6 +49,14 @@ export async function deliverAttachmentFile({
 
   if (mode === "external") {
     if (!url) throw new Error("Arquivo indisponível para abertura externa.");
+    const { downloadAuthorizedAttachmentIfPrivate } = await import("@/lib/supabase/storage");
+    const privateBlob = await downloadAuthorizedAttachmentIfPrivate(url);
+    if (privateBlob) {
+      const objectUrl = URL.createObjectURL(privateBlob);
+      window.open(objectUrl, "_blank", "noopener,noreferrer");
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      return { method: "external", uri: objectUrl };
+    }
     window.open(url, "_blank", "noopener,noreferrer");
     return { method: "external" };
   }

@@ -53,6 +53,8 @@ export function VaultAttachmentViewer({
   const [zoom, setZoom] = useState(1);
   const [pageNum, setPageNum] = useState(1);
   const [numPages, setNumPages] = useState(1);
+  const [pdfReadyVersion, setPdfReadyVersion] = useState(0);
+  const [resolvedImageUrl, setResolvedImageUrl] = useState<string | null>(null);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"download" | "share" | null>(null);
@@ -89,6 +91,38 @@ export function VaultAttachmentViewer({
   const pdfMode = current ? isPdfItem(current) : false;
 
   useEffect(() => {
+    if (!open || !current || pdfMode) {
+      setResolvedImageUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setResolvedImageUrl(null);
+    setErrorMsg(null);
+    void (async () => {
+      try {
+        const { downloadAuthorizedAttachmentIfPrivate } = await import("@/lib/supabase/storage");
+        const privateBlob = await downloadAuthorizedAttachmentIfPrivate(current.url);
+        if (cancelled) return;
+        if (privateBlob) {
+          objectUrl = URL.createObjectURL(privateBlob);
+          setResolvedImageUrl(objectUrl);
+        } else {
+          setResolvedImageUrl(current.url);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : "Imagem protegida indisponível.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [open, current?.id, current?.url, pdfMode]);
+
+  useEffect(() => {
     if (!open || !current || !pdfMode) {
       pdfDocRef.current = null;
       return;
@@ -121,6 +155,7 @@ export function VaultAttachmentViewer({
         }
         pdfDocRef.current = pdf;
         setNumPages(pdf.numPages || 1);
+        setPdfReadyVersion((v) => v + 1);
       } catch (err) {
         if (!cancelled) {
           setErrorMsg(err instanceof Error ? err.message : "Não foi possível renderizar o PDF.");
@@ -136,8 +171,6 @@ export function VaultAttachmentViewer({
       pdfDocRef.current = null;
       if (doc) void doc.destroy?.();
     };
-    const handleResize = () => {};
-    void handleResize;
   }, [open, current?.id, current?.url, pdfMode]);
 
   // Strict background scroll lock for Android WebView (prevents scroll leak behind viewer)
@@ -172,14 +205,17 @@ export function VaultAttachmentViewer({
           canvas: canvasRef.current,
           scale: Math.max(0.75, Math.min(3, zoom * 1.15)),
         });
-      } catch {
+      } catch (err) {
+        if (err && typeof err === "object" && (err as { name?: string }).name === "RenderingCancelledException") {
+          return;
+        }
         if (!cancelled) setErrorMsg("Não foi possível exibir esta página do PDF.");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, pdfMode, loadingPdf, errorMsg, pageNum, zoom, numPages]);
+  }, [open, pdfMode, loadingPdf, errorMsg, pageNum, zoom, numPages, pdfReadyVersion]);
 
   if (!open || !portalReady || !current) return null;
 
@@ -424,14 +460,19 @@ export function VaultAttachmentViewer({
                 <canvas ref={canvasRef} className="max-w-none rounded-lg shadow-xl" />
               </div>
             )
-          ) : (
+          ) : resolvedImageUrl ? (
             <img
-              src={current.url}
+              src={resolvedImageUrl}
               alt={current.label}
               onError={() => setErrorMsg("Imagem indisponível offline ou expirada.")}
               style={zoom > 1 ? { width: `${Math.round(zoom * 100)}%`, maxWidth: "none", maxHeight: "none" } : undefined}
               className={zoom > 1 ? "h-auto shrink-0 rounded-lg object-contain" : "max-h-full max-w-full rounded-lg object-contain"}
             />
+          ) : (
+            <div className="flex items-center gap-2 text-sm text-ink-muted">
+              <Loader2 size={18} className="animate-spin text-emerald-300" />
+              Carregando imagem...
+            </div>
           )}
         </div>
 

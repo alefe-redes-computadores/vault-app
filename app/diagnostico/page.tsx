@@ -83,7 +83,7 @@ const TABLES = [
   ["fornecimento_ciclos", "fornecimento_ciclos", "Ciclos de fornecimento"],
   ["fornecimento_itens", "fornecimento_itens", "Itens fornecidos"],
   ["fornecimento_documentos", "fornecimento_documentos", "Documentos do fornecimento"],
-  ["anexos_clinicos", "anexos_clinicos", "Anexos clínicos"],
+  ["anexos_clinicos", "anexos_clinicos", "Anexos clínicos (exames/consultas)"],
   ["health_devices", "health_devices", "Dispositivos"],
 ] as const;
 

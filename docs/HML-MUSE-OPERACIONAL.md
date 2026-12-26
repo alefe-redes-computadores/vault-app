@@ -384,3 +384,18 @@ Distingue explicitamente:
 - Valida o HTML real de `BatchProgressContent` em `checking`, `writing` (`6 de 8` / `75%`) e `allSavedLocal` (`8 de 8` / `100%`, **ainda exibindo `aguardando confirmação na nuvem`** — nunca falsamente confirmando a nuvem durante save local!).
 - Mede latência real de SSR para lotes `N=1, 2, 4, 8, 16`.
 - **Nota:** MCP Supabase retornou timeout transiente na consulta de logs nesta rodada; nenhuma alteração destrutiva foi tentada. Nova APK (`B2442`), merge, migrations produtivas e produção permanecem em **HOLD**.
+
+## 17. Reconciliação Terminal VD01–VD06 (Pós-Parecer M07 do Muse)
+
+### Patrimônio recuperado e preservado
+- **Operação `DOCUMENTS` original recuperada** (retentativa oficial única → fila `0/0/0`, confirmação **19:03:06**).
+- Verificado ao vivo em `hnjcjleecmczclhfbccr`: `documents = 1` (`attachments_count = 1`), `anexos_clinicos = 0`, `storage.objects = 1` (`vault-attachments`, `public = false`, PDF `686` bytes, 4 policies RLS CRUD `authenticated` ativas).
+
+### Causas raízes e correções aplicadas (`VD01–VD06`)
+- **VD01 (`HTTP 404 "Bucket not found"`):** o bucket `vault-attachments` e o PDF **sempre existiram**. O erro `404` vinha de `lib/documents/attachment-delivery.ts:52` e `components/galeria/DocumentViewer.tsx:105` abrindo diretamente `/storage/v1/object/public/vault-attachments/...` com `window.open()` (Supabase oculta buckets privados em `/public/`). **Correção:** `mode === "external"` agora resolve bytes privados via `downloadAuthorizedAttachmentIfPrivate()` → `URL.createObjectURL(blob)` (revogado em 60s). Bucket mantido **privado**.
+- **VD02 (Viewer em branco):** em `lib/documents/pdf-canvas-renderer.ts`, adicionado fundo branco explícito (`#FFFFFF`), cancelamento seguro de render tasks concorrentes (`WeakMap`) e `useSystemFonts: true` / `isEvalSupported: false`. Em `components/documents/VaultAttachmentViewer.tsx`, adicionado `pdfReadyVersion` (garante render após montagem do `<canvas>`) e `resolvedImageUrl` via download autenticado para imagens privadas. `public/pdf.worker.min.mjs` confirmado idêntico byte-a-byte a `pdfjs-dist@4.8.69` (`8806d6a3…`).
+- **VD03 (`Anexos clínicos 0×0` × `1` arquivo vinculado):** provado serem entidades distintas (`public.anexos_clinicos` = `0` vs `public.documents.attachments` JSONB = `1`). Rótulo em `app/diagnostico/page.tsx:86` atualizado para `"Anexos clínicos (exames/consultas)"`. Zero manipulação de contadores.
+- **VD04 (`SyncDoseRefreshSummary`):** texto atualizado para distinguir explicitamente conferência recente de doses da sessão da sincronização geral confirmada, e piso `11px` aplicado (eliminados `text-[9px]` e `text-[10px]`).
+- **VD05 (Reconstrução independente):** exige perfil/incógnito **realmente limpo** (sem IndexedDB/localStorage compartilhados, exigindo login Google).
+- **VD06 (`AGENTS.md` + Gate):** adicionada **Regra 11** em `AGENTS.md`, criado `scripts/test-vd01-vd06-document-integrity.cjs` (`11/11 PASS`) e integrado ao gate de 7 camadas (`scripts/hml/verify-contract-layers.cjs`).
+- **Publicação:** `https://vault-hml.vercel.app` preservado em `586a98eb` até publicação cumulativa coordenada (zero micro-deploy silencioso). Nova APK (`B2442`), merge, migrations produtivas e produção permanecem em **HOLD**.
