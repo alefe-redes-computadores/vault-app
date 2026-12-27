@@ -10,11 +10,7 @@ import type {
   Viewport,
 } from "next";
 
-import {
-  Space_Grotesk,
-  Inter,
-  IBM_Plex_Mono,
-} from "next/font/google";
+import localFont from "next/font/local";
 
 import "./globals.css";
 import { isVaultNative } from "@/lib/native-runtime";
@@ -53,46 +49,30 @@ import {
   AuthProvider,
 } from "@/hooks/useAuth";
 
-const display =
-  Space_Grotesk({
-    subsets: [
-      "latin",
-    ],
-    weight: [
-      "500",
-      "600",
-      "700",
-    ],
-    variable:
-      "--font-display",
-  });
+const display = localFont({
+  src: "./fonts/space-grotesk-latin-var.woff2",
+  weight: "300 700",
+  style: "normal",
+  display: "swap",
+  variable: "--font-display",
+});
 
-const body =
-  Inter({
-    subsets: [
-      "latin",
-    ],
-    weight: [
-      "400",
-      "500",
-      "600",
-    ],
-    variable:
-      "--font-body",
-  });
+const body = localFont({
+  src: "./fonts/inter-latin-var.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-body",
+});
 
-const mono =
-  IBM_Plex_Mono({
-    subsets: [
-      "latin",
-    ],
-    weight: [
-      "400",
-      "500",
-    ],
-    variable:
-      "--font-mono",
-  });
+const mono = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-mono-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/ibm-plex-mono-latin-500.woff2", weight: "500", style: "normal" },
+  ],
+  display: "swap",
+  variable: "--font-mono",
+});
 
 export const viewport:
   Viewport = {

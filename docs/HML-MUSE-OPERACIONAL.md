@@ -421,3 +421,22 @@ Distingue explicitamente:
 | **Macro02 Gen2 vs Legado** | `4/4` RPCs `required_legacy` certificadas ao vivo no HML; `18` RPCs condicionais (`10` Gen2 + `1` lab + `1` visual CAS + `6` capability-gated) permanecem explicitamente separadas como não-ativadas no modo legado |
 
 - **HOLD mantido:** nova APK (`B2442` preservada), merge em `main`, migrations produtivas e produção.
+
+## 19. Resiliência de Build: Tipografia Local Determinística (`next/font/local`)
+
+### Causa raiz da falha no deployment `dpl_DuoahrgPEr3GDmq5GoAA9QynvoY7` (`1cecac73`)
+- `STATIC_OFFLINE_CONTRACTS=69/69 PASS` e `check:versions` (`Next 14.2.5`) passaram.
+- Falha exclusiva no loader de rede `next/font/google` em `app/layout.tsx`:
+  `TypeError: Cannot read properties of null (reading '1') at google/loader.js:112:78`.
+- Tentativa de redeploy imediato retornou `HTTP 402 payment_required` (`api-deployments-free-per-day`, `retryAfter: 86400`).
+
+### Correção estrutural permanente
+- **Fontes aprovadas versionadas localmente em `app/fonts/` (`104 KB` totais, licença SIL OFL-1.1 em `app/fonts/LICENSES.txt`):**
+  - `space-grotesk-latin-var.woff2` (`--font-display`, variável `300 700`)
+  - `inter-latin-var.woff2` (`--font-body`, variável `100 900`)
+  - `ibm-plex-mono-latin-400.woff2` e `ibm-plex-mono-latin-500.woff2` (`--font-mono`, `400` / `500`)
+- **`app/layout.tsx`:** migrado de `next/font/google` para `next/font/local` — zero dependência externa de rede durante compilação e 100% offline no Android WebView.
+- **Governança permanente:** adicionada **Regra 12** em `AGENTS.md` e criado `scripts/test-local-fonts-resilience.cjs` (`9/9 PASS`).
+- **Status HML:** `https://vault-hml.vercel.app` continua servindo `586a98eb` até renovação legítima da cota diária da Vercel para uma única publicação cumulativa do novo SHA.
+- **Macro02 Gen2:** **NÃO AFERIDO** (modo legado ≠ certificação Gen2).
+- **HOLD mantido:** nova APK (`B2442` preservada), merge em `main`, migrations produtivas e produção.
