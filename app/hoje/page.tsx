@@ -7,7 +7,7 @@ import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
 import {useMacro02AuthorityStatusR5,useScopedMacro02Display} from "@/hooks/useMacro02ModeR5";
-import {Macro02AuthorityHoldR5,Macro02TodayAuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
+import {Macro02AuthorityHoldR5,Macro02TodayAuthorityHoldR5,Macro02SessionBannerR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { describeTodayDate } from "@/lib/today/timeline-date-presentation";
 import { projectRemindersForDay } from "@/lib/today/reminder-day-projection";
 import { TodayRoutinePulse } from "@/components/hoje/TodayRoutinePulse";
@@ -2381,7 +2381,7 @@ export default function HojePage(){
  if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&displayMode==='premium')))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Verificando se já é possível salvar…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
  if(mode==='hold'&&scope&&isolatedMedicationId)return <><p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Um cadastro está preservado para recuperação. Você pode revisar os demais registros individualmente ou em grupo.</p><PremiumHojePage key={JSON.stringify([scope,isolatedMedicationId])} isolatedMedicationId={isolatedMedicationId}/></>;
  if(mode==='legacy')return <DormantHojePage/>;
- if(scope&&(mode==='checking'||mode==='unavailable')&&displayMode==='legacy')return <>{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão em conferência. Exibindo dados locais preservados.</span><button type="button" className="min-h-11 font-semibold text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Conferir novamente</button></div>}<DormantHojePage/></>;
+ if(scope&&(mode==='checking'||mode==='unavailable')&&displayMode==='legacy')return <>{mode==='unavailable'&&<Macro02SessionBannerR5/>}<DormantHojePage/></>;
  // PersonContext returns an active ID only for the authenticated account's
  // validated local person. Do not render either clinical writer in a hold.
  if(scope&&user?.id&&activePersonId&&mode==='hold')return <Macro02TodayAuthorityHoldR5 returnTo={returnTo}>
