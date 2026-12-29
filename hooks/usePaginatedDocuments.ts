@@ -275,16 +275,28 @@ export function usePaginatedDocuments({
       return sortOrder === "asc" ? comparison : -comparison;
     });
 
-    return scopedDocuments.map(document => ({
-      document,
-      searchText: normalizeSearch([document.title || "", document.description || ""].join(" ")),
-    }));
+    return scopedDocuments.map(document => {
+      const attachmentNames = Array.isArray(document.attachments)
+        ? document.attachments.flatMap((att) => [
+            att?.name || "",
+            att?.original_name || "",
+            att?.display_name || "",
+          ])
+        : [];
+      return {
+        document,
+        searchText: normalizeSearch(
+          [document.title || "", document.description || "", document.type || "", document.category_id || "", ...attachmentNames].join(" ")
+        ),
+      };
+    });
   }, [allDocuments, categoryId, excludedCategories, sortBy, sortOrder]);
 
   const filteredDocuments = useMemo(() => {
     const query = normalizeSearch(searchQuery);
-    const matches = query
-      ? searchableDocuments.filter(({ searchText }) => searchText.includes(query))
+    const tokens = query.split(/\s+/).filter(Boolean);
+    const matches = tokens.length > 0
+      ? searchableDocuments.filter(({ searchText }) => tokens.every((token) => searchText.includes(token)))
       : searchableDocuments;
     return matches.map(({ document }) => document);
   }, [searchableDocuments, searchQuery]);

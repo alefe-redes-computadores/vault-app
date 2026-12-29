@@ -59,13 +59,14 @@ export function useHospitais() {
    * O repository resolve autenticação no create.
    */
 
-  const hospitais =
+  const rawHospitais =
     useLiveQuery(
       () =>
         db.hospitais.toArray(),
-      [],
       []
     );
+  const hospitais = rawHospitais ?? [];
+  const isLoading = rawHospitais === undefined;
 
   // ==========================================================
   // GET
@@ -152,6 +153,7 @@ export function useHospitais() {
 
   return {
     hospitais,
+    isLoading,
     getHospital,
     addHospital,
     updateHospital,

@@ -140,11 +140,19 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
     const rows = await db.persons.where("user_id").equals(data.userId).toArray();
     return { userId: data.userId, rows: rows.filter((p) => p.user_id === data.userId && p.id && p.name) };
   }, [open, data.userId, searchScope]);
+  const hospitalsSnapshot = useLiveQuery(async () => {
+    if (!open || !data.userId || searchScope !== "global") return null;
+    const rows = await db.hospitais.where("user_id").equals(data.userId).toArray();
+    return { userId: data.userId, rows: rows.filter((h) => h.user_id === data.userId && h.id && h.nome) };
+  }, [open, data.userId, searchScope]);
   const indexedPersons = data.persons ?? (personsSnapshot && personsSnapshot.userId === data.userId ? personsSnapshot.rows : []);
+  const indexedHospitals = data.hospitals && data.hospitals.length > 0
+    ? data.hospitals
+    : (hospitalsSnapshot && hospitalsSnapshot.userId === data.userId ? hospitalsSnapshot.rows : []);
   const privateReady = Boolean(!isPrivate && open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
   const searchData=useMemo<VaultBrainCommandData>(()=>({
-    ...data,persons:indexedPersons,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
-  }),[data.userId,data.personId,indexedPersons,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
+    ...data,persons:indexedPersons,hospitals:indexedHospitals,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
+  }),[data.userId,data.personId,indexedPersons,indexedHospitals,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
   const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
   const resultSet=useMemo(()=>{
     if(!index||!open)return {items:[],total:0};

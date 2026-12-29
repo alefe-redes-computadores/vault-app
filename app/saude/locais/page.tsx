@@ -284,11 +284,10 @@ export default function LocaisPage() {
     useLocais();
 
   const {
-    hospitais: rawHospitais,
+    hospitais = [],
+    isLoading: hospitaisLoading,
   } =
     useHospitais();
-  const hospitaisLoading = rawHospitais === undefined;
-  const hospitais = rawHospitais ?? [];
 
   const {
     medicos = [],

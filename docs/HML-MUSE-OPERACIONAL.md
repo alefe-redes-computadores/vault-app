@@ -620,3 +620,13 @@ Distingue explicitamente:
 - **Macro02 Gen2:** mantido exclusivamente em laboratório Docker PG17 isolado; gate remoto Gen2 permanece **`NÃO AFERIDO`**. Zero contratação adicional, zero novas contas, zero interferência nos projetos Supabase existentes.
 - **Muse (homologação independente Web HML autorizada):** validar `T23–T27`, `HF01–HF03` e `VD01–VD05` em `https://vault-hml.vercel.app` (`81670b236`), separando explicitamente Web em aparelho físico de Android nativo (`APK B2442` preservada). PDF `T26` (HTTP 200, `810` bytes, SHA-256 `29c2aa3af6f69343fd4e8aab1eb12b3ab5e457ebdd89c0821963a7365dc9a3b5`): `https://raw.githubusercontent.com/alefe-redes-computadores/vault-app/3ad126c23564783923859062b6b9e55c15e0e27a/scripts/hml/fixtures/homolog-vlt-anexo-02.pdf`.
 - **HOLDs preservados:** sem merge em `main`, sem produção, sem nova APK (`B2442` preservada), sem migrations produtivas e sem cutover Gen2.
+
+## 26. Post-Certification Final Polish (`V19-P201–V19-P204`)
+
+- **Candidata Web aprovada preservada para rollback:** **`81670b2366d389e84657c2199b8a7a55efad2523`** (`dpl_BvWumx6PJXxfF6VF4TkU3PC7tx7M`, parecer independente `READY` da Muse com 4 ressalvas `P2`).
+- **Correções cirúrgicas aplicadas:**
+  - **V19-P201 (Contraste Romanos 12:12 no tema claro):** adicionado token semântico `--amber-rgb` em `app/globals.css` (`:root`: `251 191 36`, `html.light`: `146 64 14` = `#92400e`, contraste `~7.1:1` sobre `#F9FAF7`) exposto como `warm` em `tailwind.config.ts` (sem sobrescrever a escala padrão `amber-*`). `components/VersiculoDia.tsx` atualizado para `bg-warm/15 text-warm` / `text-warm`.
+  - **V19-P202 (Busca interna de Documentos, incluindo Doc 02):** `hooks/usePaginatedDocuments.ts` agora indexa `title`, `description`, `type`, `category_id` e nomes de anexos (`attachments[].name` / `original_name` / `display_name`) com correspondência multi-token (`tokens.every(...)`).
+  - **V19-P203 (Busca global — Locais × hospital existente):** `lib/health-intelligence/vault-brain-commands.ts` adiciona os termos `"local de saude locais"` aos hospitais; `components/health-intelligence/VaultBrainCommand.tsx` adiciona fallback `hospitalsSnapshot` via `useLiveQuery` escopado por `user_id` (alinhado a `personsSnapshot`).
+  - **V19-P204 (Transientes indevidos em Locais):** `hooks/useHospitais.ts` remove o default prematuro `[]` de `useLiveQuery` e expõe `isLoading: rawHospitais === undefined` (preservando `hospitais: Hospital[]`). `app/saude/locais/page.tsx` consome `isLoading: hospitaisLoading` diretamente.
+- **HOLDs preservados:** sem merge em `main`, sem produção, sem nova APK (`B2442` preservada), sem cutover Gen2 e sem contratação adicional.

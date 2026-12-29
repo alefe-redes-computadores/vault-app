@@ -14,6 +14,7 @@
   --steel: #6C89A6;
   --violet: #9B8CFF;
   --violet-rgb: 155 140 255;
+  --amber-rgb: 251 191 36;
 }
 
 /* ============================================================
@@ -44,6 +45,7 @@ html.light {
   --steel: #3b556e;
   --violet: #5b43b8;
   --violet-rgb: 91 67 184;
+  --amber-rgb: 146 64 14;
   --bg-void: 235 239 238;
   --bg-surface: 249 250 247;
   --bg-surface-raised: 242 245 241;

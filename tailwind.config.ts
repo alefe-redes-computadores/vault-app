@@ -34,6 +34,7 @@ const config: Config = {
           soft: "rgb(var(--ice-soft-rgb) / <alpha-value>)",
         },
         coral: "rgb(var(--coral-rgb) / <alpha-value>)",
+        warm: "rgb(var(--amber-rgb) / <alpha-value>)",
       },
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],
