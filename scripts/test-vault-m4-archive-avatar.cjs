@@ -45,6 +45,13 @@ const dependencies = {
   'date-fns/locale': { ptBR: {} },
   '@/lib/health-insights': { isReceitaVencidaSegura: value => value < '2026-11-01' },
   '@/lib/health-utils': { getDaysUntil: () => 4 },
+  '@/lib/health-documents/document-type-labels': (() => {
+    const labelSrc = fs.readFileSync('lib/health-documents/document-type-labels.ts', 'utf8');
+    const labelJs = ts.transpileModule(labelSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    const labelBox = { exports: {} };
+    new Function('module', 'exports', 'require', labelJs)(labelBox, labelBox.exports, require);
+    return labelBox.exports;
+  })(),
 };
 const archiveJs = ts.transpileModule(archive, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const box = { exports: {} };
