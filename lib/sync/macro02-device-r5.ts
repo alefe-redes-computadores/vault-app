@@ -31,15 +31,46 @@ const offlineDenial={
 };
 const localAccount=async()=>{const a=await getLocalFirstAuthUser();return a.error?null:a.data.user?.id??null;};
 const online=()=>typeof navigator!=='undefined'&&navigator.onLine;
+const displayModeKeyPrefix='vault:macro02:r5:display-mode:';
 let observedUIMode: { uid: string; person?:string; mode: 'premium' | 'legacy' } | null = null;
+function readSessionDisplayMode(uid:string,person:string):'premium'|'legacy'|null{
+ if(typeof window==='undefined')return null;
+ try{
+  if(offlineDenial.read(uid))return null;
+  const v=window.sessionStorage.getItem(displayModeKeyPrefix+encodeURIComponent(uid)+':'+encodeURIComponent(person));
+  return v==='premium'||v==='legacy'?v:null;
+ }catch{return null;}
+}
+function clearSessionDisplayMode(uid:string){
+ if(typeof window==='undefined')return;
+ try{
+  const prefix=displayModeKeyPrefix+encodeURIComponent(uid)+':';
+  for(let i=window.sessionStorage.length-1;i>=0;i--){
+   const k=window.sessionStorage.key(i);
+   if(k&&k.startsWith(prefix))window.sessionStorage.removeItem(k);
+  }
+ }catch{/* ignore storage errors */}
+}
 export function getObservedMacro02UIMode(uid: string,person?:string) {
- return observedUIMode?.uid === uid && !!person && observedUIMode.person===person ? observedUIMode.mode : null;
+ if(!uid||!person)return null;
+ if(observedUIMode?.uid === uid && observedUIMode.person===person) return observedUIMode.mode;
+ return readSessionDisplayMode(uid,person);
 }
 export function bindMacro02Display(uid:string,person:string,mode:'premium'|'legacy'){
- if(observedUIMode?.uid===uid&&observedUIMode.mode===mode&&person)observedUIMode.person=person;
+ if(observedUIMode?.uid===uid&&observedUIMode.mode===mode&&person){
+  observedUIMode.person=person;
+  if(typeof window!=='undefined'){
+   try{
+    if(!offlineDenial.read(uid)){
+     window.sessionStorage.setItem(displayModeKeyPrefix+encodeURIComponent(uid)+':'+encodeURIComponent(person),mode);
+    }
+   }catch{/* ignore storage errors */}
+  }
+ }
 }
 export function rememberMacro02UIMode(uid: string, mode: 'premium' | 'legacy' | 'hold' | 'unavailable') {
  if(observedUIMode?.uid===uid&&(observedUIMode.mode===mode||mode==='unavailable'))return;
+ if(mode==='hold')clearSessionDisplayMode(uid);
  observedUIMode = mode === 'premium' || mode === 'legacy' ? { uid, mode } : null;
 }
 async function readScopedRecord(uid:string,scope:IndependentDoseScopeR5,allowMissing=false):Promise<string|null>{

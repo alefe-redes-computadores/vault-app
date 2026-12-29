@@ -1500,7 +1500,12 @@ export default function HomePage() {
                   </p>
                   <span className="sr-only">
                     {healthIntelligence.maturity.totalRecords} registros analisados
-                    {brainV5Pulse.journeys.some(item => item.requires_attention) ? ` · ${brainV5Pulse.journeys.filter(item => item.requires_attention).length} decisões em atenção` : brainV5Pulse.brief.total > 0 ? ` · ${brainV5Pulse.brief.total} decisões acompanhadas` : ""}
+                    {(() => {
+                      const attentionCount = brainV5Pulse.journeys.filter(item => item.requires_attention).length;
+                      if (attentionCount > 0) return ` · ${attentionCount} ${attentionCount === 1 ? "decisão em atenção" : "decisões em atenção"}`;
+                      if (brainV5Pulse.brief.total > 0) return ` · ${brainV5Pulse.brief.total} ${brainV5Pulse.brief.total === 1 ? "decisão acompanhada" : "decisões acompanhadas"}`;
+                      return "";
+                    })()}
                     {/* BR04: unread metadata is not a new clinical observation or a priority counter. */}
                   </span>
                 </div>

@@ -534,3 +534,26 @@ Distingue explicitamente:
 4. **T18:** enviar/abrir `homolog-vlt-anexo-02.pdf` (`810` bytes, margem segura `>= 48pt`) e conferir leitura, rolagem e zoom em `75%`, `100%`, `125%` e `150%`.
 5. **T15:** smoke rápido confirmando busca de pessoas, `Locais` listando hospital, fila `0/0/0` e `VD05`.
 - **HOLD mantido:** nova APK Android (`B2442`), merge em `main`, migrations produtivas e produção.
+
+## 23. Resolução Causal Terminal (`T23–T30` — Pós-Parecer `48b411478`)
+
+### Causas raízes efetivas eliminadas
+- **T27 — Causa raiz do ciano pálido em todo o tema claro:** `tailwind.config.ts:32-36` **ainda tinha hexadecimais fixos** (`ice: "#2FE3C9"`, `ice.soft: "#7DD3FC"`, `coral: "#E8735C"`), ignorando completamente os tokens `--ice` / `--coral` de `html.light` em `app/globals.css`! **Correção:** `ice`, `ice.soft` e `coral` agora usam `rgb(var(--*-rgb) / <alpha-value>)`, ativando instantaneamente `#0a7363` (`5.49:1`), `#075985` e `#b83724` (`5.55:1`) em todas as 159 rotas (`"Claro"`, `"ONE VAULT"`, `"Sincronizando…"`, `"Ver todos"`, eyebrows e versículo em Hoje).
+- **T23/T24 — Causa raiz do flash aquecido em `Hoje` (`"Preparando registro…"`) e `Início` (`"Confirmando a rotina…"`):** em `lib/sync/macro02-device-r5.ts`, `observedUIMode` existia apenas em memória volátil e se perdia em reload/recriação de módulo. **Correção:** persistido **estritamente como dica de apresentação** em `sessionStorage` escopado por `uid+person`, ignorado quando `offlineDenial.read(uid)` for verdadeiro e limpo em `mode === 'hold'`. Zero alteração nas travas de escrita `prepareMacro02ClinicalWrite` / `P16/PERF11`.
+- **T24 — Flash falso vazio em `Locais`:** `app/saude/locais/page.tsx` renderizava `"Nenhum local encontrado"` enquanto `useLocais()` / `useHospitais()` ainda retornavam `undefined` no primeiro frame. **Correção:** `EmptyState` protegido por `locaisLoading || hospitaisLoading`.
+- **T27 — Concordância singular/plural corrigida na origem:**
+  - `app/page.tsx`: `"1 decisão em atenção"` / `"1 decisão acompanhada"`.
+  - `components/home/HomeQuickMetrics.tsx`: `"1 Concluída"` / `"N Concluídas"`.
+  - `app/saude/hospitais/page.tsx`: `"1 unidade disponível"` / `"N unidades disponíveis"`.
+  - `components/hoje/TodayDoseTimelineCard.tsx`: `"1 unidade"` / `"N unidades"`.
+
+### Status honesto de `T26` (`homolog-vlt-anexo-02.pdf`)
+- Verificado ao vivo em `hnjcjleecmczclhfbccr`: `storage.objects` contém apenas o objeto de **Doc 01** (`686` bytes, `4d19f67e-d14d-4265-8aba-568fffa4f54e`).
+- O MCP Supabase expõe apenas SQL (não há API binária de upload de Storage neste ambiente). **NÃO** foi criada linha órfã em `public.documents` sem o binário real no bucket (`ZERO FALSE GREEN`).
+- **Ação para Muse (upload autorizado de prova):** enviar `scripts/hml/fixtures/homolog-vlt-anexo-02.pdf` (`810` bytes, A4, marcador `HOMOLOG-VLT-ANEXO-02` em `(72, 720)`) pelo fluxo normal da UI na conta sintética `HOMOLOG`, preservando Doc 01 intacto.
+
+### Governança e limites (`T28–T30`)
+- **PR `#73` × branch:** a branch cumulativa `engineering/guardian-xxiii-phase-h` é a fonte efetiva da candidata publicada; a PR `#73` permanece aberta apontando para `engineering/guardian-xxii-p0-authority` (`d8c0322cb`), usada como trilha oficial de checkpoints sem force-push destrutivo nem PR concorrente.
+- **Arquitetura vigente (`T29`):** **Legado + Outbox + `P16/PERF11`** (provisória). `Macro02 Gen2`: **`NÃO AFERIDO`**.
+- **Replay literal das `61` migrations:** **`NÃO PROVADO DOCUMENTALMENTE`**.
+- **HOLD mantido:** nova APK Android (`B2442` preservada), merge em `main`, migrations produtivas e produção.

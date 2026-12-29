@@ -279,13 +279,16 @@ export default function LocaisPage() {
 
   const {
     locais = [],
+    isLoading: locaisLoading,
   } =
     useLocais();
 
   const {
-    hospitais = [],
+    hospitais: rawHospitais,
   } =
     useHospitais();
+  const hospitaisLoading = rawHospitais === undefined;
+  const hospitais = rawHospitais ?? [];
 
   const {
     medicos = [],
@@ -1245,7 +1248,11 @@ export default function LocaisPage() {
 
           {filteredLocais.length ===
           0 ? (
-            hospitais.length === 0 ? (
+            locaisLoading || hospitaisLoading ? (
+              <p role="status" className="px-1 py-4 text-[11px] text-ink-muted">
+                Carregando rede de locais…
+              </p>
+            ) : hospitais.length === 0 ? (
               <EmptyState
                 icon={
                   MapPin

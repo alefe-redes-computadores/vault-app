@@ -30,10 +30,10 @@ const config: Config = {
           dark: "#3E566B",
         },
         ice: {
-          DEFAULT: "#2FE3C9",
-          soft: "#7DD3FC",
+          DEFAULT: "rgb(var(--ice-rgb) / <alpha-value>)",
+          soft: "rgb(var(--ice-soft-rgb) / <alpha-value>)",
         },
-        coral: "#E8735C",
+        coral: "rgb(var(--coral-rgb) / <alpha-value>)",
       },
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],

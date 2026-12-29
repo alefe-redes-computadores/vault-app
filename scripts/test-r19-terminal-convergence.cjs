@@ -160,36 +160,73 @@ function validateValidProofPdf() {
   assert.ok(x >= 48 && x <= 547 && y >= 48 && y <= 794, `T18: proof PDF marker (${x},${y}) outside safe 48pt margin`);
 }
 
+function validateTailwindThemeVars(twSrc, cssSrc) {
+  assert.ok(twSrc.includes('rgb(var(--ice-rgb) / <alpha-value>)'), 'T27: tailwind ice must bind to --ice-rgb');
+  assert.ok(twSrc.includes('rgb(var(--ice-soft-rgb) / <alpha-value>)'), 'T27: tailwind ice.soft must bind to --ice-soft-rgb');
+  assert.ok(twSrc.includes('rgb(var(--coral-rgb) / <alpha-value>)'), 'T27: tailwind coral must bind to --coral-rgb');
+  assert.ok(!twSrc.includes('DEFAULT: "#2FE3C9"'), 'T27: hardcoded pale cyan #2FE3C9 forbidden in tailwind.config.ts');
+  assert.ok(cssSrc.includes('--ice-soft-rgb: 7 89 133;'), 'T27: html.light missing --ice-soft-rgb override');
+}
+
+function validateDisplaySessionContinuity(deviceSrc) {
+  assert.ok(deviceSrc.includes('displayModeKeyPrefix'), 'T23/T24: display mode must persist in sessionStorage');
+  assert.ok(deviceSrc.includes('offlineDenial.read(uid)'), 'T23/T24: sessionStorage display mode must honor offlineDenial');
+  assert.ok(deviceSrc.includes("if(mode==='hold')clearSessionDisplayMode(uid)"), 'T23/T24: hold must clear display cache');
+}
+
+function validateLocaisLoadGuard(locaisSrc) {
+  assert.ok(locaisSrc.includes('locaisLoading || hospitaisLoading'), 'T24: Locais must guard EmptyState during IndexedDB load');
+}
+
+function validatePluralization(homeSrc, metricsSrc, hospitaisSrc, doseCardSrc) {
+  assert.ok(homeSrc.includes('decisão acompanhada'), 'T27: Home must support singular decisão acompanhada');
+  assert.ok(metricsSrc.includes('completedDoses === 1 ? "Concluída" : "Concluídas"'), 'T27: HomeQuickMetrics singular Concluída');
+  assert.ok(hospitaisSrc.includes('unidade disponível'), 'T27: Hospitais singular unidade disponível');
+  assert.ok(doseCardSrc.includes('item.unidadePorDose === 1 ? "unidade" : "unidades"'), 'T27: TodayDoseTimelineCard singular unidade');
+}
+
 function main() {
   const viewerSrc = fs.readFileSync(path.join(ROOT, 'components/documents/VaultAttachmentViewer.tsx'), 'utf8');
   const rendererSrc = fs.readFileSync(path.join(ROOT, 'lib/documents/pdf-canvas-renderer.ts'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'app/globals.css'), 'utf8');
+  const twSrc = fs.readFileSync(path.join(ROOT, 'tailwind.config.ts'), 'utf8');
+  const deviceSrc = fs.readFileSync(path.join(ROOT, 'lib/sync/macro02-device-r5.ts'), 'utf8');
   const locaisSrc = fs.readFileSync(path.join(ROOT, 'app/saude/locais/page.tsx'), 'utf8');
   const modeSrc = fs.readFileSync(path.join(ROOT, 'hooks/useMacro02ModeR5.ts'), 'utf8');
   const hojeSrc = fs.readFileSync(path.join(ROOT, 'app/hoje/page.tsx'), 'utf8');
   const pessoasSrc = fs.readFileSync(path.join(ROOT, 'app/pessoas/page.tsx'), 'utf8');
+  const homeSrc = fs.readFileSync(path.join(ROOT, 'app/page.tsx'), 'utf8');
+  const metricsSrc = fs.readFileSync(path.join(ROOT, 'components/home/HomeQuickMetrics.tsx'), 'utf8');
+  const hospitaisSrc = fs.readFileSync(path.join(ROOT, 'app/saude/hospitais/page.tsx'), 'utf8');
+  const doseCardSrc = fs.readFileSync(path.join(ROOT, 'components/hoje/TodayDoseTimelineCard.tsx'), 'utf8');
 
   validateViewerNoClip(viewerSrc, rendererSrc);
   validateLightContrast(cssSrc);
   validateExtendedLightContrast(cssSrc);
+  validateTailwindThemeVars(twSrc, cssSrc);
+  validateDisplaySessionContinuity(deviceSrc);
   validateLocaisHospitals(locaisSrc);
+  validateLocaisLoadGuard(locaisSrc);
   validateSearchIndexesPersonsAndHospitals();
   validateHojeAndPessoasWarm(hojeSrc, pessoasSrc);
   validateValidProofPdf();
+  validatePluralization(homeSrc, metricsSrc, hospitaisSrc, doseCardSrc);
   assert.ok(
     modeSrc.includes("(observed==='premium'||observed==='legacy')?observed:mode"),
     'T04: useScopedMacro02Display must preserve observed legacy mode on warm route change'
   );
 
-  // Adversarial negative self-tests (T11 / T21)
+  // Adversarial negative self-tests (T11 / T21 / T25)
   let caught = 0;
   assert.throws(() => { caught++; validateViewerNoClip('items-center justify-center', ''); });
   assert.throws(() => { caught++; validateLightContrast('html.light { --ice: #2fe3c9; }'); });
   assert.throws(() => { caught++; validateLocaisHospitals('export default function Page() { return null; }'); });
   assert.throws(() => { caught++; validateHojeAndPessoasWarm('if(mode==="legacy")return null;', 'if(isLoading)return <CardListSkeleton/>;'); });
   assert.throws(() => { caught++; validateExtendedLightContrast('html.light {}'); });
+  assert.throws(() => { caught++; validateTailwindThemeVars('ice: { DEFAULT: "#2FE3C9" }', ''); });
+  assert.throws(() => { caught++; validateDisplaySessionContinuity('let observedUIMode = null;'); });
 
-  console.log(`R19_TERMINAL_CONVERGENCE_TEST=PASS checks=9 adversarial_caught=${caught}/5`);
+  console.log(`R19_TERMINAL_CONVERGENCE_TEST=PASS checks=13 adversarial_caught=${caught}/7`);
 }
 
 main();

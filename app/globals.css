@@ -8,6 +8,7 @@
 :root {
   --ice: #2FE3C9;
   --ice-rgb: 47 227 201;
+  --ice-soft-rgb: 125 211 252;
   --coral: #FF6B57;
   --coral-rgb: 255 107 87;
   --steel: #6C89A6;
@@ -37,6 +38,7 @@ html.dark {
 html.light {
   --ice: #0a7363;
   --ice-rgb: 10 115 99;
+  --ice-soft-rgb: 7 89 133;
   --coral: #b83724;
   --coral-rgb: 184 55 36;
   --steel: #3b556e;

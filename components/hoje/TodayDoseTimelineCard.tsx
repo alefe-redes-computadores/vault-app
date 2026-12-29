@@ -379,7 +379,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                                         <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                                           Dose: {item.unidadePorDose !== undefined
-                                            ? `${item.unidadePorDose} ${item.unidadeDose || "unidades"}`
+                                            ? `${item.unidadePorDose} ${item.unidadeDose || (item.unidadePorDose === 1 ? "unidade" : "unidades")}`
                                             : "quantidade não informada"}
                                         </span>
                                         {saldoConhecido && !isEstoqueZerado && (
