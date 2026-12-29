@@ -1560,7 +1560,7 @@ export function PremiumQuickDoseModal({
 
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-[10px] font-bold uppercase tracking-[0.16em] ${
+                        className={`text-[11px] font-bold uppercase tracking-[0.16em] ${
                           quantitySafetyAssessment.level ===
                           "high"
                             ? "text-coral"
@@ -1583,14 +1583,14 @@ export function PremiumQuickDoseModal({
                       {/* M94: valores explícitos, sem chamar a referência de dose correta. */}
                       <div className="mt-3 grid grid-cols-2 gap-2" aria-label="Comparação com a referência registrada">
                         <div className="min-w-0 rounded-xl border border-coral/25 bg-coral/[0.07] p-2.5">
-                          <p className="text-[10px] font-semibold text-ink-muted">Você informou</p>
+                          <p className="text-[11px] font-semibold text-ink-muted">Você informou</p>
                           <p className="mt-1 text-xl font-bold tabular-nums text-coral">{formatQuantity(doseQtd)}</p>
-                          <p className="text-[10px] text-ink-muted">{quantitySafetyAssessment.unitLabel}</p>
+                          <p className="text-[11px] text-ink-muted">{quantitySafetyAssessment.unitLabel}</p>
                         </div>
                         <div className="min-w-0 rounded-xl border border-surface-border/60 bg-void/30 p-2.5">
-                          <p className="text-[10px] font-semibold text-ink-muted">Referência registrada</p>
+                          <p className="text-[11px] font-semibold text-ink-muted">Referência registrada</p>
                           <p className="mt-1 text-xl font-bold tabular-nums text-ink-primary">{quantitySafetyAssessment.baseline !== null ? formatQuantity(quantitySafetyAssessment.baseline) : "—"}</p>
-                          <p className="text-[10px] text-ink-muted">{quantitySafetyAssessment.unitLabel}</p>
+                          <p className="text-[11px] text-ink-muted">{quantitySafetyAssessment.unitLabel}</p>
                         </div>
                       </div>
                       <div className="mt-2 space-y-1 text-xs text-ink-muted">
@@ -1637,7 +1637,7 @@ export function PremiumQuickDoseModal({
                         </a>
                       </div>
 
-                      <p className="mt-2 text-center font-mono text-[9px] text-ink-faint">
+                      <p className="mt-2 text-center font-mono text-[11px] text-ink-faint">
                         0800 722 6001
                       </p>
                     </div>
@@ -1692,7 +1692,7 @@ export function PremiumQuickDoseModal({
                     </button>
                   </div>
 
-                  <p className="mt-3 text-center text-[9px] leading-relaxed text-ink-faint">
+                  <p className="mt-3 text-center text-[11px] leading-relaxed text-ink-faint">
                     Este alerta compara apenas seu cadastro e seu histórico. Não representa limite clínico ou toxicológico.
                   </p>
                 </motion.div>
@@ -1775,7 +1775,7 @@ export function PremiumQuickDoseModal({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-400">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-400">
                         Horário real da tomada
                       </p>
 
@@ -1825,7 +1825,7 @@ export function PremiumQuickDoseModal({
                           }
                         </span>
 
-                        <span className="mt-0.5 block text-[10px] text-ink-muted">
+                        <span className="mt-0.5 block text-[11px] text-ink-muted">
                           Só esqueci de registrar no Vault.
                         </span>
                       </span>
@@ -1867,7 +1867,7 @@ export function PremiumQuickDoseModal({
                           }
                         </span>
 
-                        <span className="mt-0.5 block text-[10px] text-ink-muted">
+                        <span className="mt-0.5 block text-[11px] text-ink-muted">
                           Salvar o instante atual, sem mudar a programação original.
                         </span>
                       </span>
@@ -1907,7 +1907,7 @@ export function PremiumQuickDoseModal({
                           Não tomei
                         </span>
 
-                        <span className="mt-0.5 block text-[10px] text-ink-muted">
+                        <span className="mt-0.5 block text-[11px] text-ink-muted">
                           Marcar esta dose programada como não tomada.
                         </span>
                       </span>
@@ -1971,7 +1971,7 @@ export function PremiumQuickDoseModal({
                   Medicamento
                 </label>
 
-                <span className="text-[10px] text-ink-faint">
+                <span className="text-[11px] text-ink-faint">
                   {
                     filteredMedicamentos.length
                   }{" "}
@@ -2046,14 +2046,14 @@ export function PremiumQuickDoseModal({
                             />
                           </div>
 
-                          <span className="w-full truncate text-center text-[10px] font-semibold text-ink-primary">
+                          <span className="w-full truncate text-center text-[11px] font-semibold text-ink-primary">
                             {
                               medicamento.nome
                             }
                           </span>
 
                           {medicamento.dosagem && (
-                            <span className="-mt-1 w-full truncate text-center text-[9px] text-ink-muted">
+                            <span className="-mt-1 w-full truncate text-center text-[11px] text-ink-muted">
                               {
                                 medicamento.dosagem
                               }
@@ -2166,7 +2166,7 @@ export function PremiumQuickDoseModal({
                     {selectedMed?.tipo_uso === "temporario" ? "Horários do período" : "Rotina de hoje"}
                   </label>
 
-                  <span className="text-[10px] text-ink-faint">
+                  <span className="text-[11px] text-ink-faint">
                     Toque para selecionar
                   </span>
                 </div>
@@ -2432,7 +2432,7 @@ export function PremiumQuickDoseModal({
               className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl border border-amber-300/30 bg-amber-300/10 px-3 font-semibold">
               {registerAsExtra ? "Dose extra selecionada" : "Registrar explicitamente como dose extra"}
             </button>
-            <p className="mt-1 text-[10px]">Informe um motivo abaixo antes de registrar. Se a dose pertence ao período, selecione o horário programado.</p>
+            <p className="mt-1 text-[11px]">Informe um motivo abaixo antes de registrar. Se a dose pertence ao período, selecione o horário programado.</p>
           </div>}
           {selectedMed && doseMode === "ad-hoc" && (willScheduleAdHoc||selectedMed.tipo_uso==="temporario") && (
             <details open={selectedMed.tipo_uso==="temporario"||undefined}>

@@ -272,24 +272,24 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                   <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                       <span
-                                        className={`inline-flex items-center gap-1 font-mono text-[10px] font-bold ${statusColor}`}
+                                        className={`inline-flex items-center gap-1 font-mono text-[11px] font-bold ${statusColor}`}
                                       >
                                         {statusIcon}
                                         {statusText}
                                       </span>
 
-                                      <span className="text-[10px] text-ink-faint">
+                                      <span className="text-[11px] text-ink-faint">
                                         •
                                       </span>
 
-                                      <span className="font-mono text-[10px] text-ink-faint">
+                                      <span className="font-mono text-[11px] text-ink-faint">
                                         {
                                           item.horario
                                         }
                                       </span>
 
                                       {item.isAvulsa && (
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-400">
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[11px] font-bold uppercase text-amber-400">
                                           {item.doseKind === "planned" ? <Clock size={10} /> : <Zap size={10} />}
                                           {item.doseKind === "planned" ? "Agendada" : "SOS / Avulsa"}
                                         </span>
@@ -319,7 +319,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
 
                                     {regulatoryProfile && (
                                       <span
-                                        className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[8px] font-bold uppercase ${regulatorySurface.badgeClass}`}
+                                        className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[11px] font-bold uppercase ${regulatorySurface.badgeClass}`}
                                         title={regulatoryProfile.detail}
                                       >
                                         {regulatoryProfile.label}
@@ -344,7 +344,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                         {item.tratamentoNome &&
                                           item.tratamentoId && (
                                             <span
-                                              className="max-w-full truncate rounded-md px-2 py-0.5 text-[9px] font-bold uppercase"
+                                              className="max-w-full truncate rounded-md px-2 py-0.5 text-[11px] font-bold uppercase"
                                               style={{
                                                 backgroundColor: `${tratamentoCor}20`,
                                                 color: tratamentoCor,
@@ -357,7 +357,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                           )}
 
                                         {item.medicoNome && (
-                                          <span className="flex max-w-full items-center gap-1 truncate text-[10px] text-ink-muted">
+                                          <span className="flex max-w-full items-center gap-1 truncate text-[11px] text-ink-muted">
                                             <Stethoscope
                                               size={
                                                 10
@@ -377,13 +377,13 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
 
                                     {!item.isAvulsa && (
                                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                        <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                                        <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                                           Dose: {item.unidadePorDose !== undefined
                                             ? `${item.unidadePorDose} ${item.unidadeDose || "unidades"}`
                                             : "quantidade não informada"}
                                         </span>
                                         {saldoConhecido && !isEstoqueZerado && (
-                                          <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                                          <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                                             Estoque:{" "}
                                             {
                                               item.estoqueRestante
@@ -401,7 +401,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                           item.diasRestantes <= 90 && (
                                             <span
                                               title={item.insight.mensagem}
-                                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${diasEstilo.cor} ${diasEstilo.bg}`}
+                                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${diasEstilo.cor} ${diasEstilo.bg}`}
                                             >
                                               <Calendar size={11} />
                                               {item.diasRestantes <= 0
@@ -456,7 +456,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                         disabled={
                                           isHistoricalProcessing
                                         }
-                                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[9px] font-bold transition-all active:scale-95 disabled:opacity-50 ${
+                                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold transition-all active:scale-95 disabled:opacity-50 ${
                                           item.tomada
                                             ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
                                             : item.ignorada
@@ -494,7 +494,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                         )}
                                       </button>
                                     ) : (
-                                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 text-[9px] font-medium text-violet-300">
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/20 bg-violet-400/10 px-2.5 py-1 text-[11px] font-medium text-violet-300">
                                         <Clock
                                           size={
                                             11
@@ -517,7 +517,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                               void handleCancelPlannedDose(item);
                                             }}
                                             disabled={isProcessando || isProcessing}
-                                            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-coral/25 bg-coral/10 px-3 py-1 text-[9px] font-semibold text-coral transition-all active:scale-95 disabled:opacity-50"
+                                            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-coral/25 bg-coral/10 px-3 py-1 text-[11px] font-semibold text-coral transition-all active:scale-95 disabled:opacity-50"
                                           >
                                             <X size={12} />
                                             Cancelar agendamento
@@ -545,7 +545,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                                 isProcessando ||
                                                 isProcessing
                                               }
-                                              className="rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[9px] font-medium text-ink-muted transition-all hover:bg-ink-muted/10 active:scale-95 disabled:opacity-50"
+                                              className="rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-muted transition-all hover:bg-ink-muted/10 active:scale-95 disabled:opacity-50"
                                             >
                                               Ignorar
                                             </button>}
@@ -565,7 +565,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                                 isProcessando ||
                                                 isProcessing
                                               }
-                                              className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-3 py-1 text-[9px] font-bold text-void shadow-sm transition-all hover:bg-emerald-300 active:scale-95 disabled:opacity-50"
+                                              className="inline-flex items-center gap-1 rounded-full bg-emerald-400 px-3 py-1 text-[11px] font-bold text-void shadow-sm transition-all hover:bg-emerald-300 active:scale-95 disabled:opacity-50"
                                             >
                                               <CheckCircle2
                                                 size={
@@ -596,7 +596,7 @@ const MemoTodayDoseTimelineCardBody = memo(function TodayDoseTimelineCardBody({i
                                             isProcessando ||
                                             isProcessing
                                           }
-                                          className="inline-flex items-center gap-1 rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[9px] font-medium text-ink-muted transition-all hover:bg-ink-muted/10 active:scale-95 disabled:opacity-50"
+                                          className="inline-flex items-center gap-1 rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-muted transition-all hover:bg-ink-muted/10 active:scale-95 disabled:opacity-50"
                                         >
                                           {item.isAvulsa && item.doseKind !== "planned" ? (
                                             <>

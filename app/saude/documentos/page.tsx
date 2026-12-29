@@ -3989,7 +3989,7 @@ export default function DocumentsPage() {
                                   }
                                 </h2>
 
-                                <span className="shrink-0 rounded-full border border-surface-border/40 bg-surface-raised px-2 py-0.5 font-mono text-[9px] text-ink-muted">
+                                <span className="shrink-0 rounded-full border border-surface-border/40 bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-muted">
                                   {
                                     domain.count
                                   }
@@ -4154,7 +4154,7 @@ export default function DocumentsPage() {
 
                                                   {parent.documents.length >
                                                     1 && (
-                                                    <span className="shrink-0 rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[8px] text-ink-faint">
+                                                    <span className="shrink-0 rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-faint">
                                                       {
                                                         parent.documents.length
                                                       }{" "}
@@ -4164,7 +4164,7 @@ export default function DocumentsPage() {
                                                 </div>
 
                                                 {singleMedicationDocument ? (
-                                                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-ink-muted">
+                                                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-ink-muted">
                                                     {parent.description && (
                                                       <>
                                                         <span className="max-w-[120px] truncate">
@@ -4229,7 +4229,7 @@ export default function DocumentsPage() {
 
                                                     {singleMedicationDocument.alert && (
                                                       <span
-                                                        className="ml-0.5 rounded-full px-1.5 py-0.5 text-[8px] font-semibold"
+                                                        className="ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold"
                                                         style={{
                                                           backgroundColor:
                                                             `${singleMedicationDocument.alert.color}15`,
@@ -4388,11 +4388,11 @@ export default function DocumentsPage() {
                                                                     }
                                                                   </p>
 
-                                                                  {item.sharedMedicationCount && item.sharedMedicationCount > 1 ? <span className="shrink-0 rounded-lg bg-violet-400/10 px-1.5 py-1 text-[9px] font-semibold text-violet-300" title="Um mesmo documento pode ter vínculos com vários medicamentos">{item.sharedMedicationCount} vínculos</span> : null}
+                                                                  {item.sharedMedicationCount && item.sharedMedicationCount > 1 ? <span className="shrink-0 rounded-lg bg-violet-400/10 px-1.5 py-1 text-[11px] font-semibold text-violet-300" title="Um mesmo documento pode ter vínculos com vários medicamentos">{item.sharedMedicationCount} vínculos</span> : null}
 
                                                                   {item.alert && (
                                                                     <span
-                                                                      className="shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-semibold"
+                                                                      className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold"
                                                                       style={{
                                                                         backgroundColor:
                                                                           `${item.alert.color}16`,
@@ -4407,7 +4407,7 @@ export default function DocumentsPage() {
                                                                   )}
                                                                 </div>
 
-                                                                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[9px] text-ink-muted">
+                                                                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-ink-muted">
                                                                   {!isMedicationParent && (
                                                                     <span>
                                                                       {getDocumentTypeLabel(
@@ -4626,7 +4626,7 @@ export default function DocumentsPage() {
                           {formatMonthLabel(
                             month
                           )}
-                          {month > format(new Date(), "yyyy-MM") ? <span className="ml-2 text-[10px] text-amber-300">Data futura · conferir</span> : null}
+                          {month > format(new Date(), "yyyy-MM") ? <span className="ml-2 text-[11px] text-amber-300">Data futura · conferir</span> : null}
                         </p>
                       </div>
 
@@ -4723,7 +4723,7 @@ function ExportDocumentCard({
           </div>
         </div>
 
-        <div className="shrink-0 rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 text-[10px] font-medium text-ink-muted">
+        <div className="shrink-0 rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 text-[11px] font-medium text-ink-muted">
           {
             selectedMonthLabel
           }
@@ -4820,7 +4820,7 @@ function ExportDocumentCard({
 
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-surface-border/40 pt-4">
         {item.date && (
-          <span className="flex items-center gap-1.5 rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1.5 text-[10px] text-ink-muted">
+          <span className="flex items-center gap-1.5 rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1.5 text-[11px] text-ink-muted">
             <Calendar
               size={
                 11
@@ -4835,7 +4835,7 @@ function ExportDocumentCard({
 
         {attachmentCount >
           0 && (
-          <span className="flex items-center gap-1.5 rounded-full border border-ice/20 bg-ice/8 px-3 py-1.5 text-[10px] text-ice">
+          <span className="flex items-center gap-1.5 rounded-full border border-ice/20 bg-ice/8 px-3 py-1.5 text-[11px] text-ice">
             <Paperclip
               size={
                 11
@@ -4855,7 +4855,7 @@ function ExportDocumentCard({
 
         {item.alert && (
           <span
-            className="rounded-full px-3 py-1.5 text-[10px] font-semibold"
+            className="rounded-full px-3 py-1.5 text-[11px] font-semibold"
             style={{
               backgroundColor:
                 `${item.alert.color}18`,
@@ -4870,7 +4870,7 @@ function ExportDocumentCard({
         )}
 
         {item.document.is_favorite && (
-          <span className="rounded-full border border-amber-400/20 bg-amber-400/8 px-3 py-1.5 text-[10px] font-semibold text-amber-300">
+          <span className="rounded-full border border-amber-400/20 bg-amber-400/8 px-3 py-1.5 text-[11px] font-semibold text-amber-300">
             Favorito
           </span>
         )}
@@ -4895,7 +4895,7 @@ function LayersSummary({
   documents,
 }: LayersSummaryProps) {
   return (
-    <div className="flex w-full items-center gap-2 text-[10px] text-ink-faint">
+    <div className="flex w-full items-center gap-2 text-[11px] text-ink-faint">
       <span>
         {domains}{" "}
         categoria

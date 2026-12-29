@@ -437,6 +437,38 @@ Distingue explicitamente:
   - `ibm-plex-mono-latin-400.woff2` e `ibm-plex-mono-latin-500.woff2` (`--font-mono`, `400` / `500`)
 - **`app/layout.tsx`:** migrado de `next/font/google` para `next/font/local` — zero dependência externa de rede durante compilação e 100% offline no Android WebView.
 - **Governança permanente:** adicionada **Regra 12** em `AGENTS.md` e criado `scripts/test-local-fonts-resilience.cjs` (`9/9 PASS`).
-- **Status HML:** `https://vault-hml.vercel.app` continua servindo `586a98eb` até renovação legítima da cota diária da Vercel para uma única publicação cumulativa do novo SHA.
+- **Status HML (à época de `cd900f6c`):** publicado ao vivo em `https://vault-hml.vercel.app` (`dpl_xXcyHHV21ghQQGE3uHnYujWiyc2a`, `READY`, `/vault-release.json` = `cd900f6cbc39115be6c78e52e5b79245198da8db`).
 - **Macro02 Gen2:** **NÃO AFERIDO** (modo legado ≠ certificação Gen2).
 - **HOLD mantido:** nova APK (`B2442` preservada), merge em `main`, migrations produtivas e produção.
+
+## 20. Continuação Controlada R19 — Convergência de Desempenho & Onda Q01
+
+### Reconciliação de identidade e checkpoint recuperável
+- **Branch cumulativa:** `engineering/guardian-xxiii-phase-h`
+- **PR de referência:** `#73` (`engineering/guardian-xxii-p0-authority`, `d8c0322cbfff7e5280b81424bfa27b2a9ace55f2` — mantida sem abrir PR concorrente)
+- **Checkpoint duplamente certificado (preservado):** `b907868b5830cbf122a1a7ca18a0d3e03b2d194d` (`146` commits desde B2428)
+  - `Guardian XXII` (`52528181678`): **`completed / success`**
+  - `Guardian XXI` (`52528181597`): **`completed / success`** (`clinical`, `performance`, `browser-and-exports` incluindo `HF02 < 360px`, `DS01-DS03`, `Matched B2415`, `Android static export`)
+- **HML Web anterior à promoção:** `https://vault-hml.vercel.app` → `cd900f6cbc39115be6c78e52e5b79245198da8db` (`READY`, `dpl_xXcyHHV21ghQQGE3uHnYujWiyc2a`)
+- **Supabase HML autorizado:** `hnjcjleecmczclhfbccr` (`vault-edge-lab`, revisão `hml_m07`, `97` tabelas `public`, `0` sem RLS, buckets privados preservados)
+
+### Causa raiz de desempenho corrigida (`Macro02 Gen2 / Enrollment R5`)
+- Em `lib/sync/macro02-enrollment-r5.ts`, o contrato documentado `PERF11/HF03` previa executar `vault_macro02_read_enrollment_r5` e `supabase.auth.getUser(token)` em **1 RTT paralelo**, porém o código executava ambas as chamadas **em sequência (2 RTTs, até `16s` no pior caso)**.
+- **Correção estrutural:** migrado para `Promise.allSettled` com o mesmo bearer token fixado, preservando integralmente toda classificação fail-closed (`PGRST301`/`PGRST302`/`42501` → `M02_R5_AUTH`, `authTransportUnavailable` → `M02_R5_ENROLLMENT_UNAVAILABLE`, divergência de usuário/sessão → `M02_R5_ACCOUNT_CHANGED`).
+- **Prova comportamental real:** `ENROLLMENT_PARALLEL_RTT_PASS maxActive=2 elapsedMs=120` (com `120ms` de RTT simulado por chamada; era `~240ms` sequencial).
+
+### Onda Q01 de qualidade visual transversal
+- **303 ocorrências** de `text-[8/9/10px]` elevadas para o piso `text-[11px]` em **16 telas e componentes ativos** (`HealthInsightExplanationSheet`, `CareRhythmPanel`, `QuickDoseModal`, `TodayDoseTimelineCard`, `BrainLongitudinalCI360`, `HealthInsightSheet`, `HealthAvatar`, `retiradas/detalhes`, `registros/relatorio`, `medicos`, `medicos/detalhes`, `medicamentos/detalhes`, `renovacao`, `retiradas/nova`, `documentos`, `documentos/detalhes`).
+- Todos os 16 arquivos foram adicionados a `guardedTypographyFiles` em `scripts/test-constitutional-q01-q12.cjs` (**29 arquivos protegidos** contra regressão tipográfica).
+
+### Roteiro de homologação independente para o Muse
+1. **Identidade:** conferir SHA efetivo em `https://vault-hml.vercel.app/vault-release.json` e selo HML.
+2. **Isolamento:** confirmar comunicação exclusiva com `hnjcjleecmczclhfbccr` (zero chamadas à denylist).
+3. **VD01–VD02 (Anexos privados):** abrir documento `4d19f67e-d14d-4265-8aba-568fffa4f54e` via `blob:` autenticado (zero `404 "Bucket not found"`), PDF `HOMOLOG-VLT-ANEXO-01` legível com fundo `#FFFFFF` e download íntegro.
+4. **VD03–VD04 (Diagnóstico & Conferência):** validar distinção entre `Documentos` (`1×1`) e `Anexos clínicos (exames/consultas)` (`0×0`), e entre sincronização geral confirmada e conferência recente de doses da sessão.
+5. **GOLD O4 / HF02 (Lote):** confirmar `BatchProgressSheet` compacto (`< 360px` no mobile), checklist 3 etapas separando local × nuvem e preservação de dados.
+6. **Q01 (Legibilidade):** conferir piso tipográfico `11px` em Hoje, Saúde, Diagnóstico, Medicamentos, Retiradas, Médicos, Documentos e Inteligência.
+7. **VD05 (Perfil limpo):** login Google em perfil realmente limpo recuperando documento, PDF, medicamento e pessoas.
+
+- **Macro02 Gen2:** **NÃO AFERIDO** ao vivo no remoto (modo legado certificado ≠ certificação Gen2).
+- **HOLD mantido:** nova APK Android (`B2442` preservada), merge em `main`, migrations produtivas e produção.

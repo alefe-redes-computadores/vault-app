@@ -673,7 +673,7 @@ function DetalhesRetiradaContent() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-ink-primary">
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-primary">
                   Retirada de medicamento
                 </p>
 
@@ -696,7 +696,7 @@ function DetalhesRetiradaContent() {
 
             <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="rounded-2xl border border-surface-border/40 bg-surface-raised p-3">
-                <div className="flex items-center gap-1.5 text-[9px] uppercase tracking-wide text-ink-muted">
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-ink-muted">
                   <Calendar
                     size={12}
                     className="text-ink-primary"
@@ -714,7 +714,7 @@ function DetalhesRetiradaContent() {
               </div>
 
               <div className="rounded-2xl border border-surface-border/40 bg-surface-raised p-3">
-                <div className="flex items-center gap-1.5 text-[9px] uppercase tracking-wide text-ink-muted">
+                <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-ink-muted">
                   <Clock
                     size={12}
                     className="text-ink-primary"
@@ -730,16 +730,16 @@ function DetalhesRetiradaContent() {
                 </p>
               </div>
             </div>
-            {retirada.status === "realizada" && <div className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[.06] px-3 py-2.5"><p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">Recebimento efetivo</p><p className="mt-1 text-xs font-semibold text-ink-primary">{actualDate ? formatDate(actualDate) : "Data do recebimento não comprovada no vínculo"}</p>{actualDate && actualDate < retirada.data && <p className="mt-1 text-[10px] text-ink-muted">Recebimento anterior à data planejada.</p>}</div>}
+            {retirada.status === "realizada" && <div className="mt-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/[.06] px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300">Recebimento efetivo</p><p className="mt-1 text-xs font-semibold text-ink-primary">{actualDate ? formatDate(actualDate) : "Data do recebimento não comprovada no vínculo"}</p>{actualDate && actualDate < retirada.data && <p className="mt-1 text-[11px] text-ink-muted">Recebimento anterior à data planejada.</p>}</div>}
           </div>
 
           <div className="rounded-[24px] border border-surface-border/50 bg-surface p-4">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               Status
             </p>
 
             <div className="mt-3 flex flex-wrap gap-2">
-              <span className={`rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase ${retirada.status === "realizada" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-400" : retirada.status === "cancelada" ? "border-coral/20 bg-coral/10 text-coral" : "border-amber-300/20 bg-amber-300/10 text-amber-300"}`}>
+              <span className={`rounded-full border px-3 py-1.5 text-[11px] font-bold uppercase ${retirada.status === "realizada" ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-400" : retirada.status === "cancelada" ? "border-coral/20 bg-coral/10 text-coral" : "border-amber-300/20 bg-amber-300/10 text-amber-300"}`}>
                 {
                   retirada.status.replace(
                     "_",
@@ -748,7 +748,7 @@ function DetalhesRetiradaContent() {
                 }
               </span>
 
-              <span className="rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 text-[10px] font-bold uppercase text-ink-muted">
+              <span className="rounded-full border border-surface-border/50 bg-surface-raised px-3 py-1.5 text-[11px] font-bold uppercase text-ink-muted">
                 {
                   retirada.tipo
                 }
@@ -759,7 +759,7 @@ function DetalhesRetiradaContent() {
           {info.length >
             0 && (
             <div className="rounded-[24px] border border-surface-border/50 bg-surface p-4">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-ink-primary">
+              <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-ink-primary">
                 Vínculos
               </p>
 
@@ -785,7 +785,7 @@ function DetalhesRetiradaContent() {
                         />
 
                         <div className="min-w-0 flex-1">
-                          <p className="text-[9px] uppercase tracking-wide text-ink-faint">
+                          <p className="text-[11px] uppercase tracking-wide text-ink-faint">
                             {
                               item.label
                             }
@@ -813,7 +813,7 @@ function DetalhesRetiradaContent() {
           retirada.exige_nova_receita ||
           stripManufacturerMetadata(retirada.observacoes) ? (
             <div className="rounded-[24px] border border-surface-border/50 bg-surface p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-primary">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-primary">
                 Planejamento
               </p>
 
@@ -892,7 +892,7 @@ function DetalhesRetiradaContent() {
                       "nao_realizada"
                     )
                   }
-                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-coral/25 bg-coral/10 px-3 py-3 text-[10px] font-bold text-coral disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 rounded-2xl border border-coral/25 bg-coral/10 px-3 py-3 text-[11px] font-bold text-coral disabled:opacity-50"
                 >
                   <XCircle
                     size={14}
@@ -910,7 +910,7 @@ function DetalhesRetiradaContent() {
                       "cancelada"
                     )
                   }
-                  className="rounded-2xl border border-surface-border bg-surface-raised px-3 py-3 text-[10px] font-bold text-ink-muted disabled:opacity-50"
+                  className="rounded-2xl border border-surface-border bg-surface-raised px-3 py-3 text-[11px] font-bold text-ink-muted disabled:opacity-50"
                 >
                   Cancelar
                 </button>
@@ -922,7 +922,7 @@ function DetalhesRetiradaContent() {
             retirada.reagendamentos.length >
               0 && (
             <div className="rounded-[24px] border border-surface-border/50 bg-surface p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-primary">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-primary">
                 Histórico de reagendamentos
               </p>
 
@@ -943,7 +943,7 @@ function DetalhesRetiradaContent() {
                         }
                         className="rounded-2xl border border-surface-border/40 bg-surface-raised px-3.5 py-3"
                       >
-                        <p className="text-[10px] font-semibold text-ink-primary">
+                        <p className="text-[11px] font-semibold text-ink-primary">
                           {formatDate(
                             item.data_anterior
                           )}
@@ -960,7 +960,7 @@ function DetalhesRetiradaContent() {
                         </p>
 
                         {item.motivo && (
-                          <p className="mt-1 text-[9px] leading-relaxed text-ink-muted">
+                          <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
                             {
                               item.motivo
                             }
@@ -990,7 +990,7 @@ function DetalhesRetiradaContent() {
               Registrar aquisição / estoque
             </button>
           )}
-          {!retirada.renovacao_realizada_id && ["agendada","realizada"].includes(retirada.status) ? <div className="rounded-2xl border border-surface-border bg-surface p-4"><label htmlFor="existing-receipt" className="block text-xs font-bold text-ink-primary">Já registrou o estoque? Vincule a aquisição</label><p className="mt-1 text-[10px] text-ink-muted">Este vínculo conclui a retirada sem adicionar estoque novamente.</p><HealthRelationPicker title="Vincular aquisição já registrada" medication={medicamento} id="existing-receipt" disabled={processing} defaultValue="" className="mt-3 min-h-[44px] w-full rounded-xl bg-surface-raised p-3 text-xs" onValueChange={async id=>{if(!id)return;setProcessing(true);try{await linkReceipt(retirada.id!,id);showToast("Aquisição vinculada sem alterar estoque","success");}catch(error){showToast(operationFeedback(error,"Não foi possível vincular a aquisição"),"error");}finally{setProcessing(false);}}}><option value="">Selecionar aquisição já registrada</option>{renovacoes.filter(a=>a.medicamento_id===retirada.medicamento_id&&a.data_aquisicao&&a.quantidade&&a.quantidade>0&&(retirada.tipo!=="sus"||a.tipo_aquisicao==="sus")).map(a=><option key={a.id} value={a.id}>{formatDate(a.data_aquisicao!)} · {a.quantidade} unidades · {stripManufacturerMetadata(a.observacoes)||"Aquisição"}</option>)}</HealthRelationPicker></div> : null}
+          {!retirada.renovacao_realizada_id && ["agendada","realizada"].includes(retirada.status) ? <div className="rounded-2xl border border-surface-border bg-surface p-4"><label htmlFor="existing-receipt" className="block text-xs font-bold text-ink-primary">Já registrou o estoque? Vincule a aquisição</label><p className="mt-1 text-[11px] text-ink-muted">Este vínculo conclui a retirada sem adicionar estoque novamente.</p><HealthRelationPicker title="Vincular aquisição já registrada" medication={medicamento} id="existing-receipt" disabled={processing} defaultValue="" className="mt-3 min-h-[44px] w-full rounded-xl bg-surface-raised p-3 text-xs" onValueChange={async id=>{if(!id)return;setProcessing(true);try{await linkReceipt(retirada.id!,id);showToast("Aquisição vinculada sem alterar estoque","success");}catch(error){showToast(operationFeedback(error,"Não foi possível vincular a aquisição"),"error");}finally{setProcessing(false);}}}><option value="">Selecionar aquisição já registrada</option>{renovacoes.filter(a=>a.medicamento_id===retirada.medicamento_id&&a.data_aquisicao&&a.quantidade&&a.quantidade>0&&(retirada.tipo!=="sus"||a.tipo_aquisicao==="sus")).map(a=><option key={a.id} value={a.id}>{formatDate(a.data_aquisicao!)} · {a.quantidade} unidades · {stripManufacturerMetadata(a.observacoes)||"Aquisição"}</option>)}</HealthRelationPicker></div> : null}
 
         </section>
 
@@ -1017,7 +1017,7 @@ function DetalhesRetiradaContent() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-ink-primary">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-ink-primary">
                     Reagendar retirada
                   </p>
 
@@ -1048,14 +1048,14 @@ function DetalhesRetiradaContent() {
               </div>
 
               <div className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/5 p-3">
-                <p className="text-[10px] leading-relaxed text-ink-muted">
+                <p className="text-[11px] leading-relaxed text-ink-muted">
                   O compromisso atual será movido para a nova data. O Vault preservará a data anterior no histórico.
                 </p>
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                     Nova data
                   </span>
 
@@ -1070,7 +1070,7 @@ function DetalhesRetiradaContent() {
                 </label>
 
                 <label className="block">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                     Horário
                   </span>
 
@@ -1085,7 +1085,7 @@ function DetalhesRetiradaContent() {
                     onChange={event => setRescheduleTime(maskWithdrawalTimeM127(event.target.value))}
                     className="mt-1.5 min-h-12 w-full rounded-2xl border border-surface-border bg-surface-raised px-3.5 py-3 text-sm text-ink-primary outline-none focus:border-ice/50"
                   />
-                  <span className="mt-1 block text-[10px] leading-relaxed text-ink-muted">Opcional. Toque e digite HH:MM; deixe vazio somente quando não houver horário informado.</span>
+                  <span className="mt-1 block text-[11px] leading-relaxed text-ink-muted">Opcional. Toque e digite HH:MM; deixe vazio somente quando não houver horário informado.</span>
                 </label>
               </div>
 
@@ -1100,7 +1100,7 @@ function DetalhesRetiradaContent() {
               <p className="mt-2 text-xs leading-relaxed text-ink-muted">Escolha a data em que pretende retirar. Solicitar a receita é uma etapa separada; reagendar não registra recebimento nem altera o estoque.</p>
 
               <label className="mt-4 block">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                   Motivo
                 </span>
 

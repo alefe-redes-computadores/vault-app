@@ -2041,7 +2041,7 @@ function DocumentoSaudeDetalhesContent() {
                     className="text-emerald-400"
                   />
 
-                  <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-emerald-400">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-emerald-400">
                     Acervo Clínico
                   </p>
                 </div>
@@ -2117,7 +2117,7 @@ function DocumentoSaudeDetalhesContent() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-400">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-emerald-400">
                   {
                     typeLabel
                   }
@@ -2138,13 +2138,13 @@ function DocumentoSaudeDetalhesContent() {
                 )}
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <span className="rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[10px] font-medium text-ink-muted">
+                  <span className="rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-muted">
                     Saúde
                   </span>
 
                   {attachments.length >
                     0 && (
-                    <span className="flex items-center gap-1 rounded-full border border-ice/20 bg-ice/8 px-2.5 py-1 text-[10px] font-medium text-ice">
+                    <span className="flex items-center gap-1 rounded-full border border-ice/20 bg-ice/8 px-2.5 py-1 text-[11px] font-medium text-ice">
                       <Paperclip
                         size={
                           10
@@ -2163,7 +2163,7 @@ function DocumentoSaudeDetalhesContent() {
                   )}
 
                   {document.is_favorite && (
-                    <span className="flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/8 px-2.5 py-1 text-[10px] font-medium text-amber-300">
+                    <span className="flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/8 px-2.5 py-1 text-[11px] font-medium text-amber-300">
                       <Star
                         size={
                           10
@@ -2221,7 +2221,7 @@ function DocumentoSaudeDetalhesContent() {
                   className="text-violet-300"
                 />
 
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-violet-300">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-violet-300">
                   Vínculo no Acervo Clínico
                 </p>
               </div>
@@ -2321,7 +2321,7 @@ function DocumentoSaudeDetalhesContent() {
                 </p>
               </div>
 
-              <span className="rounded-full bg-surface-raised px-2.5 py-1 font-mono text-[10px] text-ink-muted">
+              <span className="rounded-full bg-surface-raised px-2.5 py-1 font-mono text-[11px] text-ink-muted">
                 {
                   attachments.length
                 }
@@ -2385,7 +2385,7 @@ function DocumentoSaudeDetalhesContent() {
                               }
                             </p>
 
-                            <p className="mt-1 text-[10px] text-amber-300">
+                            <p className="mt-1 text-[11px] text-amber-300">
                               Endereço do arquivo inválido
                             </p>
                           </div>
@@ -2438,7 +2438,7 @@ function DocumentoSaudeDetalhesContent() {
                             }
                           </p>
 
-                          <p className="mt-1 text-[10px] uppercase tracking-wider text-ink-faint">
+                          <p className="mt-1 text-[11px] uppercase tracking-wider text-ink-faint">
                             {isImage
                               ? "Imagem"
                               : "PDF"}
@@ -2487,7 +2487,7 @@ function DocumentoSaudeDetalhesContent() {
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
                             {
                               item.label
                             }
@@ -2660,7 +2660,7 @@ function DocumentoSaudeDetalhesContent() {
                 }
               </p>
 
-              <p className="mt-1 text-[10px] text-ink-muted">
+              <p className="mt-1 text-[11px] text-ink-muted">
                 {
                   typeLabel
                 }
@@ -2744,7 +2744,7 @@ function InfoRow({
       </div>
 
       <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-ink-faint">
+        <p className="text-[11px] uppercase tracking-wide text-ink-faint">
           {
             label
           }

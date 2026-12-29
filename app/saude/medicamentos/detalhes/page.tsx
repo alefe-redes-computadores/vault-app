@@ -2599,7 +2599,7 @@ function MedicamentoDetalhesContent() {
 
                     {med.status ===
                       "descontinuado" && (
-                      <span className="rounded-full border border-coral/20 bg-coral/10 px-2 py-0.5 text-[9px] font-bold uppercase text-coral">
+                      <span className="rounded-full border border-coral/20 bg-coral/10 px-2 py-0.5 text-[11px] font-bold uppercase text-coral">
                         {isSOS
                           ? "Tratamento suspenso · SOS atual"
                           : "Suspenso"}
@@ -2608,7 +2608,7 @@ function MedicamentoDetalhesContent() {
 
                     {regulatoryHeaderLabel && (
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${regulatorySurface.badgeClass}`}
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase ${regulatorySurface.badgeClass}`}
                         title={regulatoryHeaderCopy.review ? regulatoryHeaderCopy.knowledgeDetail || regulatoryHeaderCopy.label : regulatoryProfile?.detail || "Nenhuma classificação regulatória confirmada"}
                       >
                         {regulatoryHeaderLabel}
@@ -2637,17 +2637,17 @@ function MedicamentoDetalhesContent() {
                   {catalogIdentity && catalogIdentity.authorityState !== "unvalidated" && (
                     <details className="group mt-2 rounded-xl border border-surface-border/60 bg-void/20 px-3 py-1">
                       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 py-2 text-left">
-                        <span className="text-[9px] font-black uppercase tracking-[0.14em] text-ice">
+                        <span className="text-[11px] font-black uppercase tracking-[0.14em] text-ice">
                           Identidade farmacêutica
                         </span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${
+                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase ${
                           catalogIdentity.authorityState === "possible_divergence"
                             ? "border-amber-400/25 bg-amber-400/10 text-amber-300"
                             : "border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300"
                         }`}>
                           {catalogIdentity.authorityLabel}
                         </span>
-                      <span className="ml-auto text-[10px] font-medium text-ice/80 group-open:hidden">Ver ficha</span>
+                      <span className="ml-auto text-[11px] font-medium text-ice/80 group-open:hidden">Ver ficha</span>
                       </summary>
 
                       {stableIngredientKnowledge && (
@@ -2657,7 +2657,7 @@ function MedicamentoDetalhesContent() {
                         </p>
                       )}
 
-                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-muted/70">
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted/70">
                         <span>{catalogIdentity.referenceType === "product" ? "Produto regulatório" : catalogIdentity.referenceType === "substance" ? "Substância de referência" : "Identidade não estabelecida"}</span>
                         {catalogIdentity.registrationNumber && <span>Registro {catalogIdentity.registrationNumber}</span>}
                         {catalogIdentity.presentationCount > 0 && <span>{catalogIdentity.presentationCount} apresentação{catalogIdentity.presentationCount === 1 ? "" : "ões"}</span>}
@@ -2680,7 +2680,7 @@ function MedicamentoDetalhesContent() {
                             key={
                               tratamento.id
                             }
-                            className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-surface-raised px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-ink-muted"
+                            className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-surface-raised px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-ink-muted"
                             style={color ? {borderColor:`${color}66`,backgroundColor:`${color}12`,color} : undefined}
                           >
                             <TreatmentIdentityIconR03 entity={tratamento} size={10}/>
@@ -2715,7 +2715,7 @@ function MedicamentoDetalhesContent() {
                               key={
                                 cid.id
                               }
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${theme.tagClass}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${theme.tagClass}`}
                             >
                               <Icon
                                 size={
@@ -2788,9 +2788,9 @@ function MedicamentoDetalhesContent() {
                       stage={careDecision.stage}
                     />
                     <div className="flex flex-wrap gap-1.5 border-t border-surface-border/40 py-2">
-{(brainCareAction?.evidence || careDecision.evidence).slice(0,3).map(item=><span key={item} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[9px] text-ink-muted">{item}</span>)}
-                      {(brainCareAction?.evidence || careDecision.evidence).slice(3).map((item,index)=><span key={`${index + 3}-${item}`} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[9px] text-ink-muted">{item}</span>)}
-                      {supplyRoute && supplyRoute.mode !== "none" && <span className="rounded-lg border border-emerald-300/15 bg-emerald-300/[0.045] px-2 py-1 text-[9px] text-emerald-200">Origem: {supplyRoute.labels.join(" + ")}</span>}
+{(brainCareAction?.evidence || careDecision.evidence).slice(0,3).map(item=><span key={item} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[11px] text-ink-muted">{item}</span>)}
+                      {(brainCareAction?.evidence || careDecision.evidence).slice(3).map((item,index)=><span key={`${index + 3}-${item}`} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[11px] text-ink-muted">{item}</span>)}
+                      {supplyRoute && supplyRoute.mode !== "none" && <span className="rounded-lg border border-emerald-300/15 bg-emerald-300/[0.045] px-2 py-1 text-[11px] text-emerald-200">Origem: {supplyRoute.labels.join(" + ")}</span>}
                     </div>
                   </details>
                 </div>
@@ -2866,7 +2866,7 @@ function MedicamentoDetalhesContent() {
             const returnTo=`/saude/medicamentos/detalhes?${searchParams.toString()}`;
             router.push(withReturnTarget(`${retroReviewHref(med.id!)}&origem=detalhes`,returnTo));
           }} className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-ice/20 bg-ice/[.045] px-4 py-3 text-left text-xs font-semibold text-ice">
-            <span>Revisar várias doses antigas</span><span className="flex items-center gap-1 text-[10px] text-ink-muted">Selecionar dias e horários <ChevronRight size={14}/></span>
+            <span>Revisar várias doses antigas</span><span className="flex items-center gap-1 text-[11px] text-ink-muted">Selecionar dias e horários <ChevronRight size={14}/></span>
           </button>}
 
           {/* M42 — estoque desconhecido tem seu próprio estado, sem convertê-lo em zero. */}
@@ -2961,7 +2961,7 @@ function MedicamentoDetalhesContent() {
                       );
                     }
                   }
-                  className="flex items-center gap-1 rounded-full bg-surface-raised px-2.5 py-1 text-[9px] font-bold uppercase text-ink-muted"
+                  className="flex items-center gap-1 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-bold uppercase text-ink-muted"
                 >
                   <Info
                     size={
@@ -3272,7 +3272,7 @@ function MedicamentoDetalhesContent() {
                 referencePrice={med.preco}/>
               {medicationCosts.planned.length > 0 && (
                 <div className="rounded-2xl border border-amber-400/20 bg-amber-400/[0.05] p-3">
-                  <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-bold uppercase tracking-wide text-amber-300">Planejado · não realizado</span><strong className="text-xs text-ink-primary">{medicationCosts.plannedWithPrice ? `R$ ${medicationCosts.plannedKnownTotal.toFixed(2)}` : "Valor não informado"}</strong></div>
+                  <div className="flex items-center justify-between gap-3"><span className="text-[11px] font-bold uppercase tracking-wide text-amber-300">Planejado · não realizado</span><strong className="text-xs text-ink-primary">{medicationCosts.plannedWithPrice ? `R$ ${medicationCosts.plannedKnownTotal.toFixed(2)}` : "Valor não informado"}</strong></div>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">{countLabel(medicationCosts.planned.length, "aquisição futura", "aquisições futuras")}. Não entram no gasto, no preço médio nem no estoque até serem confirmadas.</p>
                 </div>
               )}
@@ -3342,7 +3342,7 @@ function MedicamentoDetalhesContent() {
                     }
                     aria-expanded={showAllRenovacoes}
                     aria-controls="medicamento-historico-aquisicoes-lista"
-                    className="flex min-h-11 items-center gap-1 rounded-lg bg-ice/10 px-2.5 py-1.5 text-[9px] font-bold text-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
+                    className="flex min-h-11 items-center gap-1 rounded-lg bg-ice/10 px-2.5 py-1.5 text-[11px] font-bold text-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
                   >
                     {showAllRenovacoes ? (
                       <>
@@ -3567,7 +3567,7 @@ function MedicamentoDetalhesContent() {
             <div className="space-y-3">
               <p>Remover <strong className="text-ink-primary">{med.nome}</strong> da rotina? Doses, aquisições e renovações serão preservadas no histórico.</p>
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-coral">Digite EXCLUIR para confirmar</span>
+                <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-coral">Digite EXCLUIR para confirmar</span>
                 <input value={deletePhrase} onChange={(event) => setDeletePhrase(event.target.value.toUpperCase())} placeholder="EXCLUIR" className="w-full rounded-2xl border border-coral/25 bg-surface-raised px-4 py-3 text-center font-mono text-sm uppercase tracking-widest text-ink-primary outline-none focus:border-coral" />
               </label>
               <button type="button" disabled={deletePhrase !== "EXCLUIR" || isDeleting} onClick={() => void handleDelete()} className="min-h-12 w-full rounded-2xl bg-coral px-4 text-sm font-bold text-white disabled:opacity-35">Remover da rotina</button>

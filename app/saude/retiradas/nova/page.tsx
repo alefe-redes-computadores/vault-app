@@ -457,7 +457,7 @@ function NovaRetiradaContent() {
             </button>
 
             <div>
-              <p className="font-mono text-[9px] uppercase tracking-[0.2em] text-ink-primary">
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-primary">
                 Compromisso de saúde
               </p>
 
@@ -482,7 +482,7 @@ function NovaRetiradaContent() {
                   {tipo === "farmacia" ? "Planejamento de farmácia" : "Retirada como compromisso"}
                 </h2>
 
-                <p className="mt-1 text-[10px] leading-relaxed text-ink-muted">
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
                   {tipo === "farmacia" ? "Agende a ida à farmácia. O compromisso não registra compra, gasto nem entrada no estoque." : "Vincule medicamento, profissional e estabelecimento. A retirada passa a aparecer na agenda do Vault sem alterar o estoque."}
                 </p>
               </div>
@@ -490,7 +490,7 @@ function NovaRetiradaContent() {
           </div>
 
           <div className="rounded-[26px] border border-surface-border/50 bg-surface p-4">
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               Medicamento *
               <HealthRelationPicker title="Selecionar medicamento" medications={medicamentos}
                 value={
@@ -534,7 +534,7 @@ function NovaRetiradaContent() {
             </label>
 
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 <span className="inline-flex items-center gap-1">
                   <Calendar
                     size={11}
@@ -554,7 +554,7 @@ function NovaRetiradaContent() {
                 />
               </label>
 
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 <span className="inline-flex items-center gap-1">
                   <Clock
                     size={11}
@@ -584,7 +584,7 @@ function NovaRetiradaContent() {
             {legacyPlanContinuity&&<p role="status" className="mt-3 rounded-xl border border-surface-border p-3 text-xs text-ink-secondary">O planejamento original será vinculado a este compromisso. Nenhum recebimento ou estoque será criado.</p>}
             {selectedPrescriptionContinuity && <p role="status" className="mt-3 rounded-xl border border-surface-border bg-surface-raised/40 p-3 text-xs text-ink-secondary">{selectedPrescriptionContinuity.expires ? "Validade informada: "+selectedPrescriptionContinuity.expires.split("-").reverse().join("/")+". " : "Validade não confirmada. "}{selectedPrescriptionContinuity.expires && data>selectedPrescriptionContinuity.expires ? "A data pretendida está após a validade informada; confira o documento com a farmácia. " : ""}Agendamento não confirma aquisição ou autorização.</p>}
             {distantDateUX360 && <label className="mt-3 flex min-h-11 items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-200"><input type="checkbox" className="size-5 shrink-0 accent-amber-400" checked={reviewedDateKeyUX360 === dateReviewKeyUX360} onChange={event => setReviewedDateKeyUX360(event.target.checked ? dateReviewKeyUX360 : "")}/>Conferi a data {data.split("-").reverse().join("/")} (mais de 365 dias à frente). Quero manter este planejamento.</label>}
-            <label className="mt-4 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            <label className="mt-4 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               Tipo
               <HealthRelationPicker title="Tipo de retirada" kind="withdrawal_type"
                 value={
@@ -618,12 +618,12 @@ function NovaRetiradaContent() {
           </div>
 
           <div className="rounded-[26px] border border-surface-border/50 bg-surface p-4">
-            <p className="mb-3 text-[10px] font-bold uppercase tracking-wider text-ink-primary">
+            <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-ink-primary">
               Vínculos
             </p>
 
             <div className="space-y-3">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 Médico
                 <HealthRelationPicker title="Selecionar médico" kind="doctor"
                   value={
@@ -664,7 +664,7 @@ function NovaRetiradaContent() {
                 </HealthRelationPicker>
               </label>
 
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 Farmácia
                 <HealthRelationPicker title="Selecionar farmácia" kind="pharmacy"
                   value={
@@ -705,7 +705,7 @@ function NovaRetiradaContent() {
                 </HealthRelationPicker>
               </label>
 
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 Hospital
                 <HealthRelationPicker title="Selecionar hospital" kind="hospital"
                   value={
@@ -746,7 +746,7 @@ function NovaRetiradaContent() {
                 </HealthRelationPicker>
               </label>
 
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                 Local
                 <HealthRelationPicker title="Selecionar local" kind="place"
                   value={
@@ -790,7 +790,7 @@ function NovaRetiradaContent() {
           </div>
 
           <div className="rounded-[26px] border border-surface-border/50 bg-surface p-4">
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               Quantidade prevista
               <input
                 type="number"
@@ -818,7 +818,7 @@ function NovaRetiradaContent() {
                   Exige nova receita
                 </p>
 
-                <p className="mt-0.5 text-[9px] text-ink-muted">
+                <p className="mt-0.5 text-[11px] text-ink-muted">
                   Informação logística declarada pelo usuário.
                 </p>
               </div>
@@ -839,7 +839,7 @@ function NovaRetiradaContent() {
               />
             </label>
 
-            <label className="mt-4 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            <label className="mt-4 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               Observações
               <textarea
                 value={

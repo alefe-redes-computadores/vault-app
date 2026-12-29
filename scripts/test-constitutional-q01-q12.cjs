@@ -113,6 +113,22 @@ function main() {
     'app/documentos/page.tsx',
     'app/mais/page.tsx',
     'app/hoje/page.tsx',
+    'components/health-intelligence/HealthInsightExplanationSheet.tsx',
+    'components/saude/CareRhythmPanel.tsx',
+    'components/saude/QuickDoseModal.tsx',
+    'components/hoje/TodayDoseTimelineCard.tsx',
+    'components/health-intelligence/BrainLongitudinalCI360.tsx',
+    'components/vault-intelligence/HealthInsightSheet.tsx',
+    'components/saude/HealthAvatar.tsx',
+    'app/saude/retiradas/detalhes/page.tsx',
+    'app/saude/registros/relatorio/page.tsx',
+    'app/saude/medicos/page.tsx',
+    'app/saude/medicos/detalhes/page.tsx',
+    'app/saude/medicamentos/detalhes/page.tsx',
+    'app/saude/renovacao/page.tsx',
+    'app/saude/retiradas/nova/page.tsx',
+    'app/saude/documentos/page.tsx',
+    'app/saude/documentos/detalhes/page.tsx',
   ];
   for (const rel of guardedTypographyFiles) {
     validateNoSub11px(fs.readFileSync(path.join(ROOT, rel), 'utf8'), rel);
