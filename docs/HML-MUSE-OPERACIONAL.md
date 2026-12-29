@@ -497,3 +497,40 @@ Distingue explicitamente:
 - **Referências ausentes declaradas explicitamente:** detalhamento individual de `GV04–GV06` além das faixas consolidadas e desenhos `MASTER GOLD` além da régua `O4`.
 
 - **HOLD mantido:** nova APK Android (`B2442` preservada), merge em `main`, migrations produtivas e produção.
+
+## 22. Convergência Operacional Final (`T15–T22` — Pós-Homologação `ba06be458`)
+
+### Patrimônio preservado (`T15`)
+- Busca global com indexação de pessoas (`kind: "person"`), navegação contextual, `Locais` × `Hospitais` reconciliados, viewer funcional nas escalas exercitadas, download remoto privado (`VD01`), reconstrução em perfil limpo (`VD05`), integridade `29/29`, fila `0/0/0`, `GOLD04` sem duplicidade e melhorias de contraste já aprovadas.
+
+### Causas raízes corrigidas nesta rodada
+- **T16 (`Hoje` & `Pessoas` skeletons recorrentes):**
+  - Em `app/hoje/page.tsx:2383`, mesmo após `useScopedMacro02Display` preservar `'legacy'` em navegação aquecida, `HojePage` checava apenas `if (mode === 'legacy')`, fazendo contas `'legacy'` caírem em `<Macro02AuthorityHoldR5 checking={true} />` (`"Preparando registro…"`) a cada troca de rota. **Correção:** renderiza `<DormantHojePage />` quando `displayMode === 'legacy'` durante `checking`/`unavailable` aquecidos, mantendo **todas** as travas de escrita `prepareMacro02ClinicalWrite` / `P16/PERF11` intactas.
+  - Em `app/pessoas/page.tsx:283`, `<CardListSkeleton />` substituía a lista inteira durante revalidação mesmo com dados locais carregados. **Correção:** exibe skeleton apenas quando `sortedPersons.length === 0` (carga fria real).
+- **T17 (Resíduos de contraste tema claro):** estendidos overrides WCAG-AA em `app/globals.css` para `indigo`, `purple`, `orange`, `yellow`, `pink`, `lime`, `slate/zinc/gray` e opacidade legível (`0.65`) em estados `disabled`/`aria-disabled`.
+- **T18 (`VD02` PDF de prova válido):** o viewer **não foi alterado** (confirmado funcional pelo Muse). Gerado `scripts/hml/fixtures/homolog-vlt-anexo-02.pdf` (`810` bytes, A4 `595×842pt`, moldura em `48pt`, marcador `HOMOLOG-VLT-ANEXO-02` em `(72, 720)` — margem segura >= `72pt`) via `scripts/hml/generate-valid-proof-pdf.cjs`.
+
+### Arquitetura operacional vigente (`T19` — baseline provisório)
+- **Ativa e homologada em HML:** **Legado + Outbox + `P16/PERF11`** (`4/4` RPCs `required_legacy`).
+- **Inativa / `NÃO AFERIDA`:** **`Macro02 Gen2`** (`10` RPCs condicionais). Qualquer redefinição definitiva depende de aprovação soberana após laboratório comparativo isolado.
+
+### Reconciliação Git (`T20`)
+- **Branch cumulativa publicada e certificada:** `engineering/guardian-xxiii-phase-h` (continuidade da Fase H; contém `ba06be458`, `a09d9541f`, `b907868b`, `cd900f6c` e anteriores).
+- **PR `#73`:** aponta para `engineering/guardian-xxii-p0-authority` (`d8c0322cbfff7e5280b81424bfa27b2a9ace55f2`) — preservada como trilha oficial de checkpoints sem abrir PR concorrente e sem force-push/merge em `main`.
+- **Android preservada:** `B2442` (`ff8af18dbcda355e1df3d882f5f618ab1fdf63e6`).
+
+### Inventário documental das `61` migrations históricas × HML (`T20`)
+| Grupo | Qtd | Situação em HML (`hnjcjleecmczclhfbccr`, `hml_m07`) |
+| --- | --- | --- |
+| Catálogo & Regulatório | 13 | Cobertas estruturalmente (`hml_m05/06/07`, `search_medication_catalog` ativa) |
+| Domínio Clínico Base & Longitudinal | 34 | Tabelas presentes (`97` `public`, `0` sem RLS) |
+| Macro02 Gen2 / Visual CAS (inativas/condicionais) | 10 | **Inativas / `NÃO AFERIDAS`** em HML |
+| Hardening, Índices & Settings CAS | 4 | Aplicadas/cobertas por contrato; replay sequencial literal das `61` migrations segue **`NÃO PROVADO DOCUMENTALMENTE`** |
+
+### Roteiro cirúrgico de re-homologação Muse (`T20`)
+1. Confirmar SHA servido em `https://vault-hml.vercel.app/vault-release.json`.
+2. **T16:** navegar `/`, `/hoje`, `/pessoas`, `/saude/locais` aquecidos — confirmar ausência do flash `"Preparando registro…"` em `/hoje` e preservação da lista em `/pessoas`.
+3. **T17:** conferir contraste no tema claro em estados desabilitados, eyebrows, ações secundárias, seletores e badges pastel.
+4. **T18:** enviar/abrir `homolog-vlt-anexo-02.pdf` (`810` bytes, margem segura `>= 48pt`) e conferir leitura, rolagem e zoom em `75%`, `100%`, `125%` e `150%`.
+5. **T15:** smoke rápido confirmando busca de pessoas, `Locais` listando hospital, fila `0/0/0` e `VD05`.
+- **HOLD mantido:** nova APK Android (`B2442`), merge em `main`, migrations produtivas e produção.

@@ -281,8 +281,8 @@ export default function PessoasPage() {
   // ==========================================================
 
   if (
-    isLoading ||
-    activePersonLoading
+    (isLoading || activePersonLoading) &&
+    sortedPersons.length === 0
   ) {
     return (
       <CardListSkeleton />

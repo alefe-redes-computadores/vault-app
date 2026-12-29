@@ -126,29 +126,70 @@ function validateSearchIndexesPersonsAndHospitals() {
   assert.ok(hospLocais.items.some((i) => i.kind === 'provider' && i.title.includes('Hospital Homolog Central')), 'T06: hospital in careLocations scope');
 }
 
+function validateHojeAndPessoasWarm(hojeSrc, pessoasSrc) {
+  assert.ok(
+    hojeSrc.includes("if(scope&&(mode==='checking'||mode==='unavailable')&&displayMode==='legacy')return"),
+    'T16: HojePage must render DormantHojePage when displayMode === legacy during warm checking/unavailable'
+  );
+  assert.ok(
+    pessoasSrc.includes('sortedPersons.length === 0'),
+    'T16: PessoasPage must only show CardListSkeleton on cold load when no local persons are loaded'
+  );
+}
+
+function validateExtendedLightContrast(cssSrc) {
+  const surface = '#f9faf7';
+  for (const hex of ['#3730a3', '#6b21a8', '#9a3412', '#854d0e', '#9d174d', '#3f6212', '#475569']) {
+    assert.ok(cssSrc.includes(hex), `T17: missing extended light contrast override ${hex}`);
+    const ratio = contrastRatio(hex, surface);
+    assert.ok(ratio >= 4.5, `T17: extended color ${hex} contrast ${ratio.toFixed(2)} < 4.5`);
+  }
+  assert.match(cssSrc, /html\.light button:disabled/, 'T17: light disabled button contrast rule missing');
+}
+
+function validateValidProofPdf() {
+  const pdfPath = path.join(ROOT, 'scripts/hml/fixtures/homolog-vlt-anexo-02.pdf');
+  assert.ok(fs.existsSync(pdfPath), 'T18: valid proof PDF fixture missing');
+  const raw = fs.readFileSync(pdfPath, 'ascii');
+  assert.ok(raw.startsWith('%PDF-1.4'), 'T18: proof PDF header invalid');
+  assert.ok(raw.includes('MediaBox [0 0 595 842]'), 'T18: proof PDF must be standard A4');
+  assert.ok(raw.includes('HOMOLOG-VLT-ANEXO-02'), 'T18: proof PDF marker missing');
+  const pos = /(\d+)\s+(\d+)\s+Td/.exec(raw);
+  assert.ok(pos, 'T18: proof PDF text origin missing');
+  const x = Number(pos[1]), y = Number(pos[2]);
+  assert.ok(x >= 48 && x <= 547 && y >= 48 && y <= 794, `T18: proof PDF marker (${x},${y}) outside safe 48pt margin`);
+}
+
 function main() {
   const viewerSrc = fs.readFileSync(path.join(ROOT, 'components/documents/VaultAttachmentViewer.tsx'), 'utf8');
   const rendererSrc = fs.readFileSync(path.join(ROOT, 'lib/documents/pdf-canvas-renderer.ts'), 'utf8');
   const cssSrc = fs.readFileSync(path.join(ROOT, 'app/globals.css'), 'utf8');
   const locaisSrc = fs.readFileSync(path.join(ROOT, 'app/saude/locais/page.tsx'), 'utf8');
   const modeSrc = fs.readFileSync(path.join(ROOT, 'hooks/useMacro02ModeR5.ts'), 'utf8');
+  const hojeSrc = fs.readFileSync(path.join(ROOT, 'app/hoje/page.tsx'), 'utf8');
+  const pessoasSrc = fs.readFileSync(path.join(ROOT, 'app/pessoas/page.tsx'), 'utf8');
 
   validateViewerNoClip(viewerSrc, rendererSrc);
   validateLightContrast(cssSrc);
+  validateExtendedLightContrast(cssSrc);
   validateLocaisHospitals(locaisSrc);
   validateSearchIndexesPersonsAndHospitals();
+  validateHojeAndPessoasWarm(hojeSrc, pessoasSrc);
+  validateValidProofPdf();
   assert.ok(
     modeSrc.includes("(observed==='premium'||observed==='legacy')?observed:mode"),
     'T04: useScopedMacro02Display must preserve observed legacy mode on warm route change'
   );
 
-  // Adversarial negative self-tests (T11)
+  // Adversarial negative self-tests (T11 / T21)
   let caught = 0;
   assert.throws(() => { caught++; validateViewerNoClip('items-center justify-center', ''); });
   assert.throws(() => { caught++; validateLightContrast('html.light { --ice: #2fe3c9; }'); });
   assert.throws(() => { caught++; validateLocaisHospitals('export default function Page() { return null; }'); });
+  assert.throws(() => { caught++; validateHojeAndPessoasWarm('if(mode==="legacy")return null;', 'if(isLoading)return <CardListSkeleton/>;'); });
+  assert.throws(() => { caught++; validateExtendedLightContrast('html.light {}'); });
 
-  console.log(`R19_TERMINAL_CONVERGENCE_TEST=PASS checks=6 adversarial_caught=${caught}/3`);
+  console.log(`R19_TERMINAL_CONVERGENCE_TEST=PASS checks=9 adversarial_caught=${caught}/5`);
 }
 
 main();

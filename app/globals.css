@@ -1268,6 +1268,26 @@ html.light .text-violet-200,
 html.light .text-violet-300 { color: #5b21b6; }
 html.light .text-rose-200,
 html.light .text-rose-300 { color: #9f1239; }
+html.light .text-indigo-200,
+html.light .text-indigo-300 { color: #3730a3; }
+html.light .text-purple-200,
+html.light .text-purple-300 { color: #6b21a8; }
+html.light .text-orange-200,
+html.light .text-orange-300 { color: #9a3412; }
+html.light .text-yellow-200,
+html.light .text-yellow-300 { color: #854d0e; }
+html.light .text-pink-200,
+html.light .text-pink-300 { color: #9d174d; }
+html.light .text-lime-200,
+html.light .text-lime-300 { color: #3f6212; }
+html.light .text-slate-300,
+html.light .text-slate-400,
+html.light .text-zinc-400,
+html.light .text-gray-400 { color: #475569; }
+html.light button:disabled,
+html.light [aria-disabled="true"] {
+  opacity: 0.65;
+}
 html.light .bg-ice.text-void,
 html.light [class*="bg-ice/"][class*="text-void"] { color: #ffffff; }
 html.light [aria-pressed="true"].bg-ice,
