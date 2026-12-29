@@ -25,6 +25,9 @@ import {
   createLocalSearchIndex,
   filterLocalSearchIndex,
 } from "@/lib/local-search";
+import {
+  getDocumentTypeSearchTerms,
+} from "@/lib/health-documents/document-type-labels";
 
 import type {
   CategoryId,
@@ -287,7 +290,7 @@ export function usePaginatedDocuments({
             att?.display_name || "",
           ])
         : [];
-      return [document.title || "", document.description || "", document.type || "", document.category_id || "", ...attachmentNames];
+      return [document.title || "", document.description || "", ...getDocumentTypeSearchTerms(document.type), document.category_id || "", ...attachmentNames];
     });
   }, [allDocuments, categoryId, excludedCategories, sortBy, sortOrder]);
 

@@ -4,6 +4,7 @@
  * criação de registros, alterações clínicas ou inferência de vínculos de receita.
  */
 import { normalizeLocalSearch, createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
+import { getDocumentTypeSearchTerms } from "@/lib/health-documents/document-type-labels";
 import { medicationRestockHref, medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import type { Medicamento, Document, Tratamento, Consulta, Exame, Renovacao, Retirada, Cirurgia, Medico, Farmacia, Hospital, LocalSaude, Credential, BankCard, Vault, RegistroSaude, Cid, Person } from "@/lib/types";
 import type { SupplyProcess } from "@/lib/health-supply/types";
@@ -271,7 +272,9 @@ export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandDa
       for (const renewal of linkedRenewals.slice(0, 4)) results.push(link("prescription", renewal.id!, `Registro de receita · ${med.nome}`, renewal.data ? `Referência: ${renewal.data.slice(0,10)}` : "Ver registro vinculado", `/saude/renovacao/detalhes?id=${encodeURIComponent(renewal.id!)}`));
       results.push(link("medication", med.id!, `Conferir receitas · ${med.nome}`, "Abrir detalhes do medicamento e documentos relacionados", `/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id!)}`));
     }
-    return results.length ? unique(results) : [link("navigate", "prescriptions", "Ver receitas cadastradas", "Nenhum vínculo exato identificado; escolha o registro", "/saude/renovacao")];
+    if (results.length) return unique(results);
+    const indexed = queryVaultSearchIndex(index??buildVaultSearchIndex(input),q,"global",kinds).items;
+    return indexed.length ? indexed : [link("navigate", "prescriptions", "Ver receitas cadastradas", "Nenhum vínculo exato identificado; escolha o registro", "/saude/renovacao")];
   }
   if (intent.kind === "browse") {
     const match = MODULES.find(item => item.aliases.some(alias => normalize(alias) === intent.term));
@@ -345,8 +348,9 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const relatedExam=exams.some(e=>e.document_id===doc.id||(doc.entidade_tipo==="exame"&&doc.entidade_id===e.id));
   const scopes:VaultSearchScope[]=["documents"];
   if(treatment)scopes.push("treatments");if(relatedMedication)scopes.push("medications");if(relatedAppointment)scopes.push("appointments");if(relatedExam)scopes.push("exams");if(doc.type==="receita")scopes.push("renewals");
+  const docAttachments=Array.isArray(doc.attachments)?doc.attachments.flatMap(att=>[att?.name||"",att?.original_name||"",att?.display_name||""]):[];
   add({...link("document",doc.id,doc.title,"Documento · "+doc.type,(doc.category_id==="saude"?"/saude":"")+"/documentos/detalhes?id="+encodeURIComponent(doc.id),doc.category_id==="saude"?"Saúde":"Pessoal"),
-    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",categoryGroup:doc.type==="receita"?"Receitas":doc.type==="laudo"?"Laudos":"Outros documentos",relatedTreatment:treatment?.nome,entity:docEntity(doc)},[doc.description,doc.type,doc.category_id,treatment?.nome],scopes);
+    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",categoryGroup:doc.type==="receita"?"Receitas":doc.type==="laudo"?"Laudos":"Outros documentos",relatedTreatment:treatment?.nome,entity:docEntity(doc)},[doc.description,...getDocumentTypeSearchTerms(doc.type),doc.category_id,treatment?.nome,...docAttachments],scopes);
  }
  for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t,entity:treatmentEntity(t)},[t.condicao,t.data_inicio],["treatments",...(t.data_inicio?["timeline" as const]:[])]);
  for(const a of appointments)if(a.id)add({...link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),entity:{id:a.id,kind:"consulta",name:a.especialidade,subtitle:a.medico||undefined,semanticDomain:"consultas",personId,avatar:{type:"consulta"}}},[a.medico,a.data,a.motivo],clinicalScopes("appointments",a.data,a.tratamento_ids));

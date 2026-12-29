@@ -53,6 +53,7 @@ function loadTs(relPath) {
     }
     if (id.startsWith('.')) {
       const base = path.resolve(path.dirname(full), id);
+      if (id.endsWith('.json') && fs.existsSync(base)) return JSON.parse(fs.readFileSync(base, 'utf8'));
       for (const cand of [base + '.ts', base + '.tsx', path.join(base, 'index.ts')]) {
         if (fs.existsSync(cand)) return loadTs(path.relative(ROOT, cand));
       }
@@ -207,5 +208,76 @@ check('P204: TodayRoutinePulse hides 0% / 0 concluídas when dataReady={false}',
   assert.match(src, /dataReady\s*===\s*false/, 'TodayRoutinePulse must guard unhydrated state when dataReady === false');
 });
 
-console.log(`R19_P202_P204_ADVERSARIAL passed=${13 - failures.length}/13 failed=${failures.length}`);
+// ---------- P202 (Terminal Convergence IV): Canonical document type search authority ----------
+const archiveMod = loadTs('lib/health-documents/archive-presentation.ts');
+check('P202-IV: documentSearchFields indexes canonical UI type labels (receita médica/medica, médica/medica, receita)', () => {
+  const vmDoc = {
+    id: 'doc-rx-1',
+    document: {
+      id: 'doc-rx-1',
+      title: 'HOMOLOG Doc 01',
+      description: 'Prova inicial',
+      type: 'receita',
+      attachments: [{ id: 'a1', url: '', name: 'homolog-vlt-anexo-01.pdf', type: 'pdf', uploaded_at: '' }],
+    },
+    date: '2026-12-28',
+    parentName: 'Med 01',
+    parentDescription: '',
+    entityLabel: 'Med 01',
+  };
+  const vmLaudo = {
+    id: 'doc-laudo-2',
+    document: {
+      id: 'doc-laudo-2',
+      title: 'HOMOLOG Doc 02',
+      description: 'Prova secundaria',
+      type: 'laudo',
+      attachments: [{ id: 'a2', url: '', name: 'homolog-vlt-anexo-02.pdf', type: 'pdf', uploaded_at: '' }],
+    },
+    date: '2026-12-29',
+    parentName: '',
+    parentDescription: '',
+    entityLabel: '',
+  };
+  const vmPront = {
+    id: 'doc-pront-3',
+    document: {
+      id: 'doc-pront-3',
+      title: 'Resumo clínico',
+      description: '',
+      type: 'prontuario',
+      attachments: [],
+    },
+    date: '2026-12-29',
+    parentName: '',
+    parentDescription: '',
+    entityLabel: '',
+  };
+  const idx = createLocalSearchIndex([vmDoc, vmLaudo, vmPront], archiveMod.documentSearchFields);
+  for (const q of ['receita médica', 'receita medica', 'médica', 'medica', 'receita', 'receita medica anexo-01']) {
+    const ids = filterLocalSearchIndex(idx, q).map((x) => x.id);
+    assert.ok(ids.includes('doc-rx-1'), `expected doc-rx-1 for "${q}", got ${JSON.stringify(ids)}`);
+    assert.ok(!ids.includes('doc-laudo-2'), `doc-laudo-2 leaked into "${q}": ${JSON.stringify(ids)}`);
+  }
+  assert.deepEqual(filterLocalSearchIndex(idx, 'parecer').map((x) => x.id), ['doc-laudo-2']);
+  assert.deepEqual(filterLocalSearchIndex(idx, 'prontuario medico').map((x) => x.id), ['doc-pront-3']);
+  assert.deepEqual(filterLocalSearchIndex(idx, 'receita Doc 01').map((x) => x.id), ['doc-rx-1']);
+  assert.deepEqual(filterLocalSearchIndex(idx, 'anexo-02').map((x) => x.id), ['doc-laudo-2']);
+});
+
+check('P202-IV: global search indexes canonical UI type label ("receita medica")', () => {
+  const globalData = {
+    ...searchData,
+    documents: [
+      { id: 'd-rx', user_id: 'u1', person_id: 'p1', category_id: 'saude', title: 'HOMOLOG Doc 01', description: '', type: 'receita', attachments: [{ id: 'a1', url: '', name: 'homolog-vlt-anexo-01.pdf', type: 'pdf', uploaded_at: '' }], created_at: '', updated_at: '' },
+      { id: 'd-ld', user_id: 'u1', person_id: 'p1', category_id: 'saude', title: 'HOMOLOG Doc 02', description: '', type: 'laudo', attachments: [{ id: 'a2', url: '', name: 'homolog-vlt-anexo-02.pdf', type: 'pdf', uploaded_at: '' }], created_at: '', updated_at: '' },
+    ],
+  };
+  const items = searchVaultBrainCommands('receita medica', globalData);
+  const hrefs = items.map((x) => x.href);
+  assert.ok(hrefs.some((h) => h.includes('d-rx')), `expected d-rx for global "receita medica", got ${JSON.stringify(hrefs)}`);
+  assert.ok(!hrefs.some((h) => h.includes('d-ld')), `d-ld leaked into global "receita medica"`);
+});
+
+console.log(`R19_P202_P204_ADVERSARIAL passed=${15 - failures.length}/15 failed=${failures.length}`);
 if (failures.length > 0) process.exit(1);

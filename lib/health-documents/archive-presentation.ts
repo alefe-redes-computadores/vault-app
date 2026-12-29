@@ -6,6 +6,7 @@ import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { isReceitaVencidaSegura } from "@/lib/health-insights";
 import { getDaysUntil } from "@/lib/health-utils";
+import { getDocumentTypeSearchTerms } from "@/lib/health-documents/document-type-labels";
 import type { Document, Medicamento, RegistroSaude, Renovacao } from "@/lib/types";
 
 // ============================================================
@@ -790,11 +791,13 @@ export function getRegistroDescription(
   );
 }
 
+export { getDocumentTypeSearchTerms };
+
 export function documentSearchFields(item: DocumentViewModel): unknown[] {
   const document=item.document;
   const date=item.date?.slice(0,10)||"";
   const attachmentNames=Array.isArray(document.attachments)
     ? document.attachments.flatMap(att=>[att?.name||"",att?.original_name||"",att?.display_name||""])
     : [];
-  return [document.title,document.description,getDocumentTypeLabel(document.type),item.parentName,item.parentDescription,item.entityLabel,date,date.split('-').reverse().join('/'),...attachmentNames,...Object.values(document.metadata||{}).filter(value=>typeof value==='string').slice(0,20)];
+  return [document.title,document.description,...getDocumentTypeSearchTerms(document.type),item.parentName,item.parentDescription,item.entityLabel,date,date.split('-').reverse().join('/'),...attachmentNames,...Object.values(document.metadata||{}).filter(value=>typeof value==='string').slice(0,20)];
 }
