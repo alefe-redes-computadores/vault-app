@@ -1115,13 +1115,13 @@ function PremiumPendingDosesModal({
           <div className="grid min-w-0 grid-cols-3 gap-2">{[{label:"A revisar",value:remainingDoses.length,tone:"text-amber-300"},{label:"Dias",value:reviewDays,tone:"text-sky-300"},{label:"Revisadas",value:resolvedInSession,tone:"text-emerald-300"}].map(metric=><div key={metric.label} className="flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-2 rounded-[16px] border border-surface-border/50 bg-surface-raised px-1.5 py-3 text-center"><strong className={"text-xl font-semibold tabular-nums "+metric.tone}>{metric.value}</strong><span className="break-words text-[11px] leading-tight text-ink-muted">{metric.label}</span></div>)}</div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-label="Progresso da revisão" aria-valuemin={0} aria-valuemax={remainingDoses.length+resolvedInSession} aria-valuenow={resolvedInSession}><div className="h-full rounded-full bg-ice" style={{width:(resolvedInSession/Math.max(1,remainingDoses.length+resolvedInSession)*100)+"%"}}/></div>
           {unavailableDoses.length>0&&<p className="text-xs text-amber-200">{unavailableDoses.length} ocorrências com estoque indisponível · revisar individualmente</p>}
-          <p className="text-[10px] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro. Confirme somente o que aconteceu.</p>
+          <p className="text-[11px] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro. Confirme somente o que aconteceu.</p>
         </div>}
 
-        {resolvedInSession > 0 && (selectedDose||bulkResolutionOpen||stockConfirmationOpen) && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[10px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
+        {resolvedInSession > 0 && (selectedDose||bulkResolutionOpen||stockConfirmationOpen) && <p role="status" aria-live="polite" className="rounded-xl border border-emerald-400/20 bg-emerald-400/[.055] px-3 py-2 text-[11px] text-emerald-200"><CheckCircle2 size={13} className="mr-1.5 inline"/>{resolvedInSession} {resolvedInSession===1?"dose revisada":"doses revisadas"} nesta sessão. A lista acompanha os registros salvos.</p>}
 
         {authorityPending && <div role="status" aria-live="polite" className="rounded-xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-secondary">{authorityUnavailable?"Sessão indisponível. Nenhuma gravação liberada até nova conferência.":"Verificando se já é possível salvar…"} {authorityUnavailable&&<button type="button" className="ml-2 min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event("vault:macro02-device"))}>Tentar novamente</button>}</div>}
-        {saving && !collectiveProgress && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[10px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>}
+        {saving && !collectiveProgress && <p role="status" aria-live="polite" className="flex min-h-10 items-center gap-2 rounded-xl border border-ice/15 bg-ice/[.05] px-3 text-[11px] text-ice"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/>Salvando registro…</p>}
         {collectiveProgress && (
           <BatchProgressContent
             phase={collectiveProgress.phase}
@@ -1160,7 +1160,7 @@ function PremiumPendingDosesModal({
                     </p>
 
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                         selectedDose.diaLabel ===
                         "Ontem"
                           ? "bg-coral/10 text-coral"
@@ -1173,7 +1173,7 @@ function PremiumPendingDosesModal({
                     </span>
                   </div>
 
-                  <p className="mt-1 font-mono text-[10px] text-ink-muted">
+                  <p className="mt-1 font-mono text-[11px] text-ink-muted">
                     Programada para {selectedDose.data.split("-").reverse().join("/")} às {selectedDose.horario}
                   </p>
                   {typeof selectedDose.review.stockRow?.estoque_quantidade==='number'&&Number.isFinite(selectedDose.review.stockRow.estoque_quantidade)&&<p className="mt-1 text-xs text-ink-muted">Estoque registrado: {selectedDose.review.stockRow.estoque_quantidade.toLocaleString('pt-BR')} {selectedDose.review.stockRow.estoque_unidade_medida||"(unidade não informada)"}</p>}
@@ -1203,10 +1203,10 @@ function PremiumPendingDosesModal({
                 </a>
               </div>
             )}
-            {selectedDose.stockUnavailable && <div className="flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[.055] p-3"><PackageX size={18} className="mt-0.5 shrink-0 text-amber-300"/><div className="min-w-0"><p className="text-xs font-semibold text-amber-100">Estoque cadastrado zerado</p><p className="mt-1 text-[10px] leading-relaxed text-ink-muted">Escolha “faltou medicamento” se você não tomou. Se tomou, registre normalmente e depois confira o estoque.</p><a className="mt-1.5 inline-flex min-h-9 items-center py-2 text-xs font-semibold text-sky-300" href={withReturnTarget(`/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedDose.medicamentoId)}#medicamento-estoque`,returnTo)}>Atualizar estoque <ChevronRight size={13}/></a></div></div>}
+            {selectedDose.stockUnavailable && <div className="flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[.055] p-3"><PackageX size={18} className="mt-0.5 shrink-0 text-amber-300"/><div className="min-w-0"><p className="text-xs font-semibold text-amber-100">Estoque cadastrado zerado</p><p className="mt-1 text-[11px] leading-relaxed text-ink-muted">Escolha “faltou medicamento” se você não tomou. Se tomou, registre normalmente e depois confira o estoque.</p><a className="mt-1.5 inline-flex min-h-9 items-center py-2 text-xs font-semibold text-sky-300" href={withReturnTarget(`/saude/medicamentos/detalhes?id=${encodeURIComponent(selectedDose.medicamentoId)}#medicamento-estoque`,returnTo)}>Atualizar estoque <ChevronRight size={13}/></a></div></div>}
             <div className="space-y-3">
               {batchError&&<p data-individual-error role="alert" className="rounded-xl border border-coral/30 bg-coral/10 p-3 text-sm text-coral">{batchError}</p>}
-              {selectedDose.stockUnavailable && <button type="button" disabled={existeProcessamento} onClick={()=>void handleResolve({kind:"ignored",motivo:"sem_estoque",requireKnownEmptyStock:true})} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-left disabled:opacity-50"><PackageX size={19} className="shrink-0 text-amber-300"/><span><span className="block text-sm font-semibold">Não tomei por falta</span><span className="mt-0.5 block text-[10px] text-ink-muted">Registra o motivo sem alterar o estoque.</span></span></button>}
+              {selectedDose.stockUnavailable && <button type="button" disabled={existeProcessamento} onClick={()=>void handleResolve({kind:"ignored",motivo:"sem_estoque",requireKnownEmptyStock:true})} className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3 text-left disabled:opacity-50"><PackageX size={19} className="shrink-0 text-amber-300"/><span><span className="block text-sm font-semibold">Não tomei por falta</span><span className="mt-0.5 block text-[11px] text-ink-muted">Registra o motivo sem alterar o estoque.</span></span></button>}
               {selectedDose.stockUnavailable&&<button type="button" disabled={existeProcessamento} onClick={()=>void handleResolve({kind:"scheduled"},{planned:!adjusting})} className="min-h-11 w-full rounded-xl border border-amber-400/30 px-3 text-left text-sm font-semibold">Tomei, conferir estoque · {selectedDose.horario}</button>}
               <button
                 type="button"
@@ -1230,7 +1230,7 @@ function PremiumPendingDosesModal({
                     )
                   </span>
 
-                  <span className="mt-0.5 block text-[10px] text-void/80">
+                  <span className="mt-0.5 block text-[11px] text-void/80">
                     Use apenas se tomou naquele horário e esqueceu de registrar.
                   </span>
                 </span>
@@ -1267,7 +1267,7 @@ function PremiumPendingDosesModal({
                       }
                     </span>
 
-                    <span className="mt-0.5 block text-[10px] text-ink-muted">
+                    <span className="mt-0.5 block text-[11px] text-ink-muted">
                       Grava a hora real de agora; a hora programada permanece no histórico.
                     </span>
                   </span>
@@ -1307,7 +1307,7 @@ function PremiumPendingDosesModal({
                     Tomei em outro horário
                   </span>
 
-                  <span className="mt-0.5 block text-[10px] text-ink-muted">
+                  <span className="mt-0.5 block text-[11px] text-ink-muted">
                     Informe quando a dose realmente foi tomada.
                   </span>
                 </span>
@@ -1315,7 +1315,7 @@ function PremiumPendingDosesModal({
 
               {customTimeOpen && (
                 <div className="rounded-2xl border border-ice/20 bg-ice/5 p-3.5">
-                  <label className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                     Data e hora reais
                   </label>
 
@@ -1518,7 +1518,7 @@ function PremiumPendingDosesModal({
 
             {!collectiveOpen&&!collectiveResult&&!bulkResolutionOpen && !stockConfirmationOpen && doses.length >
               1 && (
-              <p className="text-center text-[9px] leading-relaxed text-ink-faint">
+              <p className="text-center text-[11px] leading-relaxed text-ink-faint">
                 A seleção não registra nenhuma ocorrência. Cada registro mantém sua própria revisão.
               </p>
             )}

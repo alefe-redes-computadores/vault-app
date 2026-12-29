@@ -1478,7 +1478,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
               </h1>
             </div>
             {!isHoje && (
-              <span className="shrink-0 rounded-lg border border-ice/20 bg-ice/10 px-2 py-1 text-[10px] font-semibold text-ice">
+              <span className="shrink-0 rounded-lg border border-ice/20 bg-ice/10 px-2 py-1 text-[11px] font-semibold text-ice">
                 {isPassado ? "Histórico" : "Planejado"}
               </span>
             )}
@@ -1800,7 +1800,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                   </div>
                 </div>
 
-                <span className="rounded-full border border-ice/20 bg-ice/10 px-2.5 py-1 font-mono text-[9px] font-bold text-ice">
+                <span className="rounded-full border border-ice/20 bg-ice/10 px-2.5 py-1 font-mono text-[11px] font-bold text-ice">
                   {renovacoesReceitaHoje.length}
                 </span>
               </div>
@@ -2094,7 +2094,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-primary">
                   {assistenteDiario.titulo}
                 </span>
-                <span className="text-[10px] text-ink-muted">Dica</span>
+                <span className="text-[11px] text-ink-muted">Dica</span>
                 <ChevronRight
                   size={15}
                   className="shrink-0 text-ink-muted transition-transform group-open:rotate-90 motion-reduce:transition-none"
@@ -2269,7 +2269,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                         type="button"
                         disabled={isHistoricalProcessing}
                         onClick={() => executarRevisaoHistorica("clear")}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-[10px] font-semibold text-coral transition-all active:scale-[0.99] disabled:opacity-50"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-[11px] font-semibold text-coral transition-all active:scale-[0.99] disabled:opacity-50"
                       >
                         <RotateCcw size={13} />
                         Remover confirmação histórica
@@ -2279,7 +2279,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isol
                 ) : (
                   <div className="mt-4">
                     <label className="block">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                         Quando tomou?
                       </span>
 

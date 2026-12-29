@@ -972,7 +972,7 @@ export default function MaisPage() {
           <MoreArea id="minha-conta" preview="Perfil e informações pessoais">
                 <button type="button" onClick={()=>{trigger("vibrate");router.push("/perfil?return_to=%2Fmais");}}
                   id="mais-recurso-perfil" data-more-search="Perfil da conta" data-more-terms="nome email configuração" aria-label="Configurações da conta" className="flex w-full min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">
-                  <span className="min-w-0 flex-1"><span className="block text-[10px] font-bold uppercase tracking-[.14em] text-ice">Conta Vault</span><strong className="block truncate font-display text-sm font-semibold text-ink-primary">{displayName}</strong><span className="block truncate text-[11px] text-ink-muted">{user?.email}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-[11px] font-bold uppercase tracking-[.14em] text-ice">Conta Vault</span><strong className="block truncate font-display text-sm font-semibold text-ink-primary">{displayName}</strong><span className="block truncate text-[11px] text-ink-muted">{user?.email}</span></span>
                   <Settings size={18} className="shrink-0 text-ink-muted" aria-hidden="true"/>
                 </button>
               <button type="button" onClick={() => setShowLogoutModal(true)}
@@ -1263,11 +1263,11 @@ export default function MaisPage() {
                           <span className="block text-xs font-medium text-ink-primary">
                             Console avançado
                           </span>
-                          <span className="mt-0.5 block text-[10px] text-ink-muted">
+                          <span className="mt-0.5 block text-[11px] text-ink-muted">
                             {erudaEnabled ? "Ativo somente neste dispositivo" : "Carrega código externo com acesso à página. Não compartilhe dados privados."}
                           </span>
                         </span>
-                        <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase ${
+                        <span className={`rounded-full px-2 py-1 text-[11px] font-bold uppercase ${
                           erudaEnabled
                             ? "bg-emerald-400/15 text-emerald-400"
                             : "bg-surface-raised text-ink-muted"
@@ -1345,7 +1345,7 @@ export default function MaisPage() {
               por Álefe Jôhsefe
             </p>
 
-            <p className="mt-2 text-[10px] text-ink-faint/50">
+            <p className="mt-2 text-[11px] text-ink-faint/50">
               © {new Date().getFullYear()} — Todos os
               direitos reservados
             </p>
@@ -1378,7 +1378,7 @@ export default function MaisPage() {
                   className="w-full max-w-md rounded-[28px] border border-surface-border/60 bg-surface p-5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-ice">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-ice">
                       Guia do Vault
                     </span>
                     <span className="text-xs text-ink-muted">

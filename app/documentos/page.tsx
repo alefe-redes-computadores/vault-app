@@ -1043,7 +1043,7 @@ export default function DocumentsPage() {
               </div>
               <button type="button" onClick={() => { setFilterDraft({ category: selectedCategory, type: selectedType, date: dateFilter }); setShowFilters(true); }} id="p5-toggle-filtros" aria-haspopup="dialog" aria-expanded={showFilters} className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border active:scale-95 ${hasActiveFilters || showFilters ? "border-ink-primary/35 bg-surface-raised text-ink-primary" : "border-surface-border/45 bg-surface-raised text-ink-muted"}`} aria-label="Abrir filtros" aria-pressed={showFilters}>
                 <SlidersHorizontal size={16} />
-                {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink-primary px-1 text-[9px] font-bold text-void">{activeFilterCount}</span>}
+                {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink-primary px-1 text-[11px] font-bold text-void">{activeFilterCount}</span>}
               </button>
             </div>
 
@@ -1082,7 +1082,7 @@ export default function DocumentsPage() {
                   onClick={
                     clearFilters
                   }
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium text-ink-muted transition-colors active:text-ink-primary"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors active:text-ink-primary"
                 >
                   <X
                     size={
@@ -1505,7 +1505,7 @@ export default function DocumentsPage() {
                             )}
 
                             {document.is_favorite && (
-                              <div className="absolute right-2 top-2 flex h-6 items-center rounded-full bg-black/55 px-2 text-[9px] font-medium text-white backdrop-blur-md">
+                              <div className="absolute right-2 top-2 flex h-6 items-center rounded-full bg-black/55 px-2 text-[11px] font-medium text-white backdrop-blur-md">
                                 Favorito
                               </div>
                             )}
@@ -1519,7 +1519,7 @@ export default function DocumentsPage() {
                             </p>
 
                             <div className="mt-1 flex min-w-0 items-center gap-1.5">
-                              <span className="truncate font-mono text-[9px] uppercase tracking-[0.08em] text-ink-faint">
+                              <span className="truncate font-mono text-[11px] uppercase tracking-[0.08em] text-ink-faint">
                                 {
                                   typeLabel
                                 }
@@ -1530,7 +1530,7 @@ export default function DocumentsPage() {
                                 <>
                                   <span className="h-1 w-1 shrink-0 rounded-full bg-ink-faint/40" />
 
-                                  <span className="shrink-0 text-[9px] text-ink-faint">
+                                  <span className="shrink-0 text-[11px] text-ink-faint">
                                     {
                                       document.attachments.length
                                     }{" "}

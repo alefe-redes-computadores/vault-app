@@ -106,6 +106,13 @@ function main() {
     'components/SyncDoseRefreshSummary.tsx',
     'components/galeria/DocumentViewer.tsx',
     'app/saude/mapa/page.tsx',
+    'app/diagnostico/page.tsx',
+    'components/PendingDosesModal.tsx',
+    'components/home/HomeCommandCenter.tsx',
+    'components/home/HomeQuickMetrics.tsx',
+    'app/documentos/page.tsx',
+    'app/mais/page.tsx',
+    'app/hoje/page.tsx',
   ];
   for (const rel of guardedTypographyFiles) {
     validateNoSub11px(fs.readFileSync(path.join(ROOT, rel), 'utf8'), rel);

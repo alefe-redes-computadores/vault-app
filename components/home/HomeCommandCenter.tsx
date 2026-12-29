@@ -141,7 +141,7 @@ export function HomeCommandCenter({
               <h2 className="font-display text-sm font-semibold text-ink-primary">
                 Saúde e rotina
               </h2>
-              <p className="mt-0.5 text-[10px] text-ink-muted">
+              <p className="mt-0.5 text-[11px] text-ink-muted">
                 Ações principais primeiro; demais áreas sob demanda
               </p>
             </div>
@@ -194,7 +194,7 @@ export function HomeCommandCenter({
                   <strong className="block text-xs font-bold text-ink-primary">
                     Retiradas e fornecimento
                   </strong>
-                  <span className="block text-[10px] font-normal text-ink-muted">
+                  <span className="block text-[11px] font-normal text-ink-muted">
                     Agenda SUS, processos e documentos
                   </span>
                 </span>
@@ -229,7 +229,7 @@ export function HomeCommandCenter({
               <strong className="block text-xs text-ink-primary">
                 Apoio humano e plano pessoal
               </strong>
-              <span className="block text-[10px] text-ink-muted">
+              <span className="block text-[11px] text-ink-muted">
                 Contatos escolhidos, CVV 188 e SAMU 192
               </span>
             </span>
