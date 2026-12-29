@@ -452,10 +452,9 @@ Distingue explicitamente:
 - **HML Web anterior à promoção:** `https://vault-hml.vercel.app` → `cd900f6cbc39115be6c78e52e5b79245198da8db` (`READY`, `dpl_xXcyHHV21ghQQGE3uHnYujWiyc2a`)
 - **Supabase HML autorizado:** `hnjcjleecmczclhfbccr` (`vault-edge-lab`, revisão `hml_m07`, `97` tabelas `public`, `0` sem RLS, buckets privados preservados)
 
-### Causa raiz de desempenho corrigida (`Macro02 Gen2 / Enrollment R5`)
-- Em `lib/sync/macro02-enrollment-r5.ts`, o contrato documentado `PERF11/HF03` previa executar `vault_macro02_read_enrollment_r5` e `supabase.auth.getUser(token)` em **1 RTT paralelo**, porém o código executava ambas as chamadas **em sequência (2 RTTs, até `16s` no pior caso)**.
-- **Correção estrutural:** migrado para `Promise.allSettled` com o mesmo bearer token fixado, preservando integralmente toda classificação fail-closed (`PGRST301`/`PGRST302`/`42501` → `M02_R5_AUTH`, `authTransportUnavailable` → `M02_R5_ENROLLMENT_UNAVAILABLE`, divergência de usuário/sessão → `M02_R5_ACCOUNT_CHANGED`).
-- **Prova comportamental real:** `ENROLLMENT_PARALLEL_RTT_PASS maxActive=2 elapsedMs=120` (com `120ms` de RTT simulado por chamada; era `~240ms` sequencial).
+### Achado estrutural `Macro02 Gen2 / Enrollment R5` (`P16/PERF11`)
+- Em `lib/sync/macro02-enrollment-r5.ts`, o comentário antigo sugeria `1 RTT paralelo` (`rpc` + `getUser`). Ao testar a paralelização no `Guardian XXI` (`52540718828`), o gate `scripts/test-vault-p0-operational-experience.cjs:45` comprovou que o contrato real **`P16/PERF11`** exige **execução sequencial (`RPC` → `getUser(token)` pós-RPC → rechecagem de sessão local)** para rejeitar revogações ocorridas durante o voo do RPC e não consultar o GoTrue quando o RPC falha.
+- **Correção limpa:** preservada a ordem sequencial fail-closed `P16/PERF11` e **alinhado o comentário enganoso** em `lib/sync/macro02-enrollment-r5.ts` ao contrato real. Zero enfraquecimento de testes.
 
 ### Onda Q01 de qualidade visual transversal
 - **303 ocorrências** de `text-[8/9/10px]` elevadas para o piso `text-[11px]` em **16 telas e componentes ativos** (`HealthInsightExplanationSheet`, `CareRhythmPanel`, `QuickDoseModal`, `TodayDoseTimelineCard`, `BrainLongitudinalCI360`, `HealthInsightSheet`, `HealthAvatar`, `retiradas/detalhes`, `registros/relatorio`, `medicos`, `medicos/detalhes`, `medicamentos/detalhes`, `renovacao`, `retiradas/nova`, `documentos`, `documentos/detalhes`).

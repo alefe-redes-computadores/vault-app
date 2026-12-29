@@ -20,10 +20,11 @@ function withDeadline<T>(work:PromiseLike<T>):Promise<T>{
 type InFlight={promise:Promise<EnrollmentResult>};
 const pending=new Map<string,InFlight>();
 
-/** PERF11/HF03: run the enrollment RPC and GoTrue getUser(jwt) concurrently on
- * the exact same pinned bearer token (1 parallel RTT instead of 2 sequential),
- * then recheck the current local session. A local session is only a request
- * identity, never an authority grant. Share only a concurrent read. */
+/** P16/PERF11: run the enrollment RPC on a pinned bearer token first, then
+ * verify the exact same token with GoTrue getUser(jwt) after the RPC returns
+ * (rejecting revocation/account change during flight and avoiding GoTrue calls
+ * when the RPC fails), then recheck the current local session. A local session
+ * is only a request identity, never an authority grant. */
 export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
  if(!uid)return Promise.reject(Error('M02_R5_AUTH'));
  const existing=pending.get(uid);if(existing)return existing.promise;
@@ -44,22 +45,15 @@ export function readMacro02EnrollmentR5(uid:string):Promise<EnrollmentResult>{
    if(before.error||session?.user.id!==uid||!token)throw Error('M02_R5_AUTH');
    // Pin Authorization on this request only. Do not mutate the shared client,
    // publish the token, use a new writer, or accept another account's response.
-   // PERF11/HF03: execute both remote checks concurrently (1 RTT instead of 2).
-   const [rpcSettled,afterSettled]=await Promise.allSettled([
-    withDeadline(supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token)),
-    withDeadline(supabase.auth.getUser(token)),
-   ]);
+   const {data,error}=await withDeadline(supabase.rpc('vault_macro02_read_enrollment_r5').setHeader('Authorization','Bearer '+token));
    if(invalid)throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
-   if(rpcSettled.status==='rejected')throw rpcSettled.reason;
-   const {data,error}=rpcSettled.value;
    if(error){
     // Explicit rejection of the request-specific bearer is negative
     // authority. Generic SQL/network failures do not establish a denial.
     if(error.code==='PGRST301'||error.code==='PGRST302'||error.code==='42501')throw Error('M02_R5_AUTH');
     throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    }
-   if(afterSettled.status==='rejected')throw afterSettled.reason;
-   const after=afterSettled.value;
+   const after=await withDeadline(supabase.auth.getUser(token));
    if(invalid)throw Error('M02_R5_ACCOUNT_CHANGED');
    if(after.error&&authTransportUnavailable(after.error))throw Error('M02_R5_ENROLLMENT_UNAVAILABLE');
    if(after.error||after.data.user?.id!==uid)throw Error('M02_R5_ACCOUNT_CHANGED');
