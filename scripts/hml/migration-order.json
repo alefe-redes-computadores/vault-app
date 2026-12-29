@@ -1,11 +1,11 @@
 {
   "total": 61,
-  "reorderedCount": 5,
+  "reorderedCount": 6,
   "order": [
     "20260902_add_medicamento_lembrete_receita.sql",
     "20260905_add_health_intelligence_decisions_to_settings.sql",
-    "20260905_add_medication_catalog_search.sql",
     "20260905_create_medication_catalog.sql",
+    "20260905_add_medication_catalog_search.sql",
     "20260905_add_medication_commercial_identities.sql",
     "20260905_add_medication_product_substances.sql",
     "20260905_expand_medication_presentations.sql",

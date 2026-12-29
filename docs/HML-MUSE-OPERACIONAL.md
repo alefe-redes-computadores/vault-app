@@ -557,3 +557,44 @@ Distingue explicitamente:
 - **Arquitetura vigente (`T29`):** **Legado + Outbox + `P16/PERF11`** (provisória). `Macro02 Gen2`: **`NÃO AFERIDO`**.
 - **Replay literal das `61` migrations:** **`NÃO PROVADO DOCUMENTALMENTE`**.
 - **HOLD mantido:** nova APK Android (`B2442` preservada), merge em `main`, migrations produtivas e produção.
+
+## 24. Convergência Arquitetural & Integridade Histórica (`V19-01–V19-05`)
+
+### V19-01 — Integridade histórica das `61` migrations (`postgres:17-alpine` isolado)
+- **Correção estrutural aplicada sem reescrever migrations históricas:**
+  - `scripts/hml/audit-migration-dependencies.cjs` passou a detectar dependências `FROM`, `JOIN`, `UPDATE` e `INSERT INTO` no mesmo dia (`scripts/hml/migration-order.json` regenerado: `reordered=6`). Com isso, `20260905_create_medication_catalog.sql` (`idx 3`) passa a preceder `20260905_add_medication_catalog_search.sql` (`idx 4`).
+  - No harness isolado, migrations com `LOCK TABLE` / `SET LOCAL` sem bloco explícito `BEGIN...COMMIT` foram executadas com `psql -1`, preservando suas fronteiras transacionais originais.
+- **Evolução real medida:** **`43/61 PASS` → `44/61 PASS` · `17/61 FAIL`** (zero migrations históricas reescritas, zero preflights enfraquecidos).
+- **Separação exata entre falhas primárias (`9`) e cascatas (`8`):**
+  - **Primárias (9):**
+    1. `[15] 20260911_registros_saude_longitudinal_v2.sql` — bootstrap sem coluna legada `categoria` em `registros_saude`.
+    2. `[18] 20260927_vault_pre_apk_security_hardening.sql` — função pré-existente `public.can_manage_vault_members(uuid)` ausente do bootstrap.
+    3. `[19] 20260928130021_vault_sync_pull_indexes_v68.sql` — tabela legada `public.exames` ausente do bootstrap.
+    4. `[38] 20261121160000_m5_reabilitacao_macro2_premium.sql` — `exam_orders` no bootstrap possui `UNIQUE(id, user_id)`, mas FK exige `UNIQUE(id, user_id, person_id)`.
+    5. `[46] 20261126160929_vault_pharmalens_catalog_privileges_r03.sql` — `public.medication_use_evidence` ausente do bootstrap (presente em HML via `hml_m05/07`).
+    6. `[47] 20261126161012_vault_stb11_visual_cas_r03.sql` — preflight estrito de snapshot produtivo (`treatment RLS or historical guard drift`).
+    7. `[48] 20261126184838_vault_evolution_macro02_r6_expand_inactive.sql` — preflight estrito pré-R6 (`MACRO02_SCHEMA_ALREADY_CHANGED`, pois bootstrap pré-cria colunas R6).
+    8. `[54] 20261130213000_intelligence_settings_ledger_cas_guard.sql` — `settings.settings_ledger_cas` já criada pelo bootstrap.
+    9. `[61] 20261208180137_vault_experience_preferences_r07.sql` — preflight estrito de snapshot produtivo (`R07 preflight divergence`).
+  - **Cascatas (8):** `[51]` (de `[47]`); `[49]`, `[50]`, `[52]`, `[56]`, `[57]`, `[58]`, `[60]` (de `[48]`).
+- **Prova em estado compatível (sem alterar nenhuma migration histórica):** em `postgres:17-alpine` (`--network none`) usando `active-fixture-r7.sql` + `cas-r04-m03-fixture.sql`, as migrations **`[47]`, `[51]`, `[48]`, `[49]` e `[50]` passaram inalteradas**, criando `17` rotinas privadas e `2` tabelas em `vault_macro02_private`.
+
+### V19-02 — Macro02 Gen2 (sem ativação na HML existente)
+- **Baseline ativa preservada:** **Legado + Outbox + `P16/PERF11`** (`4/4` RPCs `required_legacy` em `hnjcjleecmczclhfbccr`).
+- **Certificação isolada:** `8/8` contratos Node (`PASS`) + `run-active-r7-pg.sh` em PG 17.6 isolado (`Guardian XXII 52580575242`: atomicidade, idempotência, concorrência serializada, recibo independente, rollback tardio) + replay compatível PG 17 (`[47]/[51]/[48]/[49]/[50]`).
+- **Impedimento real para laboratório *remoto* Gen2:** não existe projeto Supabase Gen2 remoto separado autorizado além de `hnjcjleecmczclhfbccr` (e é vedado ativar Gen2 na HML existente ou contratar recursos extras). Depende de autorização soberana.
+
+### V19-03 — T26 (`homolog-vlt-anexo-02.pdf`)
+- **Arquivo:** `scripts/hml/fixtures/homolog-vlt-anexo-02.pdf` (`810` bytes, A4, marcador `HOMOLOG-VLT-ANEXO-02` em `(72, 720)`).
+- **SHA-256:** `29c2aa3af6f69343fd4e8aab1eb12b3ab5e457ebdd89c0821963a7365dc9a3b5`.
+- **Doc 01 preservado:** `4d19f67e-d14d-4265-8aba-568fffa4f54e` (`686` bytes) intacto. Upload pendente de sessão autenticada Google (`HOMOLOG`).
+
+### V19-04 — Reconciliação documental & Git
+- **Runtime publicado em `https://vault-hml.vercel.app`:** `81670b2366d389e84657c2199b8a7a55efad2523` (`dpl_BvWumx6PJXxfF6VF4TkU3PC7tx7M`, `/vault-release.json`, `Guardian XXII 52580575242` + `Guardian XXI 52580575232` = `success`, `fastlane-aggregate-release-m150-p3.cjs` = `PASS`).
+- **PR `#73` (`engineering/guardian-xxii-p0-authority`):** reconciliada via fast-forward puro com `engineering/guardian-xxiii-phase-h`, permanecendo `OPEN` sem merge em `main`.
+- **Alterações pós-`81670b236`:** exclusivamente tooling de auditoria (`scripts/hml/audit-migration-dependencies.cjs`, `scripts/hml/migration-order.json`) e documentação (`docs/HML-MUSE-OPERACIONAL.md`) — **zero diff de runtime**.
+
+### V19-05 — Certificação física (distinção obrigatória)
+- **Homologação Web em aparelho físico (S24 Ultra sobre `https://vault-hml.vercel.app`):** valida `HF01–HF03`, `T23–T27`, `VD01–VD05`, tema claro, concordância e navegação aquecida no Chrome/WebView móvel.
+- **Homologação Android nativa (`APK B2442` preservada):** valida empacotamento Capacitor, plugin nativo de download/galeria, splash nativa, ciclo de vida Android e atualização in-place. **A primeira NÃO substitui a segunda.**
+- **HOLDs preservados:** sem merge em `main`, sem publicação produtiva, sem migrations produtivas, sem nova APK, sem cutover Gen2.

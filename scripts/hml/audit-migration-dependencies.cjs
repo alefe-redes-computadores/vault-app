@@ -33,7 +33,7 @@ function buildOrder() {
   const deps = new Map(files.map((f) => [f, new Set()]));
   for (const file of files) {
     const sql = contents.get(file);
-    for (const m of sql.matchAll(/(?:alter\s+table\s+(?:if\s+exists\s+)?|references\s+|on\s+)public\.([a-z0-9_]+)/gi)) {
+    for (const m of sql.matchAll(/(?:alter\s+table\s+(?:if\s+exists\s+)?|references\s+|on\s+|from\s+|join\s+|update\s+|insert\s+into\s+)public\.([a-z0-9_]+)/gi)) {
       const table = m[1].toLowerCase();
       for (const creator of creators.get(table) || []) {
         if (creator !== file && creator.slice(0, 8) === file.slice(0, 8) && creator > file) {
