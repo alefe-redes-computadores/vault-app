@@ -19,6 +19,7 @@ const local = load('lib/local-search.ts');
 const restock = load('lib/health-intelligence/medication-restock-navigation.ts');
 const engine = load('lib/health-intelligence/vault-brain-commands.ts',{
   '@/lib/local-search':local,
+  '@/lib/health-documents/document-type-labels':load('lib/health-documents/document-type-labels.ts'),
   '@/lib/health-intelligence/medication-restock-navigation':restock,
 });
 const med = {id:'med1',user_id:'usr1',person_id:'p1',nome:'Venvanse',dosagem:'30 mg', document_id:'doc1'};

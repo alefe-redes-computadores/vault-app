@@ -9,7 +9,7 @@ if(!tests.has(path.basename(entry))||entry!==path.join(root,'scripts',path.basen
 const ts=require(require.resolve('typescript',{paths:[root]}));
 const config=JSON.parse(fs.readFileSync(path.join(root,'tsconfig.json'),'utf8'));
 if(JSON.stringify(config.compilerOptions.paths?.['@/*'])!==JSON.stringify(['./*'])||config.compilerOptions.baseUrl!=='.')throw Error('STOP unexpected @ alias contract');
-const aliases=new Set(['@/lib/m3/notification-overrides','@/lib/m3/policy-record-p2','@/lib/careflow-m2/reminder-window','@/lib/careflow-m2/withdrawal-coherence','@/lib/health/medication-reference-fit-stb','@/lib/medication-intelligence/normalize','@/lib/medications/catalog-presentation','@/lib/medication-catalog/authority']);
+const aliases=new Set(['@/lib/health-documents/document-type-labels','@/lib/m3/notification-overrides','@/lib/m3/policy-record-p2','@/lib/careflow-m2/reminder-window','@/lib/careflow-m2/withdrawal-coherence','@/lib/health/medication-reference-fit-stb','@/lib/medication-intelligence/normalize','@/lib/medications/catalog-presentation','@/lib/medication-catalog/authority']);
 const inside=(p,dir=root)=>p.startsWith(dir+path.sep);
 const realLib=fs.realpathSync(path.join(root,'lib'));
 if(realLib!==path.join(root,'lib'))throw Error('STOP symlink lib');
