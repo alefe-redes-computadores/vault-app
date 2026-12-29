@@ -1,5 +1,11 @@
 // app/documentos/novo/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
+import { FormStepHeader } from "@/components/ui/FormStepHeader";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
 
 import {
   useEffect,
@@ -49,11 +55,9 @@ import {
   deleteFile,
   uploadFile,
 } from "@/lib/supabase/storage";
-import {
-  scheduleDocumentExpiryNotification,
-} from "@/lib/notifications";
 
 import { useAuth } from "@/hooks/useAuth";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import { useGeneralDocumentFormDossier } from "@/hooks/useGeneralDocumentFormDossier";
 import {
   useDocumentActions,
@@ -488,6 +492,7 @@ export default function NovoDocumentoPage() {
     createDocument,
   } =
     useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId);
 
   const {
     run,
@@ -623,6 +628,42 @@ export default function NovoDocumentoPage() {
     vault_id:
       undefined,
   });
+
+  const { readSaved: readDraftContinuity, savePatch: saveDraftContinuity } =
+    useRouteContinuityState("/documentos/novo");
+  const draftRestoredRef = useRef(false);
+
+  useEffect(() => {
+    if (!activePersonId || draftRestoredRef.current) return;
+    draftRestoredRef.current = true;
+    const saved = readDraftContinuity();
+    const f = saved?.filters;
+    if (!f) return;
+    const stepNum = Number(f.step);
+    if (Number.isInteger(stepNum) && stepNum >= 1 && stepNum <= 3) {
+      setCurrentStep(stepNum);
+    }
+    if (f.title || f.type || f.category_id) {
+      setFormData((prev) => ({
+        ...prev,
+        title: String(f.title || prev.title || ""),
+        type: (typeof f.type === "string" && f.type ? f.type : prev.type) as FormData["type"],
+        category_id: (typeof f.category_id === "string" && f.category_id ? f.category_id : prev.category_id) as FormData["category_id"],
+      }));
+    }
+  }, [activePersonId, readDraftContinuity]);
+
+  useEffect(() => {
+    if (!activePersonId || !draftRestoredRef.current) return;
+    saveDraftContinuity({
+      filters: {
+        step: String(currentStep),
+        title: formData.title,
+        type: formData.type,
+        category_id: formData.category_id,
+      },
+    });
+  }, [activePersonId, currentStep, formData.title, formData.type, formData.category_id, saveDraftContinuity]);
 
   // ==========================================================
   // PESSOA ATIVA
@@ -1426,10 +1467,12 @@ export default function NovoDocumentoPage() {
     isSubmitLocked.current =
       true;
 
+    let reviewCancelled=false;
     run(
       async () => {
         const uploadedUrls: string[] = [];
         let documentCreated = false;
+        let createAttemptStarted = false;
 
         try {
           setUploadProgress(
@@ -1499,12 +1542,46 @@ export default function NovoDocumentoPage() {
           );
 
           // ================================================
-          // UPLOAD
+          // VALIDAÇÃO DO VAULT
           // ================================================
+
+          let vaultId:
+            | string
+            | undefined;
+
+          if (
+            formData.vault_id
+          ) {
+            const validVault =
+              userVaults.find(
+                (vault) =>
+                  vault.id ===
+                    formData.vault_id &&
+                  vault.person_id ===
+                    activePersonId
+              );
+
+            if (!validVault) {
+              throw new Error(
+                "O cofre selecionado não pertence à pessoa ativa."
+              );
+            }
+
+            vaultId =
+              validVault.id;
+          }
 
           const finalAttachments = [
             ...formData.attachments,
           ];
+          // Match the exact local writer identity, including gallery filenames.
+          // Uploads replace URLs only and must not change the reviewed names.
+          const reviewDraft={category_id:formData.category_id,type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,vault_id:vaultId,attachments:finalAttachments};
+          const reviewed=await similarity.review(reviewDraft);
+
+          // ================================================
+          // UPLOAD
+          // ================================================
 
           if (
             localFiles.length >
@@ -1601,93 +1678,30 @@ export default function NovoDocumentoPage() {
           }
 
           // ================================================
-          // VALIDAÇÃO DO VAULT
-          // ================================================
-
-          let vaultId:
-            | string
-            | undefined;
-
-          if (
-            formData.vault_id
-          ) {
-            const validVault =
-              userVaults.find(
-                (vault) =>
-                  vault.id ===
-                    formData.vault_id &&
-                  vault.person_id ===
-                    activePersonId
-              );
-
-            if (!validVault) {
-              throw new Error(
-                "O cofre selecionado não pertence à pessoa ativa."
-              );
-            }
-
-            vaultId =
-              validVault.id;
-          }
-
-          // ================================================
           // DOCUMENTO
           //
           // person_id é injetado pelo useDocumentActions().
           // A página não controla ownership diretamente.
           // ================================================
 
-          const documentId =
-            await createDocument(
+          reviewed.assertCurrent();
+          createAttemptStarted = true;
+          await createDocument(
               {
-                category_id:
-                  formData.category_id,
-
-                type:
-                  formData.type,
-
-                title:
-                  formData.title.trim(),
-
+                ...reviewDraft,
                 description:
                   formData.description.trim() ||
                   undefined,
-
-                metadata:
-                  cleanMetadata,
-
                 attachments:
                   finalAttachments,
-
                 is_favorite:
                   false,
-
-                vault_id:
-                  vaultId,
-              }
+              },{similarityApproval:reviewed.approval}
             );
 
           documentCreated = true;
 
-          // ================================================
-          // VENCIMENTO
-          // ================================================
-
-          const expiryDate =
-            cleanMetadata.expiry_date ||
-            cleanMetadata.validade;
-
-          if (expiryDate) {
-            await scheduleDocumentExpiryNotification(
-              documentId,
-              formData.title.trim(),
-              expiryDate,
-              CATEGORIES[
-                formData.category_id
-              ].name,
-              30
-            );
-          }
+          // The repository owns post-commit reminder reconciliation.
 
           // ================================================
           // LIMPEZA
@@ -1715,8 +1729,10 @@ export default function NovoDocumentoPage() {
             "/documentos"
           );
         } catch (error) {
+          if(error instanceof DocumentReviewCancelled)reviewCancelled=true;
           if (
             !documentCreated &&
+            !createAttemptStarted &&
             uploadedUrls.length > 0
           ) {
             await cleanupUploadedFiles(
@@ -1731,6 +1747,7 @@ export default function NovoDocumentoPage() {
         }
       },
       {
+        shouldPresentOutcome:()=>!reviewCancelled,
         successMessage:
           "Documento salvo com sucesso",
 
@@ -1794,31 +1811,17 @@ export default function NovoDocumentoPage() {
                   ] === option;
 
                 return (
-                  <button
-                    key={
-                      option
-                    }
-                    type="button"
+                  <SemanticStatusOption
+                    key={option}
+                    value={option}
+                    label={option}
+                    selected={active}
                     onClick={() => {
-                      trigger(
-                        "vibrate"
-                      );
-
-                      handleMetadataChange(
-                        field.key,
-                        option
-                      );
+                      trigger("vibrate");
+                      handleMetadataChange(field.key, option);
                     }}
-                    className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                      active
-                        ? "border-ice bg-ice/12 text-ice"
-                        : "border-surface-border/50 bg-surface-raised text-ink-muted"
-                    }`}
-                  >
-                    {
-                      option
-                    }
-                  </button>
+                    className="rounded-full"
+                  />
                 );
               }
             )}
@@ -2031,35 +2034,23 @@ export default function NovoDocumentoPage() {
                 </h1>
               </div>
             </div>
-
-            <div className="shrink-0 rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1 font-mono text-xs font-medium text-ink-muted">
-              {currentStep} / 3
-            </div>
           </div>
 
-          <div className="mx-auto mt-4 h-1 max-w-3xl overflow-hidden rounded-full bg-surface-border/40">
-            <motion.div
-              className="h-full bg-ice"
-              initial={{
-                width:
-                  "33%",
-              }}
-              animate={{
-                width: `${
-                  (currentStep /
-                    3) *
-                  100
-                }%`,
-              }}
-              transition={{
-                duration:
-                  0.3,
-              }}
-            />
-          </div>
+          <FormStepHeader
+            step={currentStep}
+            total={3}
+            label={
+              currentStep === 1
+                ? "Identificação do documento"
+                : currentStep === 2
+                  ? "Detalhes do documento"
+                  : "Anexos & notas"
+            }
+            className="mx-auto mt-3 max-w-3xl"
+          />
         </header>
 
-        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <AnimatePresence
             initial={false}
             custom={
@@ -2919,6 +2910,11 @@ export default function NovoDocumentoPage() {
             )}
           </div>
         </div>
+        <SimilarDocumentReviewSheet candidates={similarity.candidates}
+          onDecision={similarity.decide}
+          scopeKey={`${user?.id ?? ""}:${activePersonId ?? ""}`}
+          loadExisting={(candidateId) => loadScopedSimilarDocument(candidateId, user?.id, activePersonId)}
+        />
       </main>
     </PageTransition>
   );

@@ -28,8 +28,8 @@ for(const [label,src,formatHandler,colorHandler] of [['Novo',create,'handleForma
  check(src.includes('toggleMedicationIdentityColor(previous, hex, formato)')&&src.includes('maxColors={formato === "capsula" ? 2 : 1}')&&src.includes('<MedicationFormatPicker')&&src.includes('<MedicationIdentityColorPicker'),`${label}: reducer M7 sem mutacao e limite M3 por formato`);
  check(src.includes('getMedicationCatalogAuthority(')&&src.includes('validateMedication(')&&src.includes('dosageAcknowledgementRef'),`${label}: validade, catálogo e confirmação manual continuam no formulário`);
 }
-check(modal.includes('role="dialog"')&&modal.includes('aria-modal="true"')&&modal.includes('aria-pressed={selected}')&&modal.includes('event.key !== "Escape"'),'modal acessível: diálogo, seleção, Escape');
-check(modal.includes('closeRef.current?.focus()')&&modal.includes('previous?.isConnected')&&modal.includes('motion-reduce:transform-none'),'modal restaura foco e respeita redução de movimento');
+check(modal.includes('role="dialog"')&&modal.includes('aria-modal="true"')&&modal.includes('aria-pressed={selected}')&&modal.includes('useModalGuard({open,dialogRef,onClose'),'modal acessível: diálogo, seleção, Escape');
+check(modal.includes('initialFocus:()=>closeRef.current?.focus')&&read('hooks/useModalGuard.ts').includes('target.focus({preventScroll:true})')&&modal.includes('motion-reduce:transform-none'),'modal restaura foco e respeita redução de movimento');
 check(notice.includes('O catálogo ainda não possui informação suficiente')&&notice.includes('O catálogo ainda não possui evidência atual suficiente'),'catálogo preserva os dois tipos de incerteza');
 check(notice.includes('cadastrar normalmente')&&notice.includes('salvar normalmente'),'divergência não impede cadastro nem edição manual');
 check(!/(?:\bdb\.|\bsupabase\b|fetch\(|\.insert\(|\.delete\(|\.put\(|updateMedicamento\()/.test(modal+'\n'+notice),'módulos de apresentação não acessam banco');
@@ -48,6 +48,7 @@ const deps={
  'react/jsx-runtime':runtime,
  'framer-motion':{AnimatePresence:'AnimatePresence',motion:{button:'motion-button',section:'motion-section'}},
  'lucide-react':{Check:icon,X:icon,AlertTriangle:icon},
+ '@/hooks/useModalGuard':{useModalGuard:()=>{}},
  '@/lib/medications/form-presentation':{
    MEDICATION_ADDITIONAL_FORMATS:[{id:'spray',label:'Spray',icon},{id:'gel',label:'Gel',icon}],
  },

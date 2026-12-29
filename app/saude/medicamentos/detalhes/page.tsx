@@ -1,5 +1,7 @@
 // app/saude/medicamentos/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
+import {useToast} from "@/components/ToastProvider";
 import { pharmacyIdentity } from "@/lib/medications/pharmacy-identity";
 import { useDocuments } from "@/hooks/useDocuments";
 import { buildPrescriptionLifecycle, potentiallyRelevantPrescription } from "@/lib/health-intelligence/prescription-lifecycle";
@@ -43,7 +45,7 @@ import { MedicationDecisionAuthority } from "@/components/saude/MedicationDecisi
 import { MedicationDecisionEvidenceContext } from "@/components/saude/MedicationDecisionEvidenceContext";
 import { MedicationCareNetworkDetails } from "@/components/saude/MedicationCareNetworkDetails";
 import { MedicationPrescriptionCard } from "@/components/saude/MedicationPrescriptionCard";
-import { PrescriptionAttachmentViewerM143 } from "@/components/saude/PrescriptionAttachmentViewerM143";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
 import { MedicationStockOverview } from "@/components/saude/MedicationStockOverview";
 import { MedicationSuspensionSummary } from "@/components/saude/MedicationSuspensionSummary";
 import { MedicationRoutineSummary } from "@/components/saude/MedicationRoutineSummary";
@@ -423,6 +425,7 @@ function getReceitaBadgeProps(
 
 function MedicamentoDetalhesContent() {
   const healthIntelligence = useSharedHealthIntelligence();
+  const {showToast}=useToast();
   const router =
     useRouter();
 
@@ -496,20 +499,7 @@ function MedicamentoDetalhesContent() {
       false
     );
 
-  const [
-    toastMessage,
-    setToastMessage,
-  ] =
-    useState<{
-      text: string;
 
-      type:
-        | "success"
-        | "error"
-        | "loading";
-    } | null>(
-      null
-    );
 
   const [
     isMenuFlutuanteOpen,
@@ -1928,14 +1918,9 @@ function MedicamentoDetalhesContent() {
         true
       );
 
-      setToastMessage({
-        text:
-          "Corrigindo cadastro...",
 
-        type:
-          "loading",
-      });
 
+      let nameSaved=false;
       try {
         const suggestedName =
           catalogNameSuggestion
@@ -1955,6 +1940,7 @@ function MedicamentoDetalhesContent() {
           }
         );
 
+        nameSaved=true;
         await healthIntelligenceDecisionsRepository.accept(
           target
         );
@@ -1967,48 +1953,19 @@ function MedicamentoDetalhesContent() {
           "success"
         );
 
-        setToastMessage({
-          text:
-            "Nome corrigido com sucesso!",
+        showToast("Nome corrigido neste aparelho.","success");
 
-          type:
-            "success",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao corrigir nome do medicamento:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        setToastMessage({
-          text:
-            "Não foi possível corrigir o cadastro.",
+        showToast(nameSaved?operationFeedback(error,"Nome salvo neste aparelho; não foi possível concluir a revisão da sugestão"):operationFeedback(error,"Não foi possível corrigir o cadastro"),"error");
 
-          type:
-            "error",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } finally {
         setIsQualityActionPending(
           false
@@ -2040,48 +1997,19 @@ function MedicamentoDetalhesContent() {
           "success"
         );
 
-        setToastMessage({
-          text:
-            "Revisado. O Vault manterá o nome atual.",
+        showToast("Revisado. O Vault manterá o nome atual.","success");
 
-          type:
-            "success",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao registrar decisão da inteligência:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        setToastMessage({
-          text:
-            "Não foi possível registrar sua decisão.",
+        showToast(operationFeedback(error,"Não foi possível registrar sua decisão"),"error");
 
-          type:
-            "error",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
       } finally {
         setIsQualityActionPending(
           false
@@ -2105,13 +2033,7 @@ function MedicamentoDetalhesContent() {
         true
       );
 
-      setToastMessage({
-        text:
-          "Removendo medicamento da rotina...",
 
-        type:
-          "loading",
-      });
 
       try {
         await deleteMedicamento(
@@ -2122,13 +2044,7 @@ function MedicamentoDetalhesContent() {
           "success"
         );
 
-        setToastMessage({
-          text:
-            "Medicamento removido da rotina; histórico preservado.",
-
-          type:
-            "success",
-        });
+        showToast("Medicamento removido da rotina; histórico preservado.","success");
 
         router.replace(
           "/saude/medicamentos"
@@ -2136,30 +2052,13 @@ function MedicamentoDetalhesContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao excluir medicamento:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        setToastMessage({
-          text:
-            "Erro ao remover medicamento da rotina.",
+        showToast(operationFeedback(error,"Não foi possível remover o medicamento da rotina"),"error");
 
-          type:
-            "error",
-        });
 
-        setTimeout(
-          () =>
-            setToastMessage(
-              null
-            ),
-          3000
-        );
 
         setIsDeleting(
           false
@@ -2179,11 +2078,8 @@ function MedicamentoDetalhesContent() {
     if (isVaultNative() && deletionBiometricAvailable) {
       const authenticated = await authenticateDeletion();
       if (!authenticated) {
-        setToastMessage({
-          text: "Exclusão cancelada: identidade não confirmada.",
-          type: "error",
-        });
-        window.setTimeout(() => setToastMessage(null), 3000);
+        showToast("Exclusão cancelada: identidade não confirmada.","error");
+
         return;
       }
       setDeleteAuthorized(true);
@@ -2347,30 +2243,12 @@ function MedicamentoDetalhesContent() {
           )
         );
 
-        setToastMessage({
-          text:
-            "Informações copiadas!",
-
-          type:
-            "success",
-        });
+        showToast("Informações copiadas!","success");
       } catch {
-        setToastMessage({
-          text:
-            "Não foi possível copiar as informações.",
-
-          type:
-            "error",
-        });
+        showToast("Não foi possível copiar as informações.","error");
       }
 
-      setTimeout(
-        () =>
-          setToastMessage(
-            null
-          ),
-        3000
-      );
+
     };
 
   const ligar =
@@ -2412,96 +2290,13 @@ function MedicamentoDetalhesContent() {
   return (
     <PageTransition>
       <main className="relative min-h-screen bg-void pb-28 vault-adaptive-tail">
-        {/* ====================================================
-            TOAST
-            ==================================================== */}
 
-        <AnimatePresence>
-          {toastMessage && (
-            <motion.div
-              initial={{
-                opacity:
-                  0,
-
-                y:
-                  50,
-
-                scale:
-                  0.9,
-              }}
-              animate={{
-                opacity:
-                  1,
-
-                y:
-                  0,
-
-                scale:
-                  1,
-              }}
-              exit={{
-                opacity:
-                  0,
-
-                y:
-                  20,
-
-                scale:
-                  0.9,
-              }}
-              className="fixed bottom-24 left-5 right-5 z-[70] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-ice/30 bg-surface p-4 shadow-vault backdrop-blur-xl"
-            >
-              <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                  toastMessage.type ===
-                  "error"
-                    ? "bg-coral/10 text-coral"
-                    : "bg-ice/15 text-ice"
-                }`}
-              >
-                {toastMessage.type ===
-                  "success" && (
-                  <Check
-                    size={
-                      20
-                    }
-                  />
-                )}
-
-                {toastMessage.type ===
-                  "loading" && (
-                  <Activity
-                    size={
-                      20
-                    }
-                    className="animate-pulse"
-                  />
-                )}
-
-                {toastMessage.type ===
-                  "error" && (
-                  <AlertTriangle
-                    size={
-                      20
-                    }
-                  />
-                )}
-              </div>
-
-              <p className="text-sm font-semibold text-ink-primary">
-                {
-                  toastMessage.text
-                }
-              </p>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* ====================================================
             HEADER
             ==================================================== */}
 
-        <header className="sticky top-0 z-30 border-b border-surface-border/30 px-5 pb-3 pt-4 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-void/85 before:backdrop-blur-xl before:content-['']">
+        <header className="sticky top-0 z-30 border-b border-surface-border/30 px-5 pb-3 header-safe-top before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-void/85 before:backdrop-blur-xl before:content-['']">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -2804,7 +2599,7 @@ function MedicamentoDetalhesContent() {
 
                     {med.status ===
                       "descontinuado" && (
-                      <span className="rounded-full border border-coral/20 bg-coral/10 px-2 py-0.5 text-[9px] font-bold uppercase text-coral">
+                      <span className="rounded-full border border-coral/20 bg-coral/10 px-2 py-0.5 text-[11px] font-bold uppercase text-coral">
                         {isSOS
                           ? "Tratamento suspenso · SOS atual"
                           : "Suspenso"}
@@ -2813,7 +2608,7 @@ function MedicamentoDetalhesContent() {
 
                     {regulatoryHeaderLabel && (
                       <span
-                        className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${regulatorySurface.badgeClass}`}
+                        className={`rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase ${regulatorySurface.badgeClass}`}
                         title={regulatoryHeaderCopy.review ? regulatoryHeaderCopy.knowledgeDetail || regulatoryHeaderCopy.label : regulatoryProfile?.detail || "Nenhuma classificação regulatória confirmada"}
                       >
                         {regulatoryHeaderLabel}
@@ -2842,17 +2637,17 @@ function MedicamentoDetalhesContent() {
                   {catalogIdentity && catalogIdentity.authorityState !== "unvalidated" && (
                     <details className="group mt-2 rounded-xl border border-surface-border/60 bg-void/20 px-3 py-1">
                       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 py-2 text-left">
-                        <span className="text-[9px] font-black uppercase tracking-[0.14em] text-ice">
+                        <span className="text-[11px] font-black uppercase tracking-[0.14em] text-ice">
                           Identidade farmacêutica
                         </span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase ${
+                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase ${
                           catalogIdentity.authorityState === "possible_divergence"
                             ? "border-amber-400/25 bg-amber-400/10 text-amber-300"
                             : "border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300"
                         }`}>
                           {catalogIdentity.authorityLabel}
                         </span>
-                      <span className="ml-auto text-[10px] font-medium text-ice/80 group-open:hidden">Ver ficha</span>
+                      <span className="ml-auto text-[11px] font-medium text-ice/80 group-open:hidden">Ver ficha</span>
                       </summary>
 
                       {stableIngredientKnowledge && (
@@ -2862,7 +2657,7 @@ function MedicamentoDetalhesContent() {
                         </p>
                       )}
 
-                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-muted/70">
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted/70">
                         <span>{catalogIdentity.referenceType === "product" ? "Produto regulatório" : catalogIdentity.referenceType === "substance" ? "Substância de referência" : "Identidade não estabelecida"}</span>
                         {catalogIdentity.registrationNumber && <span>Registro {catalogIdentity.registrationNumber}</span>}
                         {catalogIdentity.presentationCount > 0 && <span>{catalogIdentity.presentationCount} apresentação{catalogIdentity.presentationCount === 1 ? "" : "ões"}</span>}
@@ -2885,7 +2680,7 @@ function MedicamentoDetalhesContent() {
                             key={
                               tratamento.id
                             }
-                            className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-surface-raised px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-ink-muted"
+                            className="inline-flex items-center gap-1 rounded-full border border-surface-border bg-surface-raised px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-ink-muted"
                             style={color ? {borderColor:`${color}66`,backgroundColor:`${color}12`,color} : undefined}
                           >
                             <TreatmentIdentityIconR03 entity={tratamento} size={10}/>
@@ -2920,7 +2715,7 @@ function MedicamentoDetalhesContent() {
                               key={
                                 cid.id
                               }
-                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${theme.tagClass}`}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-bold uppercase tracking-wide ${theme.tagClass}`}
                             >
                               <Icon
                                 size={
@@ -2961,6 +2756,11 @@ function MedicamentoDetalhesContent() {
                   />
 
                   {med.status === "descontinuado" && isSOS ? "Registrar uso já ocorrido" : isSOS ? "Registrar uso SOS" : isTemporary ? "Registrar dose do período" : "Registrar dose"}
+                  {!isSOS && !isTemporary && horariosConfigurados.length === 1
+                    ? ` · ${horariosConfigurados[0]}`
+                    : !isSOS && !isTemporary && horariosConfigurados.length > 1
+                      ? ` (${horariosConfigurados.length} horários)`
+                      : null}
                 </button>
             </div>
           )}
@@ -2988,9 +2788,9 @@ function MedicamentoDetalhesContent() {
                       stage={careDecision.stage}
                     />
                     <div className="flex flex-wrap gap-1.5 border-t border-surface-border/40 py-2">
-{(brainCareAction?.evidence || careDecision.evidence).slice(0,3).map(item=><span key={item} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[9px] text-ink-muted">{item}</span>)}
-                      {(brainCareAction?.evidence || careDecision.evidence).slice(3).map((item,index)=><span key={`${index + 3}-${item}`} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[9px] text-ink-muted">{item}</span>)}
-                      {supplyRoute && supplyRoute.mode !== "none" && <span className="rounded-lg border border-emerald-300/15 bg-emerald-300/[0.045] px-2 py-1 text-[9px] text-emerald-200">Origem: {supplyRoute.labels.join(" + ")}</span>}
+{(brainCareAction?.evidence || careDecision.evidence).slice(0,3).map(item=><span key={item} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[11px] text-ink-muted">{item}</span>)}
+                      {(brainCareAction?.evidence || careDecision.evidence).slice(3).map((item,index)=><span key={`${index + 3}-${item}`} className="rounded-lg border border-surface-border/70 bg-surface-raised px-2 py-1 text-[11px] text-ink-muted">{item}</span>)}
+                      {supplyRoute && supplyRoute.mode !== "none" && <span className="rounded-lg border border-emerald-300/15 bg-emerald-300/[0.045] px-2 py-1 text-[11px] text-emerald-200">Origem: {supplyRoute.labels.join(" + ")}</span>}
                     </div>
                   </details>
                 </div>
@@ -3066,7 +2866,7 @@ function MedicamentoDetalhesContent() {
             const returnTo=`/saude/medicamentos/detalhes?${searchParams.toString()}`;
             router.push(withReturnTarget(`${retroReviewHref(med.id!)}&origem=detalhes`,returnTo));
           }} className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-ice/20 bg-ice/[.045] px-4 py-3 text-left text-xs font-semibold text-ice">
-            <span>Revisar várias doses antigas</span><span className="flex items-center gap-1 text-[10px] text-ink-muted">Selecionar dias e horários <ChevronRight size={14}/></span>
+            <span>Revisar várias doses antigas</span><span className="flex items-center gap-1 text-[11px] text-ink-muted">Selecionar dias e horários <ChevronRight size={14}/></span>
           </button>}
 
           {/* M42 — estoque desconhecido tem seu próprio estado, sem convertê-lo em zero. */}
@@ -3161,7 +2961,7 @@ function MedicamentoDetalhesContent() {
                       );
                     }
                   }
-                  className="flex items-center gap-1 rounded-full bg-surface-raised px-2.5 py-1 text-[9px] font-bold uppercase text-ink-muted"
+                  className="flex items-center gap-1 rounded-full bg-surface-raised px-2.5 py-1 text-[11px] font-bold uppercase text-ink-muted"
                 >
                   <Info
                     size={
@@ -3472,7 +3272,7 @@ function MedicamentoDetalhesContent() {
                 referencePrice={med.preco}/>
               {medicationCosts.planned.length > 0 && (
                 <div className="rounded-2xl border border-amber-400/20 bg-amber-400/[0.05] p-3">
-                  <div className="flex items-center justify-between gap-3"><span className="text-[10px] font-bold uppercase tracking-wide text-amber-300">Planejado · não realizado</span><strong className="text-xs text-ink-primary">{medicationCosts.plannedWithPrice ? `R$ ${medicationCosts.plannedKnownTotal.toFixed(2)}` : "Valor não informado"}</strong></div>
+                  <div className="flex items-center justify-between gap-3"><span className="text-[11px] font-bold uppercase tracking-wide text-amber-300">Planejado · não realizado</span><strong className="text-xs text-ink-primary">{medicationCosts.plannedWithPrice ? `R$ ${medicationCosts.plannedKnownTotal.toFixed(2)}` : "Valor não informado"}</strong></div>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">{countLabel(medicationCosts.planned.length, "aquisição futura", "aquisições futuras")}. Não entram no gasto, no preço médio nem no estoque até serem confirmadas.</p>
                 </div>
               )}
@@ -3542,7 +3342,7 @@ function MedicamentoDetalhesContent() {
                     }
                     aria-expanded={showAllRenovacoes}
                     aria-controls="medicamento-historico-aquisicoes-lista"
-                    className="flex min-h-11 items-center gap-1 rounded-lg bg-ice/10 px-2.5 py-1.5 text-[9px] font-bold text-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
+                    className="flex min-h-11 items-center gap-1 rounded-lg bg-ice/10 px-2.5 py-1.5 text-[11px] font-bold text-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
                   >
                     {showAllRenovacoes ? (
                       <>
@@ -3767,7 +3567,7 @@ function MedicamentoDetalhesContent() {
             <div className="space-y-3">
               <p>Remover <strong className="text-ink-primary">{med.nome}</strong> da rotina? Doses, aquisições e renovações serão preservadas no histórico.</p>
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-coral">Digite EXCLUIR para confirmar</span>
+                <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-coral">Digite EXCLUIR para confirmar</span>
                 <input value={deletePhrase} onChange={(event) => setDeletePhrase(event.target.value.toUpperCase())} placeholder="EXCLUIR" className="w-full rounded-2xl border border-coral/25 bg-surface-raised px-4 py-3 text-center font-mono text-sm uppercase tracking-widest text-ink-primary outline-none focus:border-coral" />
               </label>
               <button type="button" disabled={deletePhrase !== "EXCLUIR" || isDeleting} onClick={() => void handleDelete()} className="min-h-12 w-full rounded-2xl bg-coral px-4 text-sm font-bold text-white disabled:opacity-35">Remover da rotina</button>
@@ -3782,18 +3582,23 @@ function MedicamentoDetalhesContent() {
           showActions={isVaultNative() && deleteAuthorized}
         />
 
-        <BottomSheet isOpen={Boolean(attachmentPreviewUrl)} onClose={()=>setAttachmentPreviewUrl(null)} title="Anexo da receita">
-          <div className="space-y-3 p-4">
-            {attachmentPreviewUrl ? (
-              <PrescriptionAttachmentViewerM143
-                url={attachmentPreviewUrl}
-                fileType={documento?.attachments?.[0]?.type}
-              />
-            ) : null}
-            <p className="text-[11px] leading-relaxed text-ink-muted">A visualização permanece no VAULT para preservar o caminho de retorno. Se o formato não abrir aqui, use a opção externa abaixo.</p>
-            {attachmentPreviewUrl?<a href={attachmentPreviewUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-surface-border bg-surface-raised px-3 text-xs font-semibold text-ink-primary"><ExternalLink size={15}/>Abrir externamente</a>:null}
-          </div>
-        </BottomSheet>
+        <VaultAttachmentViewer
+          open={Boolean(attachmentPreviewUrl)}
+          onClose={() => setAttachmentPreviewUrl(null)}
+          items={
+            attachmentPreviewUrl
+              ? [
+                  {
+                    id: documento?.id || med.id || "receita",
+                    label: documento?.title || `Receita — ${med.nome}`,
+                    filename: documento?.attachments?.[0]?.name || `Receita-${med.nome}.${documento?.attachments?.[0]?.type === "pdf" ? "pdf" : "jpg"}`,
+                    url: attachmentPreviewUrl,
+                    mimeType: documento?.attachments?.[0]?.type === "pdf" ? "application/pdf" : undefined,
+                  },
+                ]
+              : []
+          }
+        />
 
         {med.id&&<div className="mx-4 mb-5"><ClinicalReverseSensitivityA9 recordType="medication" recordId={med.id} returnTo={`/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id)}`}/></div>}
       </main>

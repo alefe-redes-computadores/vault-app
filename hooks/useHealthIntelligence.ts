@@ -81,7 +81,7 @@ export function useHealthIntelligence(options: { includeAudit?: boolean;sharedBr
    * pelo loader. Qualquer alteração relevante recalcula o
    * contexto e os padrões automaticamente.
    */
-  const loadedContext =
+  const rawLoadedContext =
     useLiveQuery(
       () => {
         if (
@@ -100,6 +100,28 @@ export function useHealthIntelligence(options: { includeAudit?: boolean;sharedBr
         hoje,
       ]
     );
+
+  // HF01: coalesce rapid mid-batch Dexie emissions (150ms trailing settle on the
+  // same scope) so heavy insight recalculations do not churn 5x mid-batch, while
+  // scope changes and first loads apply immediately with zero stale cross-person state.
+  const [loadedContext, setLoadedContext] = useState(rawLoadedContext);
+  useEffect(() => {
+    if (!rawLoadedContext || !user?.id || !activePersonId) {
+      setLoadedContext(null);
+      return;
+    }
+    const sameScope =
+      loadedContext &&
+      loadedContext.userId === rawLoadedContext.userId &&
+      loadedContext.personId === rawLoadedContext.personId &&
+      loadedContext.day === rawLoadedContext.day;
+    if (!sameScope || loadedContext.error !== rawLoadedContext.error) {
+      setLoadedContext(rawLoadedContext);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadedContext(rawLoadedContext), 150);
+    return () => window.clearTimeout(timer);
+  }, [rawLoadedContext, user?.id, activePersonId, hoje]);
 
   // Dexie can retain the previous value while a new subscription loads.
   const context = loadedContext && loadedContext.userId === user?.id && loadedContext?.personId === activePersonId && loadedContext.day===hoje ? loadedContext.context : null;

@@ -321,7 +321,7 @@ export default function CartoesPage() {
         <ListPageHeader
           title="Cartões"
           subtitle={`${totalCount} ${cardLabel}`}
-          badgeLabel="Vault"
+          badgeLabel="ONE VAULT"
           badgeColor="text-ice/90"
           icon={
             <CreditCard

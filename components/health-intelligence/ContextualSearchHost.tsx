@@ -18,18 +18,26 @@ const empty={medications:[],documents:[],treatments:[],appointments:[],exams:[],
 
 /** One application-level host. Reads are lazy, scoped and observational;
  * query/return state stays only in memory, never in IndexedDB, storage or URL. */
-export function ContextualSearchHost({userId,personId,personLabel}:{userId:string;personId:string|null|undefined;personLabel?:string}){
+type HostProps={userId:string;personId:string|null|undefined;personLabel?:string};
+export function ContextualSearchHost(props:HostProps){
+ // A real ownership change is a legitimate remount. Even A→B→A cannot
+ // recover a prior subscription or search receipt from the old lifetime.
+ return <ScopedSearchHost key={JSON.stringify([props.userId,props.personId])} {...props}/>;
+}
+function ScopedSearchHost({userId,personId,personLabel}:HostProps){
  const pathname=usePathname(),params=useSearchParams(),ledger=useSharedBrainLedger(),health=useSharedHealthIntelligence();
  const route=pathname+(params.toString()?"?"+params.toString():"");
  const key=personId?JSON.stringify([userId,personId]):"";
  const [session,setSession]=useState<Session|null>(null);
+ // LF01/LF02: lazy subscription is shared by all search sessions in this
+ // authorized lifetime; Dexie observes actual writes even between openings.
+ const [observing,setObserving]=useState(false);
+ const [readAttempt,setReadAttempt]=useState(0);
+ const readFailed=useRef(false);
+ const beginRead=()=>{setObserving(true);if(readFailed.current){readFailed.current=false;setReadAttempt(n=>n+1);}};
  const active=session?.key===key&&Boolean(key)?session:null;
  const seq=useRef(0),receipt=useRef<Receipt|null>(null);
  const currentRef=useRef({key,active});currentRef.current={key,active};
- const scopeRef=useRef(key);
- useEffect(()=>{
-  if(scopeRef.current!==key){scopeRef.current=key;receipt.current=null;setSession(null);}
- },[key]);
  useEffect(()=>{
   const open=(event:Event)=>{
    if(!currentRef.current.key)return;
@@ -43,6 +51,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
    event.preventDefault();
    if(currentRef.current.active)return;
    receipt.current=null;
+   beginRead();
    setSession({key:currentRef.current.key,id:++seq.current,origin,initialScope,initial:{query:request.query.slice(0,160),expanded:false,filter:0,contextFilter:0,resultScroll:0},trigger:request.trigger instanceof HTMLElement?request.trigger:null,originScroll:window.scrollY,applyLocal:typeof request.applyLocal==="function"?request.applyLocal:undefined});
   };
   window.addEventListener(VAULT_CONTEXT_SEARCH_EVENT,open);
@@ -57,6 +66,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
    const sameMoreIndex=(prior.origin==="/mais"||prior.origin==="/mais#mais-workspace")&&(here==="/mais"||here==="/mais#mais-workspace");
    if(here!==prior.origin&&!sameMoreIndex)return;
    receipt.current=null;
+   beginRead();
    setSession({...prior,id:++seq.current,applyLocal:undefined});
    requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:prior.originScroll,behavior:"instant"})));
   };
@@ -64,7 +74,7 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
   return()=>{window.removeEventListener("popstate",restore);window.removeEventListener("hashchange",restore);};
  },[route,key]);
  const rows=useLiveQuery(async()=>{
-  if(!active||!userId||!personId)return null;
+  if(!observing||!userId||!personId)return null;
   try{
    const scoped=[userId,personId];
    const [medications,documents,treatments,appointments,exams,renewals,withdrawals,surgeries,doctors,pharmacies,hospitals,careLocations,supplyProcesses,healthRecords,conditions]=await Promise.all([
@@ -85,9 +95,11 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
     db.cids.where("[user_id+person_id]").equals(scoped).toArray(),
    ]);
    const data:VaultBrainCommandData={userId,personId,medications,documents,treatments,appointments,exams,renewals,withdrawals,surgeries,doctors,pharmacies,hospitals,careLocations,supplyProcesses,healthRecords,conditions,documentedMedicationTerms:Object.fromEntries(medications.filter(m=>m.id&&m.user_id===userId&&m.person_id===personId).map(m=>[m.id!,documentedMedicationSearchTermsSTB(m)]))};
-   return {key,data,error:false};
-  }catch{return {key,data:null,error:true};}
- },[Boolean(active),key,userId,personId]);
+   return {key,attempt:readAttempt,data,error:false};
+  }catch{return {key,attempt:readAttempt,data:null,error:true};}
+ },[observing,key,userId,personId,readAttempt]);
+ const currentRows=observing&&rows?.key===key&&rows.attempt===readAttempt?rows:null;
+ readFailed.current=Boolean(currentRows?.error);
  // The existing Brain snapshot is the timeline authority. Index only real scoped
  // dose rows, never reconstruct slots, infer timestamps, or promote a fallback ID.
  const timelineDoses=useMemo<NonNullable<VaultBrainCommandData["timelineDoses"]>>(()=>{
@@ -107,11 +119,11 @@ export function ContextualSearchHost({userId,personId,personLabel}:{userId:strin
   });
  },[Boolean(active),userId,personId,health.context,health.brainV4?.timeline]);
  const data=useMemo<VaultBrainCommandData>(()=>({
-  ...(rows?.key===key&&rows.data?rows.data:empty),userId,personId,timelineDoses,
+  ...(currentRows?.data??empty),userId,personId,timelineDoses,
   brainObservations:ledger.scopeKey===key?ledger.records.filter(a=>a.person_id===personId).map(a=>({user_id:userId,person_id:a.person_id,insight_id:a.insight_id,alertKey:a.key,episode:a.episode??1,title:a.snapshot.titulo,detail:a.snapshot.mensagem,category:a.snapshot.categoria})):[],
- }),[rows,key,userId,personId,ledger.scopeKey,ledger.records,timelineDoses]);
+ }),[currentRows,key,userId,personId,ledger.scopeKey,ledger.records,timelineDoses]);
  if(!active)return null;
- return <VaultBrainCommand key={active.id} data={data} session={{origin:active.origin,initialScope:active.initialScope,personLabel,initial:active.initial,loading:rows?.key!==key||health.isLoading,loadError:Boolean((rows?.key===key&&rows.error)||health.error),
+ return <VaultBrainCommand key={active.id} data={data} session={{origin:active.origin,initialScope:active.initialScope,personLabel,initial:active.initial,loading:!currentRows||health.isLoading,loadError:Boolean(currentRows?.error||health.error),
   onApplyLocal:active.applyLocal?(query)=>{if(currentRef.current.key!==active.key)return;active.applyLocal?.(query);receipt.current=null;setSession(null);}:undefined,
   onClose:()=>{receipt.current=null;setSession(null);requestAnimationFrame(()=>{if(active.trigger?.isConnected)active.trigger.focus({preventScroll:true});});},
   onNavigate:(href,initial)=>{

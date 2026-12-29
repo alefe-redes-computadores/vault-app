@@ -57,7 +57,7 @@ function EntryCard({entry,onNavigate,favorite,onToggle,returnHref}: {entry:Clini
       className={`flex h-full min-w-0 flex-col gap-2.5 p-3 pr-11 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 justify-start`}>
       <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-current/15 bg-black/10"><Icon size={19} aria-hidden="true"/></span>
       <span className="min-w-0"><strong className="block break-words text-[12px] font-semibold leading-snug text-ink-primary">{entry.label}</strong>
-        <span className="mt-0.5 block break-words text-[10px] leading-snug text-ink-muted">{entry.description}</span></span>
+        <span className="mt-0.5 block break-words text-[11px] leading-snug text-ink-muted">{entry.description}</span></span>
     </Link>
     {onToggle&&<button type="button" onClick={()=>onToggle(entry)} aria-label={`${favorite?'Desafixar':'Fixar'} ${entry.label}`} aria-pressed={favorite}
       className="absolute right-1 top-1 grid size-10 place-items-center rounded-xl text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
@@ -122,13 +122,15 @@ export default function ClinicalMapM150Page() {
   const entriesCount = groups.reduce((count,group)=>count+group.items.length,0);
   const searching=Boolean(query.trim());
   const total=clinicalDirectoryM150.reduce((n,g)=>n+g.items.length,0)+clinicalAdditionalSectionsM150.reduce((n,g)=>n+g.items.length,0);
+  const visibleTotal=groups.reduce((count,group)=>count+group.items.filter(item=>!bottomNavDestinations.has(item.id)).length,0);
+  const hiddenByNavCount=Math.max(0,total-visibleTotal);
   const onNavigate=()=>{rememberMapSTB();trigger('vibrate');};
   return <PageTransition><main className="bg-void vault-adaptive-tail vault-h04-map pt-4 text-ink-primary">
     <div className="mx-auto max-w-2xl space-y-5 px-4">
       <header className="flex items-center gap-3">
         <Link href={returnTo} onClick={onNavigate} aria-label="Voltar à origem do mapa" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border/60 bg-surface-raised/50 text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><ArrowLeft size={18}/></Link>
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-violet-400/25 bg-violet-400/10 text-violet-300" aria-hidden="true"><Compass size={22}/></span>
-        <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-300">VAULT · Saúde</p><h1 className="font-display text-xl font-bold tracking-tight">Explorar o VAULT</h1><p className="text-xs text-ink-muted">Sua saúde, organizada em um só lugar</p></div>
+        <div className="min-w-0 flex-1"><p className="text-[11px] font-bold uppercase tracking-[.18em] text-violet-300">VAULT · Saúde</p><h1 className="font-display text-xl font-bold tracking-tight">Explorar o VAULT</h1><p className="text-xs text-ink-muted">Sua saúde, organizada em um só lugar</p></div>
       </header>
 
       <div className="relative">
@@ -136,7 +138,7 @@ export default function ClinicalMapM150Page() {
         <VaultSearchField reserveTrailing value={query} disabled={!mapReady} onChange={event=>setQuery(event.target.value.slice(0,120))} placeholder="Medicamento, internação, fisioterapia…" aria-label="Buscar áreas de saúde" />
         {query && <button type="button" onClick={()=>setQuery('')} aria-label="Limpar busca de áreas" className="absolute right-1 top-1/2 grid size-10 -translate-y-1/2 place-items-center text-ink-muted"><X size={17}/></button>}
       </div>
-      <p role="status" className="text-xs text-ink-muted" aria-live="polite">{searching ? `${entriesCount} resultado${entriesCount===1?'':'s'}` : `${total} acessos clínicos disponíveis · por área`}</p>
+      <p role="status" className="text-xs text-ink-muted" aria-live="polite">{searching ? `${entriesCount} resultado${entriesCount===1?'':'s'}` : hiddenByNavCount > 0 ? `${visibleTotal} áreas neste mapa · ${total} com atalhos da barra inferior` : `${visibleTotal} acessos clínicos disponíveis · por área`}</p>
 
       {!searching&&favoriteEntries.length>0&&<section aria-label="Favoritos" className="space-y-2">
         <h2 className="text-xs font-bold text-amber-200">Favoritos</h2>

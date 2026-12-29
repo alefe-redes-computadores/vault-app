@@ -33,7 +33,7 @@ ok(sample.rows[1].kind==='reminder'&&sample.rows[1].formato===undefined,'Lembret
 ok(sample.dueDoseCount===1&&sample.nextUpcoming?.time==='15:00','Pendencias e proximo evento preservados');
 const home=parsed('app/page.tsx'), today=parsed('app/hoje/page.tsx');
 const metrics=parsed('components/home/HomeQuickMetrics.tsx');
-ok(home.includes('completedDoses={dosesTomadasDaRotinaHoje}')&&metrics.includes('label: completedDoses === undefined ? "Remédios" : "Concluídas"'),'Contador Concluidas usa somente doses programadas confirmadas');
+ok(home.includes('completedDoses={dosesTomadasDaRotinaHoje}')&&metrics.includes('label: completedDoses === undefined ? "Remédios" : completedDoses === 1 ? "Concluída" : "Concluídas"'),'Contador Concluidas usa somente doses programadas confirmadas');
 ok(metrics.includes('"/hoje?focus=doses&status=tomados"')&&metrics.includes('"/saude/medicamentos"'),'Navegacao nova sem quebrar consumidor antigo');
 ok(metrics.includes('grid grid-cols-4')&&metrics.includes('key: "medicamentos"')&&metrics.includes('key: "extra"'),'Quatro indicadores e contratos existentes preservados');
 ok(home.includes('formatVaultClinicalDateBR(primaryMedicationCareOpportunity.latestRenewalDate)'),'Data de aquisicao apenas formatada na UI');

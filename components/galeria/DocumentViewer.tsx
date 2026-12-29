@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import { motion } from "framer-motion";
-import { X, Share2, FileText, ExternalLink } from "lucide-react";
+import { X, Share2, ExternalLink, Loader2 } from "lucide-react";
 import type { GalleryItem } from "@/hooks/useGaleria";
 
 interface DocumentViewerProps {
@@ -13,31 +14,38 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
   const imgRef = useRef<HTMLImageElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useModalGuard({open:true,dialogRef:viewerRef,onClose,initialFocus:()=>closeRef.current?.focus({preventScroll:true})});
+
   useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => closeRef.current?.focus({ preventScroll: true }));
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onCloseRef.current(); return; }
-      if (event.key !== "Tab") return;
-      const buttons = Array.from(viewerRef.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? []);
-      if (!buttons.length) return;
-      const first = buttons[0], last = buttons[buttons.length-1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onKeyDown);
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setResolvedUrl(null);
+    setLoadError(null);
+    void (async () => {
+      try {
+        const { downloadAuthorizedAttachmentIfPrivate } = await import("@/lib/supabase/storage");
+        const privateBlob = await downloadAuthorizedAttachmentIfPrivate(item.url);
+        if (cancelled) return;
+        if (privateBlob) {
+          objectUrl = URL.createObjectURL(privateBlob);
+          setResolvedUrl(objectUrl);
+        } else {
+          setResolvedUrl(item.url);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Não foi possível abrir o arquivo protegido.");
+        }
+      }
+    })();
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      window.cancelAnimationFrame(frame);
-      document.body.style.overflow = previousOverflow;
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, []);
-  
+  }, [item.url]);
+
   // Referências mutáveis (Bypass no React State para performance máxima de 60fps)
   const transform = useRef({ scale: 1, x: 0, y: 0 });
   const initialPinch = useRef({ dist: 0, scale: 1 });
@@ -98,6 +106,7 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
   return (
     <motion.div
       ref={viewerRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Visualizar documento: ${item.title}`}
@@ -119,11 +128,24 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
 
       {/* Viewer Canvas */}
       <div className="flex-1 overflow-hidden flex items-center justify-center relative touch-none px-2">
-        {item.file_type === "pdf" ? (
+        {loadError ? (
+          <div className="max-w-sm rounded-2xl border border-white/15 bg-black/70 p-5 text-center text-sm text-white/90">
+            {loadError}
+          </div>
+        ) : !resolvedUrl ? (
+          <div className="flex items-center gap-2 text-sm text-white/70">
+            <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+            Carregando arquivo protegido...
+          </div>
+        ) : item.file_type === "pdf" ? (
           <div className="flex h-full min-h-0 w-full flex-col gap-2 py-2">
             <p className="shrink-0 truncate px-2 text-center text-xs text-white/70">{item.title} · página ajustável, zoom no visualizador</p>
-            <iframe src={item.url} title={`Prévia completa do PDF: ${item.title}`} className="min-h-0 w-full flex-1 rounded-xl border border-white/10 bg-white" loading="lazy" />
-            <button type="button" onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}
+            <iframe src={resolvedUrl} title={`Prévia completa do PDF: ${item.title}`} className="min-h-0 w-full flex-1 rounded-xl border border-white/10 bg-white" loading="lazy" />
+            <button type="button" onClick={() => {
+              void import("@/lib/documents/attachment-delivery").then(({ deliverAttachmentFile }) =>
+                deliverAttachmentFile({ url: item.url, filename: item.title || "documento.pdf", mode: "external" })
+              );
+            }}
               className="mx-auto flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 px-4 text-xs font-semibold text-white">
               <ExternalLink size={15}/> Abrir PDF externamente se necessário
             </button>
@@ -138,7 +160,7 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
             {/* Visualiza sempre a URL ORIGINAL em alta definição, nunca a thumb */}
             <img 
               ref={imgRef}
-              src={item.url} 
+              src={resolvedUrl}
               alt={item.title} 
               className="max-h-full max-w-full object-contain origin-center select-none"
               draggable="false"
@@ -151,7 +173,7 @@ export function DocumentViewer({ item, onClose, onShare }: DocumentViewerProps) 
       {/* Bottom Info */}
       <div className="bg-gradient-to-t from-black via-black/80 to-transparent p-6 pb-[calc(2rem+env(safe-area-inset-bottom))] z-10 pointer-events-none">
         <div className="flex items-center gap-3 mb-3">
-          <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[10px] font-bold text-white uppercase tracking-widest backdrop-blur-md">{item.category}</span>
+          <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white uppercase tracking-widest backdrop-blur-md">{item.category}</span>
           <span className="text-xs font-semibold text-white/50">{new Date(item.date).toLocaleDateString("pt-BR", { day: '2-digit', month: 'long', year: 'numeric' })}</span>
         </div>
         {item.file_type !== "pdf" && <h2 className="text-2xl font-bold text-white leading-tight line-clamp-2">{item.title}</h2>}

@@ -1,12 +1,13 @@
 // app/hoje/page.tsx
 "use client";
 import { useDocuments } from "@/hooks/useDocuments";
+import { useRouteContinuityState } from "@/hooks/useVaultContinuity";
 import { Search as ContextSearchIcon } from "lucide-react";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {operationFeedback,administrationFeedback} from "@/lib/user-operation-feedback";
 import DormantHojePage from "@/components/hoje/DormantHojePage";
-import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
-import {Macro02AuthorityHoldR5,Macro02TodayAuthorityHoldR5} from "@/components/saude/Macro02AuthorityHoldR5";
+import {useMacro02AuthorityStatusR5,useScopedMacro02Display} from "@/hooks/useMacro02ModeR5";
+import {Macro02AuthorityHoldR5,Macro02TodayAuthorityHoldR5,Macro02SessionBannerR5} from "@/components/saude/Macro02AuthorityHoldR5";
 import { describeTodayDate } from "@/lib/today/timeline-date-presentation";
 import { projectRemindersForDay } from "@/lib/today/reminder-day-projection";
 import { TodayRoutinePulse } from "@/components/hoje/TodayRoutinePulse";
@@ -34,14 +35,17 @@ import { readDoseUnit, describeHistoricalDose } from "@/lib/dose-premium/histori
 import { civilDoseInstant } from "@/lib/dose-premium/review-intent";
 import { summarizeStockReviews,needsStockReconciliation } from "@/lib/dose-premium/stock-reconciliation";
 import { medicationStockReviewHref } from "@/lib/health-intelligence/medication-restock-navigation";
-import { doseLogsRepository } from "@/lib/repositories/doseLogs";
+import {useAutoStockCountProofs,useStockReviewEpoch} from "@/hooks/useStockReviewEpoch";
+import { cachedReviewProofs, doseLogsRepository } from "@/lib/repositories/doseLogs";
 import { executeTodayDoseBatch } from "@/lib/today/execute-dose-batch";
 import type { DoseSnapshot } from "@/lib/dose-premium/compatibility";
 import type { Medicamento } from "@/lib/types";
-import { captureHomeDoseReview, prepareHomeDoseConfirmation, assertHomeReviewScope, homeReviewKey, preferredHomeDoseDraft, administrationReview, administrationPresentation, preferredAdministrationDraft, homeStockReviewIssue, type HomeDoseReview } from "@/lib/dose-premium/home-review";
+import { captureHomeDoseReview, prepareHomeDoseConfirmation, assertHomeReviewScope, homeReviewKey, preferredHomeDoseDraft, rememberConfirmedAdministrationUnit, resolveRecognizedAdministrationUnit, administrationReview, administrationPresentation, preferredAdministrationDraft, homeStockReviewIssue, type HomeDoseReview } from "@/lib/dose-premium/home-review";
+import { RecognizedUnitCard } from "@/components/hoje/RecognizedUnitCard";
 import { observedStockContext, observedStockConversion } from "@/lib/dose-premium/stock-context";
 import { comparableDebit } from "@/lib/dose-premium/stock-evidence";
 import { BottomSheet } from "@/components/ui/BottomSheet";
+import { BatchProgressSheet } from "@/components/ui/BatchProgressSheet";
 import { PendingDosesModal, type PendingDose, type PendingDoseResolution } from "@/components/PendingDosesModal";
 import { pendingDoseKey } from "@/lib/pending-dose-review";
 import { adaptTodayDoseCenter } from "@/lib/dose-premium/today-adapter";
@@ -191,7 +195,7 @@ type FiltroCompromisso =
 
 // P15 R1 R2: estilos de prazo centralizados em lib/today; sem alterar lógica de retiradas.
 
-function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{authorityPending?:boolean;authorityUnavailable?:boolean}) {
+function PremiumHojePage({authorityPending=false,authorityUnavailable=false,isolatedMedicationId}:{authorityPending?:boolean;authorityUnavailable?:boolean;isolatedMedicationId?:string}) {
   const supplyOverview = useSupplyOverview();
   const brainPulse = useBrainV5Pulse();
   const healthIntelligence = useSharedHealthIntelligence({
@@ -516,6 +520,8 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
 
   const [batchCustomTime, setBatchCustomTime] = useState("");
   const [batchUnits,setBatchUnits]=useState<Record<string,UnitDraft>>({});
+  const [batchEditingUnits,setBatchEditingUnits]=useState<Record<string,boolean>>({});
+  const [batchProgress,setBatchProgress]=useState<{phase:'checking'|'writing';total:number;saved:number;failed:number}|null>(null);
   const [administrationSetupBusy,setAdministrationSetupBusy]=useState(false);
   const [historicalUnitDraft,setHistoricalUnitDraft]=useState<UnitDraft|null>(null);
   const [historicalReviewScope,setHistoricalReviewScope]=useState<string|null>(null);
@@ -944,8 +950,15 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   const premiumHistory=useMemo(()=>projectDoseHistory({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,end:dataSelecionada,range:premiumSelection.range,asOf:new Date().toISOString(),load:historyReady&&!medicationsLoading?"ready":"loading",logs:historicoDosesCompleto,medications:premiumHistoryMedications,plannedOrigin:log=>{const origin=classifyPlannedDose(log);return origin==='temporary_course'||origin==='ad_hoc'?origin:'unknown';}}),[user?.id,activePersonId,hoje,dataSelecionada,premiumSelection.range,historyReady,medicationsLoading,historicoDosesCompleto,premiumHistoryMedications,horaAtual]);
   const premiumBrain=useMemo(()=>summarizeRecordedDoseTiming({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historyReady?historicoDosesCompleto:[],medicationIds:premiumHistoryMedications.map(m=>m.id)}),[user?.id,activePersonId,hoje,horaAtual,historyReady,historicoDosesCompleto,premiumHistoryMedications]);
   const premiumStockCoverage=useMemo(()=>historyReady&&!medicationsLoading?summarizeRecordedStockCoverage({scope:{user_id:user?.id||"",person_id:activePersonId||""},today:hoje,asOf:new Date().toISOString(),logs:historicoDosesCompleto,medications:medicamentos}):[],[user?.id,activePersonId,hoje,horaAtual,historyReady,medicationsLoading,historicoDosesCompleto,medicamentos]);
-  const premiumStockReviewCount=useMemo(()=>historyReady&&!medicationsLoading?summarizeStockReviews({scope:{user_id:user?.id||"",person_id:activePersonId||""},records:historicoDosesCompleto,medications:medicamentos,asOf:new Date().toISOString()}).filter(needsStockReconciliation).length:null,[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,medicamentos,horaAtual]);
-  // R4: retorno com contexto igual; filtros/dia/perfil diferentes nunca reaproveitam scroll.
+  const reviewEpoch=useStockReviewEpoch(user?.id,activePersonId);
+  const premiumStockReviewCount=useMemo(()=>{
+    if(!historyReady||medicationsLoading)return null;
+    const scope={user_id:user?.id||"",person_id:activePersonId||""};
+    const rows=allMedications??[];
+    const proofs=reviewEpoch?cachedReviewProofs(scope,reviewEpoch,rows):undefined;
+    return summarizeStockReviews({scope,records:historicoDosesCompleto,medications:rows,asOf:new Date().toISOString(),proofs}).filter(needsStockReconciliation).length;
+  },[historyReady,medicationsLoading,user?.id,activePersonId,historicoDosesCompleto,allMedications,horaAtual,reviewEpoch]);
+  useAutoStockCountProofs({enabled:historyReady&&!medicationsLoading,userId:user?.id,personId:activePersonId,epoch:reviewEpoch,medications:allMedications,reviewCount:premiumStockReviewCount});
   useEffect(() => {
     if(!user?.id||!activePersonId||!filtersHydrated||!premiumView.ready||!historyReady)return;
     let saved: {
@@ -1015,14 +1028,21 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     }else showToast('O contexto da notificação não está mais disponível. Confira a pessoa e as doses.','info');
     router.replace(consumeTodayActionM120(searchParams,dataSelecionada,hoje));
   },[nativeReviewToken,premiumView.ready,doseIdentityContext,isDoseModalOpen,doses,dataSelecionada,router,searchParams,hoje]);
+  useRouteContinuityState("/hoje");
+  const todayScopeKey = user?.id && activePersonId ? `${user.id}:${activePersonId}` : "";
+  const settledTodayScopeRef = useRef<string | null>(null);
   const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
+  if (!isLoading && todayScopeKey) {
+    settledTodayScopeRef.current = todayScopeKey;
+  }
   useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:premiumView.ready,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:premiumView.groups.overdue.length+premiumView.groups.due_now.length+premiumView.groups.upcoming.length+premiumView.groups.confirmed.length+premiumView.groups.ignored.length+premiumView.groups.planned.length+premiumView.groups.conflict.length+premiumView.groups.unconfirmed.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
-  if (isLoading) {
+  if (isLoading && settledTodayScopeRef.current !== todayScopeKey) {
     return <CardListSkeleton />;
   }
 
   const abrirRevisaoHistorica = (item: DoseItemExt) => {
+    if(item.medicamentoId===isolatedMedicationId){showToast('Este cadastro aguarda recuperação.','info');return;}
     if (!isPassado || !item.medicamentoId || item.isAvulsa || item.isSintoma) {
       return;
     }
@@ -1036,7 +1056,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     setHistoricalUnitDraft(draft.unitReviewed?{code:draft.code,customLabel:draft.customLabel}:null);
     setHistoricalReviewScope(doseIdentityContext);
 
-    setHistoricalCustomTakenAt(`${dataSelecionada}T${item.horario || "00:00"}`);
+    setHistoricalCustomTakenAt(item.horario ? `${dataSelecionada}T${item.horario}` : "");
 
     setHistoricalCustomMode(false);
   };
@@ -1058,7 +1078,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   ) => {
     const item = historicalDoseReviewItem;
 
-    if (!item?.medicamentoId || !isPassado || isHistoricalProcessing || historicalLock.current || historicalReviewScope!==doseIdentityContext || !premiumScope.user_id || !premiumScope.person_id) {
+    if (!item?.medicamentoId || item.medicamentoId===isolatedMedicationId || !isPassado || isHistoricalProcessing || historicalLock.current || historicalReviewScope!==doseIdentityContext || !premiumScope.user_id || !premiumScope.person_id) {
       return;
     }
 
@@ -1087,6 +1107,8 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         const savedId=await writeHistorical("taken",civilDoseInstant(dataSelecionada,item.horario,new Date().toISOString()));
         const saved=await doseLogsRepository.getById(savedId,premiumScope.person_id);
         if(!saved||saved.person_id!==premiumScope.person_id||saved.user_id!==premiumScope.user_id||saved.medicamento_id!==item.medicamentoId||!saved.tomado_em)throw Error('Confira o histórico antes de repetir a tomada.');
+        const medForMemory=medicamentosById.get(item.medicamentoId);
+        if(medForMemory&&unit){try{rememberConfirmedAdministrationUnit(medForMemory,premiumScope,unit,window.localStorage);}catch{/* optional memory */}}
 
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
@@ -1111,6 +1133,8 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         const savedId=await writeHistorical("taken",civilDoseInstant(customDate,historicalCustomTakenAt.slice(11,16),new Date().toISOString()));
         const saved=await doseLogsRepository.getById(savedId,premiumScope.person_id);
         if(!saved||saved.person_id!==premiumScope.person_id||saved.user_id!==premiumScope.user_id||saved.medicamento_id!==item.medicamentoId||!saved.tomado_em)throw Error('Confira o histórico antes de repetir a tomada.');
+        const medForMemory=medicamentosById.get(item.medicamentoId);
+        if(medForMemory&&unit){try{rememberConfirmedAdministrationUnit(medForMemory,premiumScope,unit,window.localStorage);}catch{/* optional memory */}}
 
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         trigger(saved.estoque_movimento?.state==='applied'?'success':'vibrate');
@@ -1146,6 +1170,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   };
 
   const openDoseCorrection=(item:DoseItemExt,action:'cancel'|'remove'|'clear')=>{
+    if(isolatedMedicationId){showToast('Correções de registros existentes aguardam a recuperação do cadastro.','info');return;}
     if(processandoDoseId||!item.medicamentoId||!premiumScope.user_id||!premiumScope.person_id)return;
     try{
       let expected:DoseSnapshot|null=null;
@@ -1157,7 +1182,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   };
   const handleCancelPlannedDose=async(item:DoseItemExt)=>openDoseCorrection(item,'cancel');
   const confirmDoseCorrection=async()=>{
-    const target=doseCorrection;if(!target||target.context!==doseIdentityContext||correctionLock.current||processandoDoseId)return;
+    const target=doseCorrection;if(isolatedMedicationId||!target||target.context!==doseIdentityContext||correctionLock.current||processandoDoseId)return;
     const expected=target.expected;correctionLock.current=true;setProcessandoDoseId(`log-${expected.id}`);
     try{await doseLogsRepository.removeById({personId:expected.person_id,id:expected.id,expected,adjustStock:target.action!=='cancel'});if(committedTimeline.current?.scopeKey!==target.context)return;trigger('vibrate');showToast('Correção registrada neste aparelho. Aguardando sincronização.','info');setDoseCorrection(null);}
     catch(error){showToast(operationFeedback(error,'Não foi possível confirmar a correção'),'error');}
@@ -1206,6 +1231,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       const med=medicamentosById.get(item.medicamentoId);
       let excluded=review.blocked;
       if(item.tomada||item.ignorada||item.isDataConflict||item.horario>operationalMinute)excluded='Não é uma pendência vencida elegível.';
+      if(item.medicamentoId===isolatedMedicationId)excluded='Cadastro em recuperação. Registro preservado fora desta confirmação.';
       const knownEmpty=!excluded&&Boolean(med&&med.user_id===premiumScope.user_id&&med.person_id===premiumScope.person_id&&hasKnownEmptyMedicationStock(med));
       if(!excluded && premiumStockState(item.medicamentoId)!=='available') {
         excluded='Estoque não comprovado ou indisponível; revise individualmente.';
@@ -1216,6 +1242,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     setBatchTargetKeys(entries.map(({item})=>`${item.medicamentoId}-${item.horario}`));
     const drafts=entries.map(entry=>[entry.key,preferredHomeDoseDraft(entry.review,window.localStorage)] as const);
     setBatchUnits(Object.fromEntries(drafts.filter(([,draft])=>draft.unitReviewed).map(([key,draft])=>[key,{code:draft.code,customLabel:draft.customLabel}])));
+    setBatchEditingUnits({});
     setBatchQuantities(Object.fromEntries(drafts.map(([key,draft])=>[key,draft.quantity])));setBatchResults(null);setBatchDeselected(entries.map(entry=>entry.key));
     setBatchFrozen({context:doseIdentityContext,entries});setBatchCustomTime(`${dataSelecionada}T${operationalMinute}`);
     trigger('vibrate');setIsBatchTimeModalOpen(true);
@@ -1231,6 +1258,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     return {...row,id:row.id,person_id:row.person_id};
   };
   const frozenEntries=batchFrozen?.context===doseIdentityContext?batchFrozen.entries.map(entry=>{
+    if(entry.item.medicamentoId===isolatedMedicationId)return {...entry,knownEmpty:false,excluded:"Cadastro em recuperação. Registro preservado fora desta confirmação."};
     const med=medicamentosById.get(entry.item.medicamentoId!);
     if(!med||med.user_id!==premiumScope.user_id||med.person_id!==premiumScope.person_id||JSON.stringify(administrationPresentation(med))!==JSON.stringify(entry.review.presentation))return {...entry,excluded:'O medicamento ou sua apresentação mudou. Reabra a revisão.'};
     const knownEmpty=hasKnownEmptyMedicationStock(med);
@@ -1249,6 +1277,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   const batchReviewReady=batchConfirmableEntries.length>0;
   const openIndividualReview=(item:DoseItemExt,intent:'taken'|'ignored'='taken')=>{
     if(authorityPending||!item.medicamentoId||!premiumScope.person_id||!premiumScope.user_id)return;
+    if(item.medicamentoId===isolatedMedicationId){showToast('Este cadastro aguarda recuperação. Os registros existentes continuam preservados.','info');return;}
     const pending=pendingForItem(item);
     if(pending){setPremiumReview(null);setPendingIndividual({context:doseIdentityContext,dose:pending,intent});return;}
     if(intent==='ignored'){showToast('Confira a ocorrência no histórico ou aguarde o horário programado.','info');return;}
@@ -1262,7 +1291,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
   const resolveIndividualPending=async(dose:PendingDose,resolution:PendingDoseResolution,feedbackMode?: "collective")=>{
     if(individualLock.current||batchOperationLock.current||!individualReview)throw Error('Outra revisão está em andamento.');
     const scope=liveReviewScope.current;
-    if(scope.authorityPending||committedTimeline.current?.scopeKey!==individualReview.context)throw Error('Aguarde a confirmação da pessoa e da autoridade.');
+    if(scope.authorityPending||dose.medicamentoId===isolatedMedicationId||committedTimeline.current?.scopeKey!==individualReview.context)throw Error('Aguarde a confirmação da pessoa e da autoridade.');
     assertHomeReviewScope(dose.review,scope,dose);
     const live=individualDoses.filter(row=>homeReviewKey(row.review)===homeReviewKey(dose.review));
     if(live.length!==1)throw Error('A ocorrência mudou. Confira a revisão atual.');
@@ -1272,7 +1301,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       if(!ignored&&!resolution.confirmation)throw Error('Confira a quantidade e a unidade antes de registrar.');
       const asOf=new Date().toISOString();
       const actualAt=resolution.kind==='ignored'?undefined:resolution.kind==='scheduled'?civilDoseInstant(dose.data,dose.horario,asOf):resolution.kind==='now'?(resolution.confirmedAt??asOf):civilDoseInstant(resolution.takenAtLocal.slice(0,10),resolution.takenAtLocal.slice(11),asOf);
-      const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:ignored?'ignored':'taken',motivo:resolution.kind==='ignored'?resolution.motivo:undefined,tomadoEm:actualAt,quantidade:ignored?undefined:resolution.confirmation?.quantity,unit:ignored?undefined:resolution.confirmation?.unit,expected:dose.review.expected,onlyIfPending:true,adjustStock:ignored?false:resolution.confirmation?.adjustStock,automaticStock:!ignored,requireRegisteredStock:ignored?undefined:resolution.requireRegisteredStock,requireKnownEmptyStock:ignored?resolution.requireKnownEmptyStock:undefined,collectivePreparation:resolution.collectivePreparation});
+      const id=await doseLogsRepository.setStatus({personId:scope.person_id,medicamentoId:dose.medicamentoId,data:dose.data,horario:dose.horario,status:ignored?'ignored':'taken',motivo:resolution.kind==='ignored'?resolution.motivo:undefined,tomadoEm:actualAt,quantidade:ignored?undefined:resolution.confirmation?.quantity,unit:ignored?undefined:resolution.confirmation?.unit,origin:'scheduled',expected:dose.review.expected,onlyIfPending:true,adjustStock:ignored?false:resolution.confirmation?.adjustStock,automaticStock:!ignored,requireRegisteredStock:ignored?undefined:resolution.requireRegisteredStock,requireKnownEmptyStock:ignored?resolution.requireKnownEmptyStock:undefined,collectivePreparation:resolution.collectivePreparation});
       const saved=await doseLogsRepository.getById(id,scope.person_id);
       if(!saved||saved.id!==id||saved.user_id!==scope.user_id||saved.person_id!==scope.person_id||saved.medicamento_id!==dose.medicamentoId||saved.data!==dose.data||saved.horario.slice(0,5)!==dose.horario)throw Error('Registro local requer conferência antes de nova tentativa.');
       if(resolution.kind==='ignored'){
@@ -1280,6 +1309,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
       }else{
         const unit=readDoseUnit(saved),expectedUnit=readDoseUnit(resolution.confirmation?.unit??{});
         if(saved.ignorado_em||!actualAt||Date.parse(saved.tomado_em??'')!==Date.parse(actualAt)||saved.quantidade!==resolution.confirmation?.quantity||unit.state!==expectedUnit.state||JSON.stringify(unit.fields)!==JSON.stringify(expectedUnit.fields))throw Error('Registro local requer conferência antes de nova tentativa.');
+        if(dose.review.stockRow&&resolution.confirmation?.unit){try{rememberConfirmedAdministrationUnit(dose.review.stockRow,scope,resolution.confirmation.unit,window.localStorage);}catch{/* optional memory */}}
         if (feedbackMode === "collective") return;
         const feedback=administrationFeedback(saved.estoque_movimento,saved.synced===true);
         showToast(feedback.message,feedback.tone,feedback.reviewStock?9000:undefined,undefined,undefined,undefined,feedback.detailLines);
@@ -1298,15 +1328,49 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
     const entries=[...frozenEntries];let rows:NonNullable<typeof batchResults>['rows']=[];
     const confirmed=new Map<string,ReturnType<typeof reviewUnitFor>>();
     for(const entry of batchConfirmableEntries)confirmed.set(entry.key,reviewUnitFor(entry));
-    batchOperationLock.current=true;setProcessandoTodos(true);
+    batchOperationLock.current=true;setProcessandoTodos(true);setBatchProgress({phase:'checking',total:batchConfirmableEntries.length,saved:0,failed:0});
     try{
       rows=await executeTodayDoseBatch({kind:'taken',entries,scope:premiumScope,day:dataSelecionada,startedAt,actual,confirmed,deselected:new Set(batchDeselected),
-        stillCurrent:()=>batchOwnerRef.current===ownerAtStart&&committedTimeline.current?.scopeKey===contextAtStart,liveItems:()=>committedTimeline.current?.items??[]});
-    }finally{batchOperationLock.current=false;setProcessandoTodos(false);}
+        stillCurrent:()=>batchOwnerRef.current===ownerAtStart&&committedTimeline.current?.scopeKey===contextAtStart,liveItems:()=>committedTimeline.current?.items??[],
+        onProgress:p=>setBatchProgress(p)});
+    }finally{setBatchProgress(null);batchOperationLock.current=false;setProcessandoTodos(false);}
     if(batchOwnerRef.current!==ownerAtStart||committedTimeline.current?.scopeKey!==contextAtStart){setIsBatchTimeModalOpen(false);return;}
-    setBatchResults({context:contextAtStart,rows});
-    const count=rows.filter(x=>x.state==='saved').length,remaining=rows.length-count;
-    trigger(remaining?'vibrate':'success');showToast(`${count} registro(s) local(is); ${remaining} não confirmado(s). Consulte o resultado.`,remaining?'info':'success');
+    for(const entry of batchConfirmableEntries){
+      if(rows.some(r=>r.key===entry.key&&r.state==='saved')&&entry.review.stockRow){
+        const c=confirmed.get(entry.key);
+        if(c?.unit){try{rememberConfirmedAdministrationUnit(entry.review.stockRow,premiumScope,c.unit,window.localStorage);}catch{/* optional memory */}}
+      }
+    }
+    const count=rows.filter(x=>x.state==='saved').length,failed=rows.filter(x=>x.state==='failed').length;
+    if(count>0&&failed===0){
+      setIsBatchTimeModalOpen(false);
+      setBatchResults(null);
+      trigger('success');
+      showToast(
+        `${count} ${count===1?'confirmação salva':'confirmações salvas'}`,
+        'success',
+        undefined,
+        undefined,
+        undefined,
+        'today-dose-batch',
+        [
+          `${count} ${count===1?'registro salvo':'registros salvos'} neste aparelho.`,
+          'Sincronização com a nuvem em andamento pela fila local.',
+        ]
+      );
+    }else{
+      setBatchResults({context:contextAtStart,rows});
+      trigger(count?'vibrate':'error');
+      showToast(
+        count>0?`${count} de ${rows.length} confirmações salvas`:'Nenhuma confirmação salva',
+        count>0?'warning':'error',
+        7000,
+        undefined,
+        undefined,
+        'today-dose-batch',
+        rows.filter(r=>r.state!=='saved').map(r=>`${r.name} · ${r.hour}: ${r.detail}`)
+      );
+    }
   };
 
   const stockNonTakeEntries=frozenEntries.filter(entry=>entry.knownEmpty&&!batchDeselected.includes(entry.key));
@@ -1414,7 +1478,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
               </h1>
             </div>
             {!isHoje && (
-              <span className="shrink-0 rounded-lg border border-ice/20 bg-ice/10 px-2 py-1 text-[10px] font-semibold text-ice">
+              <span className="shrink-0 rounded-lg border border-ice/20 bg-ice/10 px-2 py-1 text-[11px] font-semibold text-ice">
                 {isPassado ? "Histórico" : "Planejado"}
               </span>
             )}
@@ -1736,7 +1800,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                   </div>
                 </div>
 
-                <span className="rounded-full border border-ice/20 bg-ice/10 px-2.5 py-1 font-mono text-[9px] font-bold text-ice">
+                <span className="rounded-full border border-ice/20 bg-ice/10 px-2.5 py-1 font-mono text-[11px] font-bold text-ice">
                   {renovacoesReceitaHoje.length}
                 </span>
               </div>
@@ -1860,7 +1924,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           {isHoje && !retroReviewMode && (
             <section
               aria-label="Diário rápido do dia"
-              className="group scroll-mt-24 rounded-[20px] border border-violet-400/15 bg-gradient-to-r from-violet-400/[.065] to-surface px-3 py-3"
+              className="group scroll-mt-24 rounded-[20px] border border-surface-border/60 bg-surface px-3 py-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1871,7 +1935,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                     Registro opcional de humor e sintomas.
                   </p>
                 </div>
-                <Calendar size={15} className="shrink-0 text-violet-300" />
+                <Calendar size={15} className="shrink-0 text-sky-300" />
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
@@ -1882,7 +1946,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                       "/saude/registros/novo?preset=humor&return_to=%2Fhoje"
                     );
                   }}
-                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-violet-400/20 bg-violet-400/[.07] px-2 text-xs font-semibold text-violet-200"
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/20 bg-emerald-400/[.07] px-2 text-xs font-semibold text-emerald-200"
                 >
                   <SmilePlus size={15} aria-hidden="true" />
                   Registrar humor
@@ -1906,7 +1970,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                 onClick={() =>
                   router.push("/saude/registros/relatorio?return_to=%2Fhoje")
                 }
-                className="mt-2 min-h-10 w-full rounded-xl text-xs font-semibold text-violet-300"
+                className="mt-2 min-h-10 w-full rounded-xl text-xs font-semibold text-sky-300"
               >
                 Ver resumo longitudinal
               </button>
@@ -1944,7 +2008,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                   openTodayArea("hoje-diario")
                     ?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
-                className="flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-violet-400/20 bg-violet-400/[.055] px-1.5 text-[11px] font-semibold text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
+                className="flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-sky-400/20 bg-sky-400/[.055] px-1.5 text-[11px] font-semibold text-sky-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
               >
                 <Activity size={14} className="shrink-0" aria-hidden="true" />
                 <span className="break-words">Check-in</span>
@@ -2030,7 +2094,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-primary">
                   {assistenteDiario.titulo}
                 </span>
-                <span className="text-[10px] text-ink-muted">Dica</span>
+                <span className="text-[11px] text-ink-muted">Dica</span>
                 <ChevronRight
                   size={15}
                   className="shrink-0 text-ink-muted transition-transform group-open:rotate-90 motion-reduce:transition-none"
@@ -2058,11 +2122,11 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
           <div className="space-y-3">
           {batchResults?.context===doseIdentityContext?<><p role="status" className="text-sm text-ink-muted">A confirmação local não equivale à confirmação da nuvem. Revise cada resultado antes de repetir uma ação.</p>{batchResults.rows.map(row=><section key={row.key} className="rounded-xl border border-surface-border p-3"><p className="break-words text-sm font-semibold">{row.name} · {row.hour}</p><p className={`mt-1 text-xs ${row.state==='saved'?'text-emerald-300':'text-amber-300'}`}>{row.state==='saved'?'Registro local confirmado':row.state==='excluded'?'Excluída':'Não confirmada'} · {row.detail}</p></section>)}<button type="button" onClick={()=>setIsBatchTimeModalOpen(false)} className="min-h-12 w-full rounded-xl bg-surface-raised text-sm font-bold">Voltar à Central</button></>:<>
           <p className="text-sm text-ink-muted">{batchConfirmableEntries.length} prontas para confirmar, {frozenEntries.length-batchConfirmableEntries.length} não confirmadas. Informe o que aconteceu; as demais permanecerão pendentes.</p>
-          {frozenEntries.map(entry=>{const {item,key,review,excluded,knownEmpty}=entry;const selected=!batchDeselected.includes(key);const known=readDoseUnit(review.expected??{});let stockLabel:string|null=null;try{const dose=reviewUnitFor(entry),med=medicamentosById.get(item.medicamentoId!);if(med){const stock=observedStockContext(med,{...premiumScope,medicationId:item.medicamentoId!});const debit=comparableDebit(dose.quantity,dose.unit,stock,observedStockConversion(med,stock));stockLabel=debit!==null&&stock.balance!==null&&stock.basis?`Movimentação prevista: ${debit.toLocaleString('pt-BR')} ${med.estoque_unidade_medida}. Sujeita à conferência transacional.`:'Movimentação não comprovada; o escritor revalidará.';}}catch{}return <section key={key} className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><div className="flex min-w-0 items-center gap-3"><MedicationFormatIcon formato={item.formato} cores={item.cores} size={32}/><div className="min-w-0 flex-1"><p className="break-words text-sm font-bold">{item.medicamentoNome}</p><p className="break-words text-xs text-ink-muted">{item.dosagem||'Concentração não informada'}</p></div><span className="shrink-0 text-sm text-ice">{item.horario}</span></div>{(!excluded||knownEmpty)&&<button type="button" aria-pressed={selected} disabled={processandoTodos} onClick={()=>setBatchDeselected(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold ${selected?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-muted'}`}>{selected?<CheckCircle2 size={18} aria-hidden="true"/>:<Circle size={18} aria-hidden="true"/>}{knownEmpty?(selected?'Selecionada para declarar não tomada':'Selecionar para declarar não tomada'):(selected?'Incluída na revisão':'Incluir nesta revisão')}</button>}{excluded?<><p className="text-xs text-amber-300">Excluída · {excluded}</p><button type="button" disabled={processandoTodos} className="min-h-11 w-full rounded-xl border border-surface-border text-sm font-semibold" onClick={()=>{setIsBatchTimeModalOpen(false);openIndividualReview(item);}}>Revisar individualmente</button></>:!selected?<p className="text-xs text-ink-muted">Excluída por você; nenhum registro será alterado.</p>:<><label className="block text-xs text-ink-muted">Quantidade realmente administrada<input inputMode="decimal" value={batchQuantities[key]??''} disabled={processandoTodos} onChange={e=>setBatchQuantities(old=>({...old,[key]:e.target.value}))} placeholder={review.suggestedQuantity?.toLocaleString('pt-BR')||'Informe a quantidade'} className="mt-1 min-h-11 w-full rounded-xl border border-surface-border bg-void px-3 text-sm text-ink-primary"/></label>{known.state==='known'?<p className="text-xs text-emerald-300">Unidade registrada: {describeHistoricalDose({...known.fields,quantidade:1})}</p>:<DoseHistoricalUnitField value={batchUnits[key]??preferredHomeDoseDraft(review,typeof window==='undefined'?undefined:window.localStorage)} disabled={processandoTodos} onChange={draft=>setBatchUnits(old=>({...old,[key]:draft}))}/>}<AdministrationStockSetup key={key} review={review} draft={known.state==='known'?{code:known.fields.unidade_dose,customLabel:known.fields.unidade_dose_rotulo??''}:batchUnits[key]??preferredHomeDoseDraft(review,typeof window==='undefined'?undefined:window.localStorage)} reviewed={known.state==='known'||!!batchUnits[key]} disabled={processandoTodos||administrationSetupBusy} autoMigrate={false} onBusy={setAdministrationSetupBusy}/><p className="text-xs text-ink-muted">{stockLabel||'Informe quantidade e unidade para conferir o impacto no saldo.'}</p></>}</section>;})}
+          {frozenEntries.map(entry=>{const {item,key,review,excluded,knownEmpty}=entry;const selected=!batchDeselected.includes(key);const known=readDoseUnit(review.expected??{});let stockLabel:string|null=null;try{const dose=reviewUnitFor(entry),med=medicamentosById.get(item.medicamentoId!);if(med){const stock=observedStockContext(med,{...premiumScope,medicationId:item.medicamentoId!});const debit=comparableDebit(dose.quantity,dose.unit,stock,observedStockConversion(med,stock));stockLabel=debit!==null&&stock.balance!==null&&stock.basis?`Movimentação prevista: ${debit.toLocaleString('pt-BR')} ${med.estoque_unidade_medida}. Sujeita à conferência transacional.`:'Movimentação não comprovada; o escritor revalidará.';}}catch{}return <section key={key} className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><div className="flex min-w-0 items-center gap-3"><MedicationFormatIcon formato={item.formato} cores={item.cores} size={32}/><div className="min-w-0 flex-1"><p className="break-words text-sm font-bold">{item.medicamentoNome}</p><p className="break-words text-xs text-ink-muted">{item.dosagem||'Concentração não informada'}</p></div><span className="shrink-0 text-sm text-ice">{item.horario}</span></div>{(!excluded||knownEmpty)&&<button type="button" aria-pressed={selected} disabled={processandoTodos} onClick={()=>setBatchDeselected(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])} className={`flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold ${selected?'border-emerald-300/40 bg-emerald-300/10 text-emerald-200':'border-surface-border text-ink-muted'}`}>{selected?<CheckCircle2 size={18} aria-hidden="true"/>:<Circle size={18} aria-hidden="true"/>}{knownEmpty?(selected?'Selecionada para declarar não tomada':'Selecionar para declarar não tomada'):(selected?'Incluída na revisão':'Incluir nesta revisão')}</button>}{excluded?<><p className="text-xs text-amber-300">Excluída · {excluded}</p><button type="button" disabled={processandoTodos} className="min-h-11 w-full rounded-xl border border-surface-border text-sm font-semibold" onClick={()=>{setIsBatchTimeModalOpen(false);openIndividualReview(item);}}>Revisar individualmente</button></>:!selected?<p className="text-xs text-ink-muted">Excluída por você; nenhum registro será alterado.</p>:<><label className="block text-xs text-ink-muted">Quantidade realmente administrada<input inputMode="decimal" value={batchQuantities[key]??''} disabled={processandoTodos} onChange={e=>setBatchQuantities(old=>({...old,[key]:e.target.value}))} placeholder={review.suggestedQuantity?.toLocaleString('pt-BR')||'Informe a quantidade'} className="mt-1 min-h-11 w-full rounded-xl border border-surface-border bg-void px-3 text-sm text-ink-primary"/></label>{known.state==='known'?<p className="text-xs text-emerald-300">Unidade registrada: {describeHistoricalDose({...known.fields,quantidade:1})}</p>:(()=>{const recognized=resolveRecognizedAdministrationUnit(review,typeof window==='undefined'?undefined:window.localStorage);const manual=batchUnits[key];const showField=Boolean(batchEditingUnits[key])||!recognized||Boolean(manual&&(recognized.unit.unidade_dose!==manual.code||(recognized.unit.unidade_dose==='custom'&&(recognized.unit.unidade_dose_rotulo??'')!==manual.customLabel)));return !showField&&recognized?<RecognizedUnitCard unit={recognized.unit} source={recognized.source} disabled={processandoTodos} onChangeRequest={()=>setBatchEditingUnits(old=>({...old,[key]:true}))}/>:<DoseHistoricalUnitField value={manual??preferredHomeDoseDraft(review,typeof window==='undefined'?undefined:window.localStorage)} disabled={processandoTodos} onChange={draft=>setBatchUnits(old=>({...old,[key]:draft}))}/>;})()}<AdministrationStockSetup key={key} review={review} draft={known.state==='known'?{code:known.fields.unidade_dose,customLabel:known.fields.unidade_dose_rotulo??''}:batchUnits[key]??preferredHomeDoseDraft(review,typeof window==='undefined'?undefined:window.localStorage)} reviewed={known.state==='known'||!!batchUnits[key]} disabled={processandoTodos||administrationSetupBusy} autoMigrate={false} onBusy={setAdministrationSetupBusy}/><p className="text-xs text-ink-muted">{stockLabel||'Informe quantidade e unidade para conferir o impacto no saldo.'}</p></>}</section>;})}
           {frozenEntries.some(entry=>entry.knownEmpty)&&<section className="space-y-2 rounded-xl border border-amber-300/30 bg-amber-300/5 p-3"><p className="text-sm font-semibold text-amber-200">{stockNonTakeEntries.length} ocorrência(s) selecionada(s) com saldo registrado zerado.</p><p className="text-xs text-ink-muted">Saldo zerado não confirma que a dose não foi tomada. Selecione somente as que realmente não tomou por falta de estoque.</p><button type="button" disabled={processandoTodos||!stockNonTakeEntries.length} onClick={()=>void confirmarDosesNaoTomadasPorEstoque()} className="min-h-12 w-full rounded-xl border border-amber-300/30 text-sm font-bold text-amber-200 disabled:opacity-40">Confirmar que não tomei as selecionadas por falta de estoque</button></section>}
           <button type="button" disabled={administrationSetupBusy||processandoTodos||!batchReviewReady} onClick={()=>void executarTomadaEmLote('scheduled')} className="min-h-12 w-full rounded-xl border border-emerald-300/30 bg-emerald-300/10 text-sm font-bold text-emerald-200 disabled:opacity-40">Tomei nos horários previstos</button>
           <button type="button" disabled={administrationSetupBusy||processandoTodos||!batchReviewReady} onClick={()=>void executarTomadaEmLote('now')} className="min-h-12 w-full rounded-xl border border-ice/30 bg-ice/10 text-sm font-bold text-ice disabled:opacity-40">Tomei agora</button>
-          <label className="block text-sm text-ink-muted">Outra data e horário reais<HealthDateTimePicker value={batchCustomTime} onChange={setBatchCustomTime} max={`${hoje}T23:59`} disabled={processandoTodos}/></label>
+          <label className="block text-sm text-ink-muted">Outra data e horário reais<HealthDateTimePicker draftKey={doseIdentityContext} value={batchCustomTime} onChange={setBatchCustomTime} max={`${hoje}T23:59`} disabled={processandoTodos}/></label>
           <button type="button" disabled={administrationSetupBusy||processandoTodos||!batchReviewReady||!batchCustomTime} onClick={()=>void executarTomadaEmLote('custom')} className="min-h-12 w-full rounded-xl border border-surface-border text-sm font-bold disabled:opacity-40">Registrar neste horário</button>
           {processandoTodos&&<p role="status" className="text-sm text-ice">Conferindo e registrando uma dose de cada vez…</p>}
           </>}
@@ -2205,7 +2269,7 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                         type="button"
                         disabled={isHistoricalProcessing}
                         onClick={() => executarRevisaoHistorica("clear")}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-[10px] font-semibold text-coral transition-all active:scale-[0.99] disabled:opacity-50"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-2xl px-4 py-3 text-[11px] font-semibold text-coral transition-all active:scale-[0.99] disabled:opacity-50"
                       >
                         <RotateCcw size={13} />
                         Remover confirmação histórica
@@ -2215,11 +2279,12 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
                 ) : (
                   <div className="mt-4">
                     <label className="block">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                         Quando tomou?
                       </span>
 
                       <HealthDateTimePicker
+                        draftKey={JSON.stringify([doseIdentityContext,historicalDoseReviewItem.medicamentoId,historicalDoseReviewItem.horario])}
                         value={historicalCustomTakenAt}
                         onChange={setHistoricalCustomTakenAt}
                         max={`${hoje}T23:59`}
@@ -2267,7 +2332,14 @@ function PremiumHojePage({authorityPending=false,authorityUnavailable=false}:{au
         <BottomSheet isOpen={Boolean(premiumSelected)} onClose={()=>{if(!processandoDoseId)setPremiumReview(null);}} title="Conferir dose" height="auto">
           {premiumSelected&&<TodayDoseTimelineCard item={premiumSelected} scope={{...doseCardScope,abrirRevisaoHistorica:item=>{setPremiumReview(null);abrirRevisaoHistorica(item);}}}/>}
         </BottomSheet>
-        <PendingDosesModal key={`${premiumUserId}:${premiumPersonId}:${individualReview?pendingDoseKey(individualReview.dose):''}`} isOpen={Boolean(individualReview)} doses={individualDoses} initialDoseKey={individualReview?pendingDoseKey(individualReview.dose):undefined} initialIntent={individualReview?.intent} authorityPending={authorityPending} authorityUnavailable={authorityUnavailable} returnTo={buildTimelineUrl(dataSelecionada)} onResolveDose={resolveIndividualPending} isProcessingDose={processandoDoseId} onClose={()=>{if(!individualLock.current)setPendingIndividual(null);}} onExpand={()=>setPendingIndividual(null)}/>
+        <PendingDosesModal key={`${premiumUserId}:${premiumPersonId}:${individualReview?pendingDoseKey(individualReview.dose):''}`} isOpen={Boolean(individualReview)} doses={individualDoses} initialDoseKey={individualReview?pendingDoseKey(individualReview.dose):undefined} initialIntent={individualReview?.intent} isolatedMedicationId={isolatedMedicationId} authorityPending={authorityPending} authorityUnavailable={authorityUnavailable} returnTo={buildTimelineUrl(dataSelecionada)} onResolveDose={resolveIndividualPending} isProcessingDose={processandoDoseId} onClose={()=>{if(!individualLock.current)setPendingIndividual(null);}} onExpand={()=>setPendingIndividual(null)}/>
+        <BatchProgressSheet
+          open={Boolean(batchProgress)}
+          phase={batchProgress?.phase ?? "checking"}
+          total={batchProgress?.total ?? 0}
+          saved={batchProgress?.saved ?? 0}
+          failed={batchProgress?.failed ?? 0}
+        />
         <QuickDoseModal
           isOpen={isDoseModalOpen&&(!quickDoseSlot||quickDoseSlot.context===doseIdentityContext)}
           preselectedMedicamentoId={quickDoseSlot?.context===doseIdentityContext?quickDoseSlot.medicationId:undefined}
@@ -2301,15 +2373,15 @@ function TodayLocalSummary({uid,personId}:{uid:string;personId:string}){
 
 // The dormant release retains the certified legacy UX. Premium remains preserved for the gated cutover.
 export default function HojePage(){
- const mode=useMacro02ModeR5(),{user}=useAuth(),{activePersonId}=useActivePersonId();
+ const {mode,isolatedMedicationId}=useMacro02AuthorityStatusR5(),{user,loading}=useAuth(),{activePersonId}=useActivePersonId();
  const query=useSearchParams().toString();
  const returnTo=query?`/hoje?${query}`:'/hoje';
  const scope=user?.id&&activePersonId?JSON.stringify([user.id,activePersonId]):null;
- const premiumOwner=useRef<string|null>(null);
- if(mode==='premium')premiumOwner.current=scope;
- else if((mode!=='checking'&&mode!=='unavailable')||premiumOwner.current!==scope)premiumOwner.current=null;
- if(mode==='premium'||((mode==='checking'||mode==='unavailable')&&scope&&premiumOwner.current===scope))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Conferindo autoridade de gravação…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
+ const displayMode=useScopedMacro02Display(mode,loading?null:user?.id,activePersonId);
+ if(scope&&(mode==='premium'||((mode==='checking'||mode==='unavailable')&&displayMode==='premium')))return <>{mode==='checking'&&<p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Verificando se já é possível salvar…</p>}{mode==='unavailable'&&<div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão não validada. Gravações bloqueadas até nova conferência.</span><button type="button" className="min-h-11 text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button></div>}<PremiumHojePage key={scope??'no-scope'} authorityPending={mode==='checking'||mode==='unavailable'} authorityUnavailable={mode==='unavailable'}/></>;
+ if(mode==='hold'&&scope&&isolatedMedicationId)return <><p role="status" className="mx-4 mt-2 rounded-xl border border-surface-border bg-surface px-3 py-2 text-xs text-ink-muted">Um cadastro está preservado para recuperação. Você pode revisar os demais registros individualmente ou em grupo.</p><PremiumHojePage key={JSON.stringify([scope,isolatedMedicationId])} isolatedMedicationId={isolatedMedicationId}/></>;
  if(mode==='legacy')return <DormantHojePage/>;
+ if(scope&&(mode==='checking'||mode==='unavailable')&&displayMode==='legacy')return <>{mode==='unavailable'&&<Macro02SessionBannerR5/>}<DormantHojePage/></>;
  // PersonContext returns an active ID only for the authenticated account's
  // validated local person. Do not render either clinical writer in a hold.
  if(scope&&user?.id&&activePersonId&&mode==='hold')return <Macro02TodayAuthorityHoldR5 returnTo={returnTo}>

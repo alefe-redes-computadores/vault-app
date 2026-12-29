@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { readScopedBrainV5Settings } from "@/lib/repositories/settings";
 import { brainV5AlertLedgerRepository as repo } from "@/lib/repositories/brainV5AlertLedger";
-import { type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
+import { groupBrainV5Snapshot, type BrainV5Grouping, type BrainV5Alert } from "@/lib/health-intelligence/brain-v5";
 import { operationFeedback } from "@/lib/user-operation-feedback";
 import { useHealthIntelligence as useHealthIntelligenceEngine } from "@/hooks/useHealthIntelligence";
 
@@ -29,7 +29,7 @@ const ExperienceSourcesContext = createContext<ExperienceSources | null>(null);
 
 const HealthIntelligenceContext = createContext<HealthIntelligenceValue | null>(null);
 const EMPTY_LEDGER:BrainV5Alert[]=[];
-type SharedBrainLedger={records:BrainV5Alert[];isLoading:boolean;error:string|null;scopeKey:string|null};
+type SharedBrainLedger={records:BrainV5Alert[];grouping:BrainV5Grouping;isLoading:boolean;error:string|null;scopeKey:string|null};
 const BrainLedgerContext=createContext<SharedBrainLedger|null>(null);
 export function useSharedBrainLedger(){const value=useContext(BrainLedgerContext);if(!value)throw Error("Brain ledger precisa estar no provider compartilhado.");return value;}
 
@@ -67,7 +67,10 @@ export function HealthIntelligenceProvider({ children }: { children: ReactNode }
       .catch(reason=>{if(!cancelled)setLedgerError({scope:scopeKey,message:operationFeedback(reason,"Não foi possível atualizar a memória")});});
     return()=>{cancelled=true;};
   },[userId,activePersonId,scopeKey,settingsReady,stored,value.context,value.insights,value.isLoading,value.error,snoozeRevision]);
-  const ledger=useMemo<SharedBrainLedger>(()=>({records,scopeKey,isLoading:value.isLoading||!settingsReady,error:ledgerError?.scope===scopeKey?ledgerError.message:null}),[records,scopeKey,value.isLoading,settingsReady,ledgerError]);
+  // LF05: share time-independent grouping across all mounted consumers of this exact scoped snapshot.
+  // Temporal decisions (snooze, calibration) retain their own clock-aware evaluation.
+  const grouping=useMemo(()=>groupBrainV5Snapshot(records),[records,scopeKey]);
+  const ledger=useMemo<SharedBrainLedger>(()=>({records,grouping,scopeKey,isLoading:value.isLoading||!settingsReady,error:ledgerError?.scope===scopeKey?ledgerError.message:null}),[records,grouping,scopeKey,value.isLoading,settingsReady,ledgerError]);
   const { events } = useCareFlowM2();
   const rehab = useLiveQuery(async () => ({
     userId, personId: activePersonId,

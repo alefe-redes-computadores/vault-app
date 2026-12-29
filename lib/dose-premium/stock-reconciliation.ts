@@ -58,3 +58,15 @@ export function summarizeStockReviews(input:{scope:Scope;records:readonly StockR
  return items.sort((a,b)=>Date.parse(b.actualAt)-Date.parse(a.actualAt)||a.doseId.localeCompare(b.doseId));
 }
 export const needsStockReconciliation=(item:StockReviewItem)=>item.status==='pending'||item.status==='invalid';
+
+// Presentation only. Never infer a missing historical cycle from the current one.
+export function groupPendingReviews(items:readonly StockReviewItem[]){
+ const groups=new Map<string,StockReviewItem[]>();
+ for(const item of items){
+  if(!needsStockReconciliation(item))continue;
+  const key=JSON.stringify([item.medicationId,item.status,item.reason,item.detail]);
+  const group=groups.get(key);
+  if(group)group.push(item);else groups.set(key,[item]);
+ }
+ return [...groups].map(([key,records])=>({key,records,first:records[0]}));
+}

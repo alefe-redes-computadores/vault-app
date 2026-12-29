@@ -24,10 +24,10 @@ export function useCareDraftJournal(scope:ReviewScopeR3,today:string,ready:boole
   },()=>{if(guard()){own.failed=true;setState({key,drafts:EMPTY,status:'error'});}});
   return ()=>{own.active=false;if(live.current===own)live.current=null;};
  },[key,ready,reload]);
- const update=useCallback((change:SetStateAction<CareLooseDraft[]>)=>{
-  const own=live.current;if(!own||own.key!==key||!own.active||own.failed||!own.hydrated||own.committing||currentKey.current!==key)return;
+ const update=useCallback((change:SetStateAction<CareLooseDraft[]>):boolean=>{
+  const own=live.current;if(!own||own.key!==key||!own.active||own.failed||!own.hydrated||own.committing||currentKey.current!==key)return false;
   const next=typeof change==='function'?change(own.drafts):change;
-  if(next===own.drafts)return;
+  if(next===own.drafts)return false;
   own.drafts=next;setState({key,drafts:next,status:'saving'});
   const guard=()=>own.active&&live.current===own&&currentKey.current===key;
   own.tail=own.tail.then(async()=>{
@@ -36,6 +36,7 @@ export function useCareDraftJournal(scope:ReviewScopeR3,today:string,ready:boole
    own.revision=await api.writeCareDraftJournal(scope,today,guard,own.revision,next);
    if(guard()&&own.drafts===next)setState({key,drafts:next,status:'ready'});
   }).catch(()=>{own.failed=true;if(guard())setState({key,drafts:own.drafts,status:'error'});});
+  return true;
  },[key]);
  const prepareCommit=useCallback(async(id:string,paused:QuickDoseSessionDraft):Promise<CareDraftCommit>=>{
   const own=live.current,guard=()=>!!own&&own.active&&live.current===own&&currentKey.current===key;

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useReturnContext } from "@/hooks/useReturnContext";
 import { ArrowLeft, BrainCircuit, Check, ClipboardCopy, FileJson2, FileSpreadsheet, FileText, LockKeyhole, ShieldCheck, Stethoscope, Users } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
 import { CustomDatePicker } from "@/components/DatePicker";
@@ -21,6 +22,7 @@ const SECTIONS: {id:Report360Section;label:string}[] = [
 function backDays(end:string, days:number){const [y,m,d]=end.split("-").map(Number);const date=new Date(Date.UTC(y,m-1,d-days+1));return date.toISOString().slice(0,10);}
 export default function Reports360Page(){
   const router=useRouter();
+  const {goBack}=useReturnContext("/saude");
   const {user}=useAuth();
   const {activePersonId,persons,changePerson}=useActivePersonId();
   const health=useHealthIntelligence({includeAudit:false});
@@ -126,7 +128,7 @@ export default function Reports360Page(){
     catch{if(guard())setMessage("Não foi possível copiar o e-mail. Confira o cadastro do médico.");}
   };
   return <PageTransition><main className="min-h-screen bg-void px-4 pb-32 pt-5 header-safe-top text-ink-primary">
-    <header className="mx-auto flex max-w-2xl items-start gap-3"><button type="button" onClick={()=>router.back()} aria-label="Voltar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={19}/></button><div className="min-w-0 flex-1"><p className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-300">VAULT · M98</p><h1 className="mt-1 text-xl font-bold">Central de Relatórios</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Prepare um arquivo clínico com dados reais, seu período e suas escolhas. Funciona offline.</p></div></header>
+    <header className="mx-auto flex max-w-2xl items-start gap-3"><button type="button" onClick={goBack} aria-label="Voltar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={19}/></button><div className="min-w-0 flex-1"><p className="font-mono text-[10px] font-bold uppercase tracking-widest text-emerald-300">VAULT · M98</p><h1 className="mt-1 text-xl font-bold">Central de Relatórios</h1><p className="mt-1 text-xs leading-relaxed text-ink-muted">Prepare um arquivo clínico com dados reais, seu período e suas escolhas. Funciona offline.</p></div></header>
     <div className="mx-auto mt-4 max-w-2xl space-y-3">
       {brainRequest && <section className="rounded-[22px] border border-surface-border bg-surface p-4">
         <h2 className="text-sm font-semibold">Observação selecionada para consulta</h2>

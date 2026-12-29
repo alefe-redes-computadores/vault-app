@@ -877,7 +877,7 @@ export default function MedicosPage() {
 
   return (
     <PageTransition>
-      <main className="relative min-h-screen bg-void pb-28">
+      <main className="relative min-h-screen bg-void pb-28 vault-adaptive-tail">
         <ListPageHeader
           title="Profissionais de Saúde"
           subtitle={`${filteredMedicos.length} ${
@@ -912,7 +912,7 @@ export default function MedicosPage() {
                 key={option.value}
                 type="button"
                 onClick={() => handleSortChange(option.value)}
-                className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[10px] font-bold uppercase transition-all ${sortBy === option.value ? "border-sky-400/50 bg-sky-400/15 text-sky-200" : "border-surface-border/40 bg-surface-raised text-ink-muted"}`}
+                className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[11px] font-bold uppercase transition-all ${sortBy === option.value ? "border-sky-400/50 bg-sky-400/15 text-sky-200" : "border-surface-border/40 bg-surface-raised text-ink-muted"}`}
               >
                 Ordenar: {option.label}
               </button>
@@ -947,7 +947,7 @@ export default function MedicosPage() {
                             : tratamento.id!
                         );
                       }}
-                      className={`min-h-9 shrink-0 rounded-xl border px-2.5 py-1 text-[9px] font-bold uppercase transition-all ${
+                      className={`min-h-9 shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-bold uppercase transition-all ${
                         selected
                           ? "bg-violet-400/15"
                           : "border-surface-border/40 bg-surface-raised text-ink-muted hover:border-surface-border/80"
@@ -1002,7 +1002,7 @@ export default function MedicosPage() {
                           : hospital.id!
                       );
                     }}
-                    className={`min-h-9 shrink-0 rounded-xl border px-2.5 py-1 text-[9px] font-bold uppercase transition-all ${
+                    className={`min-h-9 shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-bold uppercase transition-all ${
                       filtroHospital ===
                       hospital.id
                         ? "border-rose-400/40 bg-rose-400/15 text-rose-200"
@@ -1049,7 +1049,7 @@ export default function MedicosPage() {
                           : local.id!
                       );
                     }}
-                    className={`min-h-9 shrink-0 rounded-xl border px-2.5 py-1 text-[9px] font-bold uppercase transition-all ${
+                    className={`min-h-9 shrink-0 rounded-xl border px-2.5 py-1 text-[11px] font-bold uppercase transition-all ${
                       filtroLocal ===
                       local.id
                         ? "border-cyan-400/40 bg-cyan-400/15 text-cyan-200"
@@ -1156,7 +1156,7 @@ export default function MedicosPage() {
                               `/saude/consultas/nova?medico_id=${medico.id}`
                             );
                           }}
-                          className="flex items-center gap-1.5 rounded-xl border border-ice/20 bg-ice/5 px-3 py-1.5 text-[10px] font-semibold text-ice transition-all hover:bg-ice/10 active:scale-95"
+                          className="flex items-center gap-1.5 rounded-xl border border-ice/20 bg-ice/5 px-3 py-1.5 text-[11px] font-semibold text-ice transition-all hover:bg-ice/10 active:scale-95"
                         >
                           <Calendar
                             size={13}
@@ -1179,7 +1179,7 @@ export default function MedicosPage() {
                               `/saude/medicos/editar?id=${medico.id}`
                             );
                           }}
-                          className="flex items-center gap-1.5 rounded-xl border border-surface-border/40 bg-surface-raised px-3 py-1.5 text-[10px] font-medium text-ink-muted transition-all hover:bg-surface-border/30 active:scale-95"
+                          className="flex items-center gap-1.5 rounded-xl border border-surface-border/40 bg-surface-raised px-3 py-1.5 text-[11px] font-medium text-ink-muted transition-all hover:bg-surface-border/30 active:scale-95"
                         >
                           <Edit3
                             size={13}
@@ -1202,7 +1202,7 @@ export default function MedicosPage() {
                               `/saude/medicos/detalhes?id=${medico.id}`
                             );
                           }}
-                          className="ml-auto flex items-center gap-1 rounded-xl bg-ice/10 px-3 py-1.5 text-[10px] font-semibold text-ink-primary transition-all hover:bg-ice/20 active:scale-95"
+                          className="ml-auto flex items-center gap-1 rounded-xl bg-ice/10 px-3 py-1.5 text-[11px] font-semibold text-ink-primary transition-all hover:bg-ice/20 active:scale-95"
                         >
                           Ver perfil
                           <ChevronRight
@@ -1225,7 +1225,7 @@ export default function MedicosPage() {
 
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           {medico.especialidade && (
-                            <span className="rounded-full border border-ice/20 bg-ice/10 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-ice">
+                            <span className="rounded-full border border-ice/20 bg-ice/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ice">
                               {
                                 medico.especialidade
                               }
@@ -1233,7 +1233,7 @@ export default function MedicosPage() {
                           )}
 
                           {medico.temAlertaUrgente && (
-                            <span className="flex items-center gap-1 rounded-full bg-coral/10 px-2 py-0.5 text-[9px] font-bold text-coral">
+                            <span className="flex items-center gap-1 rounded-full bg-coral/10 px-2 py-0.5 text-[11px] font-bold text-coral">
                               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-coral" />
                               Atenção
                             </span>
@@ -1248,7 +1248,7 @@ export default function MedicosPage() {
 
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-muted">
                       {medico.crm && (
-                        <span className="font-mono text-[10px] text-ink-faint">
+                        <span className="font-mono text-[11px] text-ink-faint">
                           CRM{" "}
                           {
                             medico.crm
@@ -1286,7 +1286,7 @@ export default function MedicosPage() {
                       )}
 
                       {medico.ultimoHospital && (
-                        <span className="flex max-w-[180px] items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                        <span className="flex max-w-[180px] items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                           <Building2
                             size={11}
                           />
@@ -1326,7 +1326,7 @@ export default function MedicosPage() {
                                 key={
                                   tratamento.id
                                 }
-                                className="inline-flex max-w-[120px] items-center gap-1 truncate rounded-md border px-2 py-0.5 text-[9px] font-bold uppercase"
+                                className="inline-flex max-w-[120px] items-center gap-1 truncate rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase"
                                 style={{
                                   backgroundColor:
                                     `${tratamento.color}15`,
@@ -1351,7 +1351,7 @@ export default function MedicosPage() {
 
                         {medico.tratamentos.length >
                           3 && (
-                          <span className="text-[9px] text-ink-faint">
+                          <span className="text-[11px] text-ink-faint">
                             +
                             {medico
                               .tratamentos
@@ -1362,7 +1362,7 @@ export default function MedicosPage() {
 
                         {medico.hospitais.length >
                           0 && (
-                          <span className="inline-flex max-w-[150px] items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[9px] font-medium text-ink-muted">
+                          <span className="inline-flex max-w-[150px] items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-ink-muted">
                             <Building2
                               size={10}
                             />
@@ -1391,7 +1391,7 @@ export default function MedicosPage() {
 
                         {medico.locais.length >
                           0 && (
-                          <span className="inline-flex max-w-[150px] items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[9px] font-medium text-ink-muted">
+                          <span className="inline-flex max-w-[150px] items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-ink-muted">
                             <MapPin
                               size={10}
                             />
@@ -1435,7 +1435,7 @@ export default function MedicosPage() {
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         {medico.consultasCount >
                           0 && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-ice/10 px-2 py-0.5 text-[10px] font-medium text-ice">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-ice/10 px-2 py-0.5 text-[11px] font-medium text-ice">
                             <Calendar
                               size={12}
                             />
@@ -1447,7 +1447,7 @@ export default function MedicosPage() {
 
                         {medico.cirurgiasCount >
                           0 && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-coral/10 px-2 py-0.5 text-[10px] font-medium text-coral">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-coral/10 px-2 py-0.5 text-[11px] font-medium text-coral">
                             <Activity
                               size={12}
                             />
@@ -1459,7 +1459,7 @@ export default function MedicosPage() {
 
                         {medico.medicamentosCount >
                           0 && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-ink-muted">
                             <Pill
                               size={12}
                             />
@@ -1471,7 +1471,7 @@ export default function MedicosPage() {
 
                         {medico.documentosCount >
                           0 && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-0.5 text-[10px] font-medium text-ink-muted">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-ink-muted">
                             <FileText
                               size={12}
                             />

@@ -1,5 +1,6 @@
 // components/PendingDosesModal.tsx
 "use client";
+import {useModalGuard,getTopVaultModalElement} from "@/hooks/useModalGuard";
 import { nextPendingDose, pendingDoseCustomTime, pendingDoseKey } from "@/lib/pending-dose-review";
 import { summarizePendingTimeGroups } from "@/lib/health-intelligence/pending-dose-brief";
 import { HealthDateTimePicker } from "@/components/saude/HealthDateTimePicker";
@@ -199,6 +200,7 @@ export function DormantPendingDosesModal({
   const resolutionLock = useRef(false);
   const resolvedKeysRef = useRef(new Set<string>());
   const dialogRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   const [batchError, setBatchError] = useState("");
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(()=>{if(batchError)errorRef.current?.scrollIntoView({block:"center",behavior:"auto"});},[batchError]);
@@ -231,89 +233,9 @@ export function DormantPendingDosesModal({
     ]
   );
 
-  useEffect(
-    () => {
-      if (
-        !isOpen
-      ) {
-        return;
-      }
-
-      const handleKeyDown =
-        (
-          event:
-            KeyboardEvent
-        ) => {
-          if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[role="dialog"]') && event.target.closest('[role="dialog"]') !== dialogRef.current)) return;
-          if (
-            event.key !==
-            "Escape"
-          ) {
-            return;
-          }
-
-          if (
-            existeProcessamento
-          ) {
-            return;
-          }
-
-          if (
-            selectedDose
-          ) {
-            trigger(
-              "vibrate"
-            );
-
-            setSelectedDose(null);
-
-            setCustomTimeOpen(
-              false
-            );
-
-            return;
-          }
-
-          trigger(
-            "vibrate"
-          );
-
-          onClose();
-        };
-
-      window.addEventListener(
-        "keydown",
-        handleKeyDown
-      );
-
-      return () => {
-        window.removeEventListener(
-          "keydown",
-          handleKeyDown
-        );
-      };
-    },
-    [
-      isOpen,
-      existeProcessamento,
-      selectedDose,
-      onClose,
-      trigger,
-    ]
-  );
-
   useEffect(() => {
     if (!isOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
-    return () => { document.body.style.overflow = oldOverflow; if (previous?.isConnected) previous.focus(); };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const frame=requestAnimationFrame(()=>{if(dialogRef.current){dialogRef.current.scrollTop=0;dialogRef.current.focus({preventScroll:true});}});
+    const frame=requestAnimationFrame(()=>{if(dialogRef.current){dialogRef.current.scrollTop=0;if(getTopVaultModalElement()===dialogRef.current)dialogRef.current.focus({preventScroll:true});}});
     return()=>cancelAnimationFrame(frame);
   }, [selectedDose,isOpen]);
 
@@ -369,6 +291,8 @@ export function DormantPendingDosesModal({
 
       onClose();
     };
+
+  useModalGuard({open:isOpen,dialogRef,layerRef,onClose:handleClose,canDismiss:!existeProcessamento});
 
   const handleExpand =
     () => {
@@ -492,6 +416,7 @@ export function DormantPendingDosesModal({
 
   return (
     <div
+      ref={layerRef}
       role="presentation"
       className="fixed inset-0 z-50 flex items-end justify-center bg-void/80 px-2 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(.5rem,env(safe-area-inset-top))] backdrop-blur-md sm:items-center sm:p-4"
       onPointerDown={
@@ -510,14 +435,6 @@ export function DormantPendingDosesModal({
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
-        onKeyDown={event => {
-          if (event.key !== "Tab" || !event.currentTarget.contains(event.target as Node)) return;
-          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex="0"]')).filter(x=>x.getClientRects().length);
-          const first=items[0], last=items[items.length-1];
-          if (!first) {event.preventDefault(); return;}
-          if (event.shiftKey && (document.activeElement===first || document.activeElement===event.currentTarget)) {event.preventDefault();last.focus();}
-          else if (!event.shiftKey && (document.activeElement===last || document.activeElement===event.currentTarget)) {event.preventDefault();first.focus();}
-        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pending-doses-title"
@@ -798,7 +715,7 @@ export function DormantPendingDosesModal({
                     Data e hora reais
                   </label>
 
-                  <HealthDateTimePicker value={customTakenAt} onChange={setCustomTakenAt} disabled={existeProcessamento} max={new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0")+"T23:59"} className="mt-2" />
+                  <HealthDateTimePicker draftKey={selectedDose?JSON.stringify([selectedDose.medicamentoId,selectedDose.data,selectedDose.horario]):""} value={customTakenAt} onChange={setCustomTakenAt} disabled={existeProcessamento} max={new Date().getFullYear()+"-"+String(new Date().getMonth()+1).padStart(2,"0")+"-"+String(new Date().getDate()).padStart(2,"0")+"T23:59"} className="mt-2" />
 
                   <button
                     type="button"

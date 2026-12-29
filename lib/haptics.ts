@@ -8,21 +8,22 @@ const PATTERNS: Record<HapticPattern, number | number[]> = {
   light: 5,                    // 1 vibração muito curta
 };
 
-export function useHapticFeedback() {
-  const trigger = (pattern: HapticPattern = "vibrate") => {
-    if (typeof window === "undefined") return;
-    if (!("vibrate" in navigator)) return;
-    
-    const patternValue = PATTERNS[pattern];
-    navigator.vibrate(patternValue);
-  };
-
-  return { trigger };
+/** One optional device actuator for hook and non-hook consumers. Feedback must
+ * never turn a successful durable operation into a displayed failure. */
+export function triggerHaptic(pattern: HapticPattern = "vibrate"): void {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return;
+  try {
+    if (typeof navigator.vibrate !== "function") return;
+    navigator.vibrate(PATTERNS[pattern]);
+  } catch {
+    // Unsupported/restricted feedback is not a failed application operation.
+  }
 }
 
-// Função standalone para uso em lugares que não são hooks
-export function triggerHaptic(pattern: HapticPattern = "vibrate") {
-  if (typeof window === "undefined") return;
-  if (!("vibrate" in navigator)) return;
-  navigator.vibrate(PATTERNS[pattern]);
+// Stable public identity: callbacks depending on trigger need not be rebuilt on
+// every render. Do not throttle independent meaningful events globally.
+const HAPTIC_FEEDBACK = Object.freeze({ trigger: triggerHaptic });
+
+export function useHapticFeedback() {
+  return HAPTIC_FEEDBACK;
 }

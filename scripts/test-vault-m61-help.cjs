@@ -79,6 +79,7 @@ check(closed === 2 && stepIndex === 2, "Conclusão fecha sem ultrapassar passos"
 view.props.onClose(); check(closed === 3, "Fechamento compartilhado funciona");
 const commands = load("lib/health-intelligence/vault-brain-commands.ts", {
   "@/lib/local-search": load("lib/local-search.ts"),
+  "@/lib/health-documents/document-type-labels": load("lib/health-documents/document-type-labels.ts"),
   "@/lib/health-intelligence/medication-restock-navigation": load("lib/health-intelligence/medication-restock-navigation.ts"),
 });
 const commandData = { userId: "a", personId: "p", medications: [], documents: [], treatments: [], appointments: [], exams: [], renewals: [] };

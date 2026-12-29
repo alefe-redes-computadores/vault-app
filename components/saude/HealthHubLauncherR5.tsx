@@ -129,7 +129,7 @@ export function HealthHubLauncherR5({userId,personId,onOpenPersonalSection}:{use
   const query=search.trim(),searchHits=useMemo(()=>query?[...HEALTH_MODULES_R5.filter(m=>matchHubModuleR5(m,query)),...NETWORK_SEARCH_R5.filter(m=>matchHubModuleR5(m,query))]:[],[query]);
   return <section data-vault-ui360-r5-launcher className="space-y-3 pb-5" aria-label="Hub inteligente de Minha Saúde">
     <HealthHubSwitchR5 active="saude" onNavigate={navigateToOther}/>
-    {!query&&<ExperienceContextPanel key={scope} origin="/saude/minha-saude" onNavigate={navigateToOther}/>}
+    {!query&&<ExperienceContextPanel key={scope} compact origin="/saude/minha-saude" onNavigate={navigateToOther}/>}
     <section data-vault-zhf-vital aria-label="Acesso permanente ao Vital" className="grid grid-cols-2 gap-2">{VITAL_ROOT_STB.map(m=><HubModuleTileR5 key={m.id} module={m} pinned={pinned.has(m.id)} onOpen={open} onPin={togglePin} spanFull/>)}</section>
     <div className="rounded-[18px] border border-sky-300/15 bg-surface/65 p-3 shadow-sm">
       <div className="flex items-center gap-2 text-sky-200"><BrainCircuit size={16} aria-hidden="true"/><h2 className="text-xs font-semibold">Painel de saúde</h2><span className="ml-auto text-[10px] text-ink-muted">Buscar ou escolher</span></div>
@@ -147,7 +147,7 @@ export function HealthHubLauncherR5({userId,personId,onOpenPersonalSection}:{use
     {query?<section aria-label="Resultados da busca" className="space-y-2 rounded-[22px] border border-surface-border/60 bg-surface/50 p-3"><div className="flex items-center justify-between"><h3 className="text-xs font-semibold">Resultados · {searchHits.length}</h3><span className="text-[10px] text-ink-muted">Saúde e Rede</span></div>
       {searchHits.length?<div className="grid grid-cols-2 gap-2 max-[349px]:grid-cols-1">{searchHits.map((item,index)=>{
         const module=BY_ID.get(item.id);if(module)return <HubModuleTileR5 key={module.id} module={module} pinned={pinned.has(module.id)} onOpen={open} onPin={togglePin} compact spanFull={isTrailingGridItemSTB(index,searchHits.length)}/>;
-        const Icon=ICONS[item.icon];return <button key={item.id} type="button" onClick={()=>navigateToOther(item.href)} className={`flex min-h-[70px] min-w-0 items-center gap-2 rounded-2xl border border-violet-300/20 bg-violet-300/[.045] p-3 text-left ${isTrailingGridItemSTB(index,searchHits.length)?"col-span-2 max-[349px]:col-span-1":""}`}><Icon size={18} className="shrink-0 text-violet-300"/><span className="min-w-0"><strong className="block text-xs">{item.title}</strong><span className="block text-[10px] text-ink-muted">{item.description}</span></span><ChevronRight size={14} className="shrink-0 text-violet-300"/></button>;})}</div>:<p className="py-3 text-xs text-ink-muted">Nenhum módulo corresponde à busca. Confira o termo.</p>}
+        const Icon=ICONS[item.icon];return <button key={item.id} type="button" onClick={()=>navigateToOther(item.href)} className={`flex min-h-[70px] min-w-0 items-center gap-2 rounded-2xl border border-surface-border bg-surface p-3 text-left ${isTrailingGridItemSTB(index,searchHits.length)?"col-span-2 max-[349px]:col-span-1":""}`}><Icon size={18} className="shrink-0 text-sky-300"/><span className="min-w-0"><strong className="block text-xs">{item.title}</strong><span className="block text-[10px] text-ink-muted">{item.description}</span></span><ChevronRight size={14} className="shrink-0 text-ink-muted"/></button>;})}</div>:<p className="py-3 text-xs text-ink-muted">Nenhum módulo corresponde à busca. Confira o termo.</p>}
     </section>:<>
       {favorites.length>0?<section aria-label="Módulos fixados" className="space-y-2">
         <div className="flex items-center justify-between gap-2"><div><h3 className="flex items-center gap-1.5 text-[13px] font-semibold"><Star size={15} className="text-amber-300"/>Favoritos</h3><p className="mt-0.5 text-[10px] text-ink-muted">Mesmos favoritos do Explorar</p></div>
@@ -164,7 +164,7 @@ export function HealthHubLauncherR5({userId,personId,onOpenPersonalSection}:{use
         </button>;})}</div>
       </section>:null}
       <section aria-label="Explorar todas as áreas" className="space-y-2">
-        <button type="button" onClick={()=>navigateToOther("/saude/mapa")} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border border-violet-300/20 bg-violet-300/[.045] px-3 text-left text-xs font-semibold text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"><span className="flex items-center gap-2"><LayoutGrid size={17} aria-hidden="true"/>Ver todas as áreas de saúde</span><ChevronRight size={17} aria-hidden="true"/></button>
+        <button type="button" onClick={()=>navigateToOther("/saude/mapa")} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border border-emerald-300/20 bg-emerald-300/[.045] px-3 text-left text-xs font-semibold text-emerald-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span className="flex items-center gap-2"><LayoutGrid size={17} aria-hidden="true"/>Ver todas as áreas de saúde</span><ChevronRight size={17} aria-hidden="true"/></button>
       </section>
     </>}
   </section>;

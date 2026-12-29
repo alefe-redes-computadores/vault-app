@@ -21,6 +21,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { useReturnContext } from "@/hooks/useReturnContext";
 
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -264,6 +265,7 @@ function TratamentoContent() {
   const { trigger } = useHapticFeedback();
 
   const router = useRouter();
+  const { goBack } = useReturnContext("/saude/tratamentos");
 
   const searchParams = useSearchParams();
 
@@ -739,7 +741,7 @@ function TratamentoContent() {
 
         <button
           type="button"
-          onClick={() => router.replace("/saude/tratamentos")}
+          onClick={() => goBack()}
           className="mt-5 rounded-full bg-ice px-5 py-2.5 text-sm font-semibold text-void"
         >
           Voltar
@@ -843,9 +845,7 @@ function TratamentoContent() {
                 onClick={() => {
                   trigger("vibrate");
 
-                  router.replace(
-                      "/saude/tratamentos"
-                    );
+                  goBack();
                 }}
                 aria-label="Voltar"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-ink-primary transition-transform active:scale-95"

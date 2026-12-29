@@ -7,6 +7,7 @@ import {
   supplyDays,
 } from "./rules";
 import { supplyDossier } from "./knowledge";
+import type { SupplyPrescriptionEvidence } from "./prescription-evidence";
 export function withdrawalSourceNote(
   withdrawal: Retirada,
   renewals: Renovacao[],
@@ -40,7 +41,8 @@ export function withdrawalPreparation(
   med: Medicamento | undefined,
   data: SupplyData,
   documents: Document[],
-  today: string
+  today: string,
+  evidence?: SupplyPrescriptionEvidence
 ) {
   const empty = {
     process: null,
@@ -50,6 +52,8 @@ export function withdrawalPreparation(
     tone: "neutral",
     recipe: null as string | null,
     linked: false,
+    prescriptionLinked: false,
+    needsPrescription: Boolean(r.exige_nova_receita),
   };
   if (
     !med ||
@@ -87,6 +91,7 @@ export function withdrawalPreparation(
   if (!process || !cycle) return empty;
   const check = supplyChecklist(process, cycle, med, r, data, documents, today),
     dossier = supplyDossier(process, cycle, med, data, documents, today, r);
+  const hasPrescriptionEvidence=Boolean(evidence?.candidates.length);
   const pending: string[] = [
     ...new Set(
       dossier.missing.map((x) =>
@@ -95,7 +100,7 @@ export function withdrawalPreparation(
           : x.tipo === "formulario"
           ? "Formulário de Dor Crônica"
           : x.tipo === "receita"
-          ? "Receita do processo"
+          ? hasPrescriptionEvidence ? "Receita do processo · conferir vínculo do documento cadastrado" : "Receita do processo"
           : "LME"
       )
     ),
@@ -103,7 +108,7 @@ export function withdrawalPreparation(
   if (check.needsLme && !check.lmeReady && !pending.includes("LME"))
     pending.push("LME");
   if (check.needsPrescription && !check.prescriptionReady)
-    pending.push("Receita desta retirada");
+    pending.push(hasPrescriptionEvidence ? "Receita desta retirada · conferir vínculo do documento cadastrado" : "Receita desta retirada");
   const days = validSupplyDate(r.data) ? supplyDays(today, r.data) : null;
   const waiting = !check.covered && cycle.status === "protocolado";
   return {
@@ -127,5 +132,7 @@ export function withdrawalPreparation(
         : "ready",
     recipe: dossier.prescriptionModel,
     linked: r.fornecimento_ciclo_id === cycle.id,
+    prescriptionLinked: check.prescriptionReady,
+    needsPrescription: check.needsPrescription,
   };
 }

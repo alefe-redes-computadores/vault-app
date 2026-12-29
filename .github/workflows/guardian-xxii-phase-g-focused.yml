@@ -1,11 +1,14 @@
 name: Guardian XXII — targeted candidate contracts
+# Non-circular DC15 SHA certification: runs on engineering branches and exact `main` merge SHAs
+# (and workflow_dispatch on exact SHA) with contents:read only and zero keystore/signing access.
 on:
   push:
-    branches: [engineering/guardian-xxii-phase-g]
+    branches: [main, engineering/guardian-xxii-phase-g, engineering/guardian-xxii-p0-authority, engineering/guardian-xxiii-phase-h]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: guardian-xxii-phase-g
+  group: guardian-xxii-phase-g-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   focused:
@@ -31,16 +34,33 @@ jobs:
         run: |
           set -uo pipefail
           failures=0
-          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
+          for test in scripts/test-vault-ce13-acquisition-dexie.cjs scripts/macro02-activation-lab/p0-treatment-relational-dexie.cjs scripts/macro02-activation-lab/p0-site-relational-dexie.cjs scripts/macro02-activation-lab/p0-legacy-update-recovery-dexie.cjs scripts/macro02-activation-lab/p0-isolated-continuity-dexie.cjs scripts/macro02-activation-lab/device-authority-r5.cjs scripts/test-today-device-check.cjs scripts/test-vault-experience-authority-ui.cjs scripts/test-guardian-xxi-care.cjs scripts/test-bottom-nav-entry.cjs scripts/test-v310-sync-offline-continuity.cjs; do
             echo "::group::$test"
             node "$test" || failures=1
             echo "::endgroup::"
           done
           VAULT_XXII_INDEPENDENT_FIXTURE=1 node scripts/test-vault-ce13-acquisition-dexie.cjs || failures=1
           exit "$failures"
+      - name: Phase H systemic regression contracts
+        if: ${{ !cancelled() && (github.ref_name == 'engineering/guardian-xxiii-phase-h' || github.ref_name == 'main') }}
+        run: |
+          set -uo pipefail
+          failures=0
+          for test in scripts/test-vault-macro02-residual-transaction.cjs scripts/test-vault-macro02-stability-reconciliation.cjs scripts/test-context-continuity-360.cjs scripts/test-v104-withdrawal-experience-contract.mjs scripts/test-v237-medication-care-path.cjs scripts/test-v246-journey-memory-notification-avatar.cjs scripts/test-v218-overdue-access-avatar.cjs scripts/test-vault-m129-manufacturer-360.cjs scripts/test-v215-prescription-archive-withdrawal-avatar.cjs scripts/test-v203-access-reschedule.cjs scripts/test-vault-m66-sync-reliability.cjs scripts/test-v272-avatar-supply-dose-resilience.cjs scripts/test-guardian-xxiii-terminal-feedback.cjs scripts/test-guardian-xxiii-receipt-navigation.cjs scripts/test-guardian-xxiii-shared-supply.cjs scripts/test-guardian-xxiii-feedback-width.cjs scripts/test-v102-health-supply-contract.mjs scripts/test-guardian-xxiii-native-cancellation.cjs scripts/test-guardian-xxiii-document-reminders.cjs scripts/test-xxiv-conformance-core.cjs scripts/test-xxiv-native-field-contract.cjs scripts/test-xxiv-shared-lifecycle.cjs scripts/test-h01-stack.cjs scripts/test-phase-h-terminal-hf.cjs scripts/test-local-fonts-resilience.cjs scripts/test-vd01-vd06-document-integrity.cjs scripts/test-gv01-gv06-batch-unit.cjs scripts/test-gv03-batch-wave-behavioral.cjs scripts/test-gold-o4-render.cjs scripts/test-unit-memory-behavioral.cjs scripts/test-vlt-603-private-storage.cjs scripts/test-vlt-g03-startup-diagnostics.cjs scripts/hml/verify-contract-layers.cjs scripts/test-constitutional-q01-q12.cjs; do
+            echo "::group::$test"
+            node "$test" || failures=1
+            echo "::endgroup::"
+          done
+          exit "$failures"
+      - name: P0 cumulative release gates on the isolated hotfix
+        if: ${{ !cancelled() && github.ref_name == 'engineering/guardian-xxii-p0-authority' }}
+        run: node scripts/fastlane-aggregate-release-m150-p3.cjs
       - name: Existing isolated PostgreSQL R7 contract with independent receipt
         if: ${{ !cancelled() }}
-        run: bash scripts/macro02-activation-lab/run-active-r7-pg.sh
+        run: |
+          set -euo pipefail
+          bash scripts/macro02-activation-lab/test-pg17-lab-image-source.sh
+          bash scripts/macro02-activation-lab/run-active-r7-pg.sh
       - name: TypeScript
         if: ${{ !cancelled() }}
         run: node node_modules/typescript/bin/tsc --noEmit

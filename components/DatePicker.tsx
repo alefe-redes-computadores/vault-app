@@ -1,10 +1,11 @@
 "use client";
 
-import { forwardRef, useEffect, useId, useState } from "react";
+import { forwardRef, useRef, useId, useState } from "react";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import "./vault-calendar.css";
-import { Calendar as CalendarIcon } from "lucide-react";
+import { Calendar as CalendarIcon, X as ClearIcon } from "lucide-react";
 import { ptBR } from "date-fns/locale";
 import { format, parse, isValid } from "date-fns";
 
@@ -17,31 +18,41 @@ interface CustomDatePickerProps {
   onChange: (date: string) => void;
   placeholder?: string;
   required?: boolean;
+  clearable?: boolean;
   error?: string;
   className?: string;
 }
 
 const CustomInput = forwardRef<
   HTMLInputElement,
-  { value?: string; onClick?: () => void; placeholder?: string; disabled?: boolean; id?:string; ariaLabel?:string }
->(({ value, onClick, placeholder, disabled, id, ariaLabel }, ref) => (
+  { value?: string; onClick?: () => void; placeholder?: string; disabled?: boolean; id?:string; ariaLabel?:string; vaultRequired?:boolean; vaultErrorId?:string; onVaultClear?:()=>void }
+>(({ value, onClick, placeholder, disabled, id, ariaLabel, vaultRequired, vaultErrorId, onVaultClear }, ref) => (
   <div className="relative">
     <input
       ref={ref}
       id={id}
       aria-label={ariaLabel}
+      aria-required={vaultRequired || undefined}
+      aria-invalid={vaultErrorId ? true : undefined}
+      aria-describedby={vaultErrorId}
       disabled={disabled}
       type="text"
       value={value || ""}
       onClick={onClick}
       readOnly
       placeholder={placeholder || "Selecione uma data"}
-      className="w-full cursor-pointer rounded-2xl border border-surface-border/50 bg-surface-raised px-4 py-3 pr-10 text-ink-primary placeholder:text-ink-muted focus:border-emerald-400/50 focus:outline-none transition-colors"
+      className={`w-full cursor-pointer rounded-2xl border border-surface-border/50 bg-surface-raised px-4 py-3 ${onVaultClear&&value?"pr-14":"pr-10"} text-ink-primary placeholder:text-ink-muted focus:border-emerald-400/50 focus:outline-none transition-colors`}
     />
-    <CalendarIcon
-      size={17}
-      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
-    />
+    {onVaultClear && value && !disabled ? (
+      <button type="button" aria-label={`Limpar ${ariaLabel || "data"}`} className="absolute right-1 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-xl text-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice" onClick={event=>{event.stopPropagation();event.currentTarget.parentElement?.querySelector("input")?.focus();onVaultClear();}}>
+        <ClearIcon size={17} aria-hidden="true" />
+      </button>
+    ) : (
+      <CalendarIcon
+        size={17}
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+      />
+    )}
   </div>
 ));
 CustomInput.displayName = "CustomInput";
@@ -52,21 +63,17 @@ export function CustomDatePicker({
   onChange,
   placeholder,
   required,
+  clearable=false,
   error,
   className,
   minDate, maxDate, disabled,
 }: CustomDatePickerProps) {
   const inputId=useId();
+  const errorId=error ? inputId+"-error" : undefined;
   const [calendarOpen, setCalendarOpen] = useState(false);
-  // M3 P1: Escape fecha o calendário compartilhado sem mexer na data.
-  useEffect(() => {
-    if (!calendarOpen) return;
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); setCalendarOpen(false); }
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, [calendarOpen]);
+  const calendarRoot=useRef<HTMLDivElement>(null);
+  useModalGuard({open:calendarOpen,dialogRef:calendarRoot,layerRef:calendarRoot,onClose:()=>setCalendarOpen(false),
+    initialFocus:()=>calendarRoot.current?.querySelector<HTMLInputElement>("input")?.focus({preventScroll:true})});
   const parsedDate = value ? parse(value, "yyyy-MM-dd", new Date()) : null;
   const selectedDate = parsedDate && isValid(parsedDate) ? parsedDate : null;
 
@@ -82,7 +89,7 @@ export function CustomDatePicker({
   };
 
   return (
-    <div className={className}>
+    <div ref={calendarRoot} className={className} style={calendarOpen?{position:"relative"}:undefined}>
       {label && (
         <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink-primary">
           {label} {required && <span className="text-coral">*</span>}
@@ -104,8 +111,8 @@ export function CustomDatePicker({
         locale={ptBR}
         dateFormat="dd/MM/yyyy"
         placeholderText={placeholder || "Selecione a data"}
-        customInput={<CustomInput ariaLabel={label||"Data"} />}
-        popperClassName="!z-50"
+        customInput={<CustomInput ariaLabel={label||"Data"} vaultRequired={required} vaultErrorId={errorId} onVaultClear={clearable?()=>handleChange(null):undefined} />}
+        popperClassName="vault-calendar-popper"
         calendarClassName={`
           vault-calendar !rounded-2xl !border !border-surface-border/50 !bg-surface !shadow-vault
           [&_.react-datepicker__triangle]:!hidden
@@ -139,7 +146,7 @@ export function CustomDatePicker({
         yearDropdownItemNumber={100}
       />
 
-      {error && <p className="mt-1 text-xs text-coral">{error}</p>}
+      {error && <p id={errorId} role="alert" className="mt-1 text-xs text-coral">{error}</p>}
     </div>
   );
 }

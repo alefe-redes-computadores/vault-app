@@ -26,3 +26,11 @@ export function applyCareLooseDraftCheckpoint(rows:CareLooseDraft[],id:string,pa
  if(JSON.stringify(row.paused)===JSON.stringify(paused)&&looseDraftSlot(row)===looseDraftSlot(next))return rows;
  return rows.map(item=>item.id===id?next:item);
 }
+
+/** Resume dismissal belongs to unfinished drafts, not the empty dose set.
+ * Only a digest is persisted by the discovery hook. */
+export function careDraftResumeSignature(rows:readonly CareLooseDraft[],scope:ReviewScopeR3):string {
+ if(!scope.user_id||!scope.person_id)return "";
+ const owned=rows.filter(row=>row.id&&row.scope.user_id===scope.user_id&&row.scope.person_id===scope.person_id&&(row.status==="draft"||row.status==="reviewed"));
+ return owned.length?JSON.stringify([scope.user_id,scope.person_id,owned.map(row=>[row.id,row.medicationId,row.day,row.hour,row.status]).map(row=>JSON.stringify(row)).sort()]):"";
+}

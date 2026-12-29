@@ -57,3 +57,24 @@ export function isExplicitPrescriptionDocument(doc: Document | null | undefined,
   if(doc.metadata?.medicamento_id&&doc.metadata.medicamento_id!==med.id)return false;
   return Boolean((doc.id===med.document_id||doc.entidade_tipo==="medicamento"&&doc.entidade_id===med.id||doc.metadata?.medicamento_id===med.id)&&med.dosagem?.trim()&&doc.metadata?.dosage===med.dosagem);
 }
+
+/** A separate private acquisition contextualizes an open public commitment.
+ * Never infer replacement, stock balance, authorization or document reuse. */
+export function recordedPrivateAcquisitionSinceWithdrawal(med: Medicamento, withdrawal: Retirada, rows: readonly Renovacao[], today: string): Renovacao | null {
+  const civil=(value:unknown):value is string=>{
+    if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+    const date=new Date(value+"T12:00:00Z");
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+  };
+  if(!med.id||!med.user_id||!med.person_id||!withdrawal.id||withdrawal.tipo!=="sus"||
+     withdrawal.status!=="agendada"||withdrawal.realizada_em||withdrawal.renovacao_realizada_id||
+     withdrawal.user_id!==med.user_id||withdrawal.person_id!==med.person_id||withdrawal.medicamento_id!==med.id||
+     !civil(withdrawal.data)||!civil(today)||withdrawal.data>today)return null;
+  const owned=rows.filter(r=>r.id&&r.user_id===med.user_id&&r.person_id===med.person_id&&r.medicamento_id===med.id);
+  const counts=new Map<string,number>();for(const r of owned)counts.set(r.id!,(counts.get(r.id!)??0)+1);
+  return owned.filter(r=>counts.get(r.id!)===1&&r.tipo_aquisicao==="comprado"&&
+    (!r.medicamento_dosagem||r.medicamento_dosagem===med.dosagem)&&
+    civil(r.data_aquisicao)&&r.data_aquisicao>=withdrawal.data&&r.data_aquisicao<=today&&
+    typeof r.quantidade==="number"&&Number.isFinite(r.quantidade)&&r.quantidade>0&&
+    !isFutureAcquisition(r,today)).sort((a,b)=>b.data_aquisicao!.localeCompare(a.data_aquisicao!)||a.id!.localeCompare(b.id!))[0]??null;
+}

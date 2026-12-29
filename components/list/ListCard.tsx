@@ -143,7 +143,7 @@ export function ListCard({
               className={`absolute inset-0 z-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:bg-ice/[0.035]`}
             />
             <div
-              className={`pointer-events-none relative z-10 w-full text-left ${medicationFlow ? "grid grid-cols-[40px_minmax(0,1fr)] items-start gap-x-2" : "flex items-start"} [&_button]:pointer-events-auto [&_button]:relative [&_button]:z-20 ${
+              className={`vault-list-card-interactive-content pointer-events-none relative z-10 w-full text-left ${medicationFlow ? "grid grid-cols-[40px_minmax(0,1fr)] items-start gap-x-2" : "flex items-start"} ${
                 medicationFlow ? "" : isCompact ? "gap-2.5" : "gap-3.5"
               } ${contentClassName}`}
             >

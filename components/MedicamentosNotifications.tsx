@@ -18,11 +18,13 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { useMedicamentos } from "@/hooks/useMedicamentos";
 import { sugerirRenovacao } from "@/lib/health-insights";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
-import { indexScheduledWithdrawals, medicationAccessAction, medicationAccessAlertTitle, withdrawalDueState } from "@/lib/medication-access-action";
+import { indexScheduledWithdrawalsByOwner, medicationWithdrawalKey, medicationAccessAction, medicationAccessAlertTitle, withdrawalDueState } from "@/lib/medication-access-action";
 import { useRetiradas } from "@/hooks/useRetiradas";
 import { useLocalDay } from "@/hooks/useLocalDay";
 import { useRenovacoes } from "@/hooks/useRenovacoes";
 import { decideMedicationCarePath } from "@/lib/health-intelligence/medication-care-decision";
+import { recordedPrivateAcquisitionSinceWithdrawal } from "@/lib/health-supply/renewal-event";
+import { indexClosedSUSMirrorDaysM2 } from "@/lib/careflow-m2/withdrawal-coherence";
 
 export function MedicamentosNotifications() {
   const { trigger } = useHapticFeedback();
@@ -34,7 +36,8 @@ export function MedicamentosNotifications() {
   const { renovacoes = [] } = useRenovacoes();
   const prescriptionDocumentsContinuity = useDocuments();
   const prescriptionLinksContinuity=useOptionalHealthIntelligence()?.context?.prescriptionLinks;
-  const scheduledWithdrawals = useMemo(() => indexScheduledWithdrawals(retiradas), [retiradas]);
+  const scheduledWithdrawals = useMemo(() => indexScheduledWithdrawalsByOwner(retiradas), [retiradas]);
+  const closedMirrorDays=useMemo(()=>indexClosedSUSMirrorDaysM2(retiradas),[retiradas]);
   const renewalsByMedication = useMemo(() => {
     const index = new Map<string, typeof renovacoes>();
     for (const renewal of renovacoes) {
@@ -69,18 +72,19 @@ export function MedicamentosNotifications() {
     };
 
     medicamentos.forEach((med: any) => {
-      const rawWithdrawal = scheduledWithdrawals.get(med.id);
+      const rawWithdrawal = scheduledWithdrawals.get(medicationWithdrawalKey(med)??"");
       const decision = decideMedicationAlerts({medication:med,withdrawals:rawWithdrawal?[rawWithdrawal]:[],today});
       const pendingWithdrawal = decision.withdrawal;
       const withdrawalState = withdrawalDueState(pendingWithdrawal, today);
       if (pendingWithdrawal && (withdrawalState === "overdue" || withdrawalState === "today")) {
         const overdue = withdrawalState === "overdue";
+        const privateRecord=recordedPrivateAcquisitionSinceWithdrawal(med,pendingWithdrawal,renewalsByMedication.get(med.id)??[],today);
         addAlert({
           id: med.id,
           tipo: "withdrawal",
           urgencia: overdue ? "pendente" : "hoje",
           titulo: overdue ? "Retirada atrasada" : "Retirada hoje",
-          descricao: `${med.nome}: compromisso ${overdue ? "não concluído" : "agendado"}. Concluir, reagendar ou encerrar.`,
+          descricao: privateRecord ? `${med.nome}: aquisição particular registrada; compromisso público continua em aberto. Confira a retirada.` : `${med.nome}: compromisso ${overdue ? "não concluído" : "agendado"}. Concluir, reagendar ou encerrar.`,
           data: pendingWithdrawal.data,
           href: `/saude/retiradas/detalhes?id=${encodeURIComponent(pendingWithdrawal.id!)}&return_to=${encodeURIComponent("/")}`,
           actionLabel: "Abrir retirada",
@@ -95,7 +99,7 @@ export function MedicamentosNotifications() {
       // renovação considerando também estoque e contexto.
       const renovacaoInsight =
         sugerirRenovacao(
-          med
+          med, closedMirrorDays
         );
       const stock = getClinicalStockSnapshot(med);
       const careDecision = decideMedicationCarePath({
@@ -122,7 +126,7 @@ export function MedicamentosNotifications() {
           renovacaoInsight,
           med.id,
           "/",
-          { tipoUso: med.tipo_uso, tipoAquisicao: med.tipo_aquisicao, scheduledWithdrawalId: scheduledWithdrawals.get(med.id)?.id }
+          { tipoUso: med.tipo_uso, tipoAquisicao: med.tipo_aquisicao, scheduledWithdrawalId: rawWithdrawal?.id }
         );
 
         const dataPlanejada = action?.kind === "prescription" && med.lembrete_receita_modo ===
@@ -170,7 +174,7 @@ export function MedicamentosNotifications() {
         },
         med.id,
         "/",
-        { tipoUso: med.tipo_uso, tipoAquisicao: med.tipo_aquisicao, scheduledWithdrawalId: scheduledWithdrawals.get(med.id)?.id }
+        { tipoUso: med.tipo_uso, tipoAquisicao: med.tipo_aquisicao, scheduledWithdrawalId: rawWithdrawal?.id }
       );
 
       const stockPlanAlreadyExists = careDecision.stage === "acquisition_planned" || careDecision.stage === "withdrawal_planned";
@@ -179,11 +183,11 @@ export function MedicamentosNotifications() {
           id: med.id,
           tipo: "estoque",
           urgencia: sos && stock.state !== "negative" ? "proxima" : "pendente",
-          titulo: careDecision.stage === "acquisition_needed" ? "Receita pronta · falta adquirir" : stockAction.cta === "Ver retirada pendente" ? "Retirada pendente" : "Sem estoque",
+          titulo: careDecision.stage === "acquisition_needed" ? "Reposição a conferir" : stockAction.cta === "Ver retirada pendente" ? "Retirada pendente" : "Sem estoque",
           descricao:
             stock.state === "negative"
               ? `${med.nome} está com saldo negativo e precisa de conferência`
-              : `${med.nome} acabou`,
+              : `${med.nome}: saldo registrado zerado. ${careDecision.stage === "acquisition_needed" ? careDecision.explanation : "Confira a reposição."}`,
           data: sos ? "Revisar necessidade" : "Revisar reposição",
           href: careDecision.stage === "acquisition_needed" ? careDecision.actionHref : stockAction.href,
           actionLabel: careDecision.stage === "acquisition_needed" ? careDecision.actionLabel : stockAction.label,
@@ -227,7 +231,7 @@ export function MedicamentosNotifications() {
     });
 
     return { alertas: itensAlerta };
-  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas, prescriptionLinksContinuity]);
+  }, [medicamentos, scheduledWithdrawals, today, renewalsByMedication, prefsRevision, prescriptionDocumentsContinuity, retiradas, prescriptionLinksContinuity, closedMirrorDays]);
 
   if (alertas.length === 0) return null;
 

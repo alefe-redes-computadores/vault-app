@@ -54,7 +54,7 @@ const center = expand(HomeCommandCenter({ gastoMes: 20, diferencaMes: -2, totalR
 const primary = nodes(center).filter(n => n.type === 'button' && /^(Medicamentos|Retiradas de medicamentos|Fornecimento SUS e documentos)/.test(text(n).trim()));
 check(primary.length === 3, 'Operational routes stay mounted and navigable in their documented sections');
 primary.forEach(n => n.props.onClick());
-assert.deepEqual(routes, ['/saude/medicamentos', '/saude/retiradas', '/saude/fornecimento']); checks++;
+assert.deepEqual(routes, ['/saude/medicamentos?return_to=%2F', '/saude/retiradas?return_to=%2F', '/saude/fornecimento?return_to=%2F']); checks++;
 check(haptics.length === 3, 'Every operational route retains haptic feedback');
 check(nodes(center).some(n => n.props.id === 'home-organizacao'), 'Organization anchor preserved');
 const { HomeClinicalAreaTile } = load('components/home/HomeClinicalAreaTile.tsx');
@@ -74,6 +74,10 @@ for (const [scheduled, completed, progress, expected] of [[0,0,100,0],[5,2,40,40
   const action = nodes(hero).find(n => n.type === 'button'); action.props.onClick();
   check(opened === 1 && action.props['aria-label'].includes('Revisar doses'), 'Hero uses explicit review action and delegates without writing');
 }
+const quiet = HomeDailyHero({eyebrow:'Rotina',title:'Hoje',description:'Resumo',color:'#ff6b57',scheduled:0,completed:0,progress:0,onOpen:()=>{}});
+check(!text(quiet).includes('Revisar doses')&&!text(quiet).includes('Abrir rotina de doses'),'Quiet Home has no redundant text CTA');
+const unavailable = HomeDailyHero({eyebrow:'Rotina',title:'Hoje',description:'Resumo',color:'#ff6b57',scheduled:0,completed:0,progress:0,unavailable:true,onOpen:()=>{}});
+check(!nodes(unavailable).some(n=>n.props.role==='progressbar')&&text(unavailable).includes('Confirmando a rotina'),'Unavailable is not zero progress');
 const { HomeAttentionRail } = load('components/home/HomeAttentionRail.tsx');
 const alerts = [{id:'one'}, {id:'two'}, {id:'three'}];
 let toggled = 0;

@@ -1,8 +1,12 @@
+import type {GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
+import {findSimilarDocuments,findClinicalGalleryCandidates,assertDocumentSimilarityApproval,DOCUMENT_REVIEW_CHANGED,type SimilarDocumentScope,type SimilarDocumentDraft,type SimilarDocumentApproval} from "@/lib/health-documents/similar-document-review";
 import {prepareMacro02ClinicalWrite} from "@/lib/sync/macro02-authority";
 import {runMacro02ResidualWrite} from "@/lib/sync/macro02-residual-write";
 import {RESIDUAL_TABLES} from "@/lib/dose-premium/cutover-metadata-batch";
+import {queuedDocumentReferenceRX04} from "@/lib/dose-premium/rx04-current-pointer";
 import {planClinicalAttachmentNames,preserveClinicalAttachmentNames} from "@/lib/health-documents/attachment-presentation-names";
 import { getLocalFirstAuthUser } from "@/lib/supabase/local-auth";
+import {rememberDocumentCleanupH,forgetDocumentCleanupH} from "@/lib/health-reminders/document-expiry-cleanup-h";
 // lib/repositories/documents.ts
 
 import {
@@ -574,9 +578,10 @@ async function reconcileDocumentExpiryNotification(
       document.type ===
         "receita";
 
+    const scope={userId:document.user_id,personId:document.person_id};
     if(isHealthPrescription){
-      await cancelDocumentExpiryNotification(documentId);
-      if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+      try{await cancelDocumentExpiryNotification(documentId,scope);}
+      finally{if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));}
       return;
     }
     const isPersonalDocument =
@@ -617,9 +622,7 @@ async function reconcileDocumentExpiryNotification(
       typeof expiryDate !==
         "string"
     ) {
-      await cancelDocumentExpiryNotification(
-        documentId
-      );
+      await cancelDocumentExpiryNotification(documentId,scope);
 
       return;
     }
@@ -634,7 +637,8 @@ async function reconcileDocumentExpiryNotification(
         "Documento",
       isHealthPrescription
         ? 7
-        : 30
+        : 30,
+      scope
     );
   } catch (
     error
@@ -642,10 +646,7 @@ async function reconcileDocumentExpiryNotification(
     /*
      * Uma falha do Android não desfaz o documento já salvo.
      */
-    console.error(
-      "[documentsRepository] Documento salvo, mas houve falha ao reconciliar sua notificação:",
-      error
-    );
+    if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("vault:health-reminders-attempted",{detail:{status:"incomplete"}}));
   }
 }
 
@@ -663,6 +664,25 @@ async function reconcileDocumentExpiryNotification(
 // ============================================================
 
 export const documentsRepository = {
+  /** Local candidate read; never accepts a different authenticated account. */
+  async findSimilar(scope:SimilarDocumentScope,draft:SimilarDocumentDraft){
+    const personId=requirePersonId(scope.personId);
+    const userId=await getAuthenticatedUserId();
+    if(userId!==scope.userId)throw Error("A conta ativa mudou. Confira novamente.");
+    if(draft.clinicalGalleryFileKind){
+      return db.transaction("r",[db.persons,db.documents,db.anexos_clinicos],async()=>{
+        const person=await db.persons.get(personId);
+        if(person?.user_id!==userId)throw Error("Pessoa fora da conta ativa.");
+        const [documents,legacy]=await Promise.all([
+          db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+          db.anexos_clinicos.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+        ]);
+        return findClinicalGalleryCandidates({userId,personId},draft,documents,legacy);
+      });
+    }
+    const rows=await db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray();
+    return findSimilarDocuments({userId,personId},draft,rows);
+  },
   // ==========================================================
   // LIST
   // ==========================================================
@@ -743,7 +763,7 @@ export const documentsRepository = {
   async create(
     data:
       CreateDocumentInput,
-    options?:{deferPrescriptionPromotion?:boolean}
+    options?:{deferPrescriptionPromotion?:boolean;similarityApproval?:SimilarDocumentApproval;expectedUserId?:string;requireSimilarityReview?:boolean;galleryUpload?:GalleryUploadRef}
   ): Promise<string> {
     const personId =
       requirePersonId(
@@ -752,6 +772,8 @@ export const documentsRepository = {
 
     const userId =
       await getAuthenticatedUserId();
+
+    if(options?.expectedUserId!==undefined&&userId!==options.expectedUserId)throw Error("A conta ativa mudou. Confira novamente.");
 
     const medicoId =
       normalizeOptionalId(
@@ -863,6 +885,9 @@ export const documentsRepository = {
     // canonical renewal writer. A document-only step must not enqueue a
     // second legacy medication update before that writer checks its queue.
     if(options?.deferPrescriptionPromotion&&!isMedicationPrescription(document))throw Error("Confira o documento da receita.");
+    const galleryUpload=options?.galleryUpload;
+    if(galleryUpload&&(options?.expectedUserId!==userId||document.category_id!=="pessoal"||document.type!=="outro"||docId!==galleryUpload.id||document.attachments.length!==1||document.attachments[0].id!==galleryUpload.id))throw Error("Confira o contexto do arquivo.");
+    const galleryJournal=galleryUpload?await import("@/lib/health-documents/gallery-upload-journal"):null;
     const authority=!options?.deferPrescriptionPromotion&&isMedicationPrescription(document)
       ?await prepareMacro02ClinicalWrite(userId):null;
 
@@ -872,13 +897,26 @@ export const documentsRepository = {
         db.documents,
         db.medicamentos,
         db.syncQueue,
+        ...(options?.expectedUserId!==undefined?[db.persons]:[]),
+        ...(galleryUpload?[db.table("vital_drafts")]:[]),
         ...(authority?.writer==="premium"?RESIDUAL_TABLES.filter(t=>t!=="medicamentos").map(t=>db.table(t)):[]),
+        ...(authority?.localIntent?[db.table('macro02_device_enrollment')]:[]),
       ],
       async () => {
+        if(options?.expectedUserId!==undefined){
+          const person=await db.persons.get(personId);
+          if(person?.user_id!==userId)throw Error("Pessoa fora da conta ativa.");
+        }
+        if(options?.similarityApproval||options?.requireSimilarityReview){
+          const rows=await db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray();
+          if(options.similarityApproval)assertDocumentSimilarityApproval(options.similarityApproval,{userId,personId},document,rows);
+          else if(findSimilarDocuments({userId,personId},document,rows).length)throw Error(DOCUMENT_REVIEW_CHANGED);
+        }
         if(options?.deferPrescriptionPromotion){
           const med=await db.medicamentos.get(document.entidade_id!);
           if(!med||med.user_id!==userId||med.person_id!==personId||document.metadata?.medicamento_id!==med.id||document.metadata?.dosage!==med.dosagem)throw Error("Confira o medicamento da receita.");
         }
+        if(galleryUpload&&await db.syncQueue.where("chave").equals("documents:"+docId).first())throw Error("Confira o envio existente antes de salvar.");
         await db.documents.add(
           document
         );
@@ -893,6 +931,7 @@ export const documentsRepository = {
           }
         );
 
+        if(galleryUpload&&galleryJournal)await galleryJournal.consumeGalleryUpload(galleryUpload,{userId,personId},"pessoal",docId,document.attachments[0].url);
         if(authority){
           // The document and its ordinary outbox already exist in this outer
           // transaction. The existing clinical writer snapshots them unchanged
@@ -946,7 +985,8 @@ export const documentsRepository = {
     id: string,
     personId: string,
     data:
-      UpdateDocumentInput
+      UpdateDocumentInput,
+    review?:{id:string;revision?:string;approval?:SimilarDocumentApproval;assertCurrent?:()=>void}
   ): Promise<string> {
     const safeId =
       requireDocumentId(
@@ -1208,16 +1248,25 @@ export const documentsRepository = {
         if(!fresh||fresh.user_id!==userId||fresh.person_id!==safePersonId||fresh.updated_at!==existing.updated_at)
           throw Error("O documento mudou. Confira novamente antes de salvar.");
         const proposed={...fresh,...payload};
+        if(review){
+          review.assertCurrent?.();
+          if(review.id!==safeId||review.revision!==fresh.updated_at)throw Error(DOCUMENT_REVIEW_CHANGED);
+          const peers=await db.documents.where("person_id").equals(safePersonId).filter(row=>row.user_id===userId&&row.id!==safeId).toArray();
+          if(review.approval)assertDocumentSimilarityApproval(review.approval,{userId,personId:safePersonId},proposed,peers);
+          else if(findSimilarDocuments({userId,personId:safePersonId},proposed,peers).length)throw Error(DOCUMENT_REVIEW_CHANGED);
+        }
         const identity=(d:Document)=>JSON.stringify([d.category_id,d.type,d.entidade_tipo,d.entidade_id,d.vault_id,
           d.metadata?.medicamento_id,d.metadata?.dosage,d.metadata?.prescription_date]);
         const urls=new Set(proposed.attachments?.map(file=>file.url));
         const removed=fresh.type==="receita"&&fresh.attachments?.some(file=>!urls.has(file.url));
         if(removed||identity(fresh)!==identity(proposed)){
+          if((await db.syncQueue.toArray()).some(q=>queuedDocumentReferenceRX04(q.payload,safeId)))throw Error("Aguarde a confirmação dos vínculos pendentes antes de alterar este documento.");
           for(const table of [db.medicamentos,db.renovacoes,db.fornecimento_documentos,db.exames,db.consultas,db.cirurgias]){
             if(await table.where("document_id").equals(safeId).first())
               throw Error("Este documento está vinculado ao cuidado. Preserve o original e vincule uma nova versão.");
           }
         }
+        review?.assertCurrent?.();
         const updated =
           await db.documents.update(
             safeId,
@@ -1258,6 +1307,7 @@ export const documentsRepository = {
               false,
           }
         );
+        review?.assertCurrent?.();
       }
     );
 
@@ -1363,6 +1413,7 @@ export const documentsRepository = {
           await db.cirurgias.where("document_id").equals(safeId).count()){
           throw Error("Este documento está vinculado ao cuidado. Preserve o histórico e revise os vínculos antes de excluí-lo.");
         }
+        if((await db.syncQueue.toArray()).some(q=>queuedDocumentReferenceRX04(q.payload,safeId)))throw Error("Aguarde a confirmação dos vínculos pendentes antes de excluir este documento.");
 
         // A legacy creation may already exist remotely after a lost response.
         // Keep its full local record until a comparison base can be proven.
@@ -1398,15 +1449,22 @@ export const documentsRepository = {
       }
     );
 
+    // The write and outbox are already committed. Persist a device-only
+    // retry intent before waking remote sync; do not turn native failure into
+    // an apparent failure of the document deletion.
+    const reminderScope={userId,personId:safePersonId,documentId:safeId};
+    rememberDocumentCleanupH(reminderScope);
     solicitarProcessamentoSync();
-
-    /*
-     * O documento já não existe localmente. Seu lembrete
-     * também precisa desaparecer do Android.
-     */
-    await cancelDocumentExpiryNotification(
-      safeId
-    );
+    try {
+      await cancelDocumentExpiryNotification(safeId,reminderScope);
+      forgetDocumentCleanupH(reminderScope);
+    }catch{
+      if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("vault:health-reminders-attempted",{detail:{status:"incomplete"}}));
+    }finally {
+      // The document is committed locally. Canonical prescription events must
+      // reproject from persisted data rather than the old document snapshot.
+      if(typeof window!=="undefined")window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
+    }
 
     // A logical deletion is queued; it is not proof of safe physical erasure.
 
@@ -1519,3 +1577,112 @@ export const documentsRepository = {
     return safeId;
   },
 };
+
+export async function regularizeScopedDocumentAttachmentNames(personId: string): Promise<number> {
+  const safePersonId = personId.trim();
+  if (!safePersonId) return 0;
+  const { data: { user } } = await getLocalFirstAuthUser();
+  if (!user?.id) return 0;
+
+  const {
+    isGenericAttachmentName,
+    buildIntelligentAttachmentName,
+  } = await import("@/lib/health-documents/attachment-presentation-names");
+
+  const docs = await db.documents
+    .where("person_id")
+    .equals(safePersonId)
+    .filter((d) => d.user_id === user.id && Array.isArray(d.attachments) && d.attachments.length > 0)
+    .toArray();
+
+  if (!docs.length) return 0;
+  const meds = await db.medicamentos.where("person_id").equals(safePersonId).filter((m) => m.user_id === user.id).toArray();
+  const medById = new Map(meds.filter((m) => m.id).map((m) => [m.id!, m]));
+
+  let regularized = 0;
+  const now = new Date().toISOString();
+
+  for (const doc of docs) {
+    if (!doc.id) continue;
+    const med =
+      (doc.entidade_tipo === "medicamento" && doc.entidade_id ? medById.get(doc.entidade_id) : undefined) ??
+      (typeof doc.metadata?.medicamento_id === "string" ? medById.get(doc.metadata.medicamento_id) : undefined);
+
+    const dateIso =
+      (typeof doc.metadata?.prescription_date === "string" && doc.metadata.prescription_date) ||
+      (typeof doc.metadata?.data_exame === "string" && doc.metadata.data_exame) ||
+      (typeof doc.metadata?.date === "string" && doc.metadata.date) ||
+      doc.created_at?.slice(0, 10) ||
+      undefined;
+
+    let changed = false;
+    const nextAttachments = doc.attachments.map((att, index) => {
+      if (!att || att.display_name_origin === "manual") return att;
+      if (att.display_name && !isGenericAttachmentName(att.display_name)) return att;
+      if (!isGenericAttachmentName(att.name)) return att;
+
+      const intelligent = buildIntelligentAttachmentName({
+        docType: doc.type,
+        docTitle: doc.title,
+        entityName: med?.nome,
+        presentation: med?.dosagem,
+        dateIso,
+        originalName: att.original_name || att.name,
+        index,
+        total: doc.attachments.length,
+      });
+
+      if (!intelligent || intelligent === att.name || isGenericAttachmentName(intelligent)) return att;
+      changed = true;
+      return {
+        ...att,
+        original_name: att.original_name || att.name,
+        display_name: intelligent,
+        display_name_origin: "document_context_v1" as const,
+        display_name_at: now,
+      };
+    });
+
+    if (changed) {
+      try {
+        await documentsRepository.update(doc.id, safePersonId, { attachments: nextAttachments });
+        regularized++;
+      } catch {
+        // Non-blocking best-effort per document; concurrent edits stay untouched.
+      }
+    }
+  }
+
+  return regularized;
+}
+
+export async function restoreOriginalAttachmentName(
+  docId: string,
+  personId: string,
+  attachmentId: string
+): Promise<boolean> {
+  const safePersonId = personId.trim();
+  if (!safePersonId || !docId) return false;
+  const { data: { user } } = await getLocalFirstAuthUser();
+  if (!user?.id) return false;
+
+  const doc = await db.documents.get(docId);
+  if (!doc || doc.user_id !== user.id || doc.person_id !== safePersonId) return false;
+
+  let changed = false;
+  const nextAttachments = doc.attachments.map((att) => {
+    if (att.id !== attachmentId || !att.original_name) return att;
+    changed = true;
+    return {
+      ...att,
+      name: att.original_name,
+      display_name: undefined,
+      display_name_origin: undefined,
+      display_name_at: undefined,
+    };
+  });
+
+  if (!changed) return false;
+  await documentsRepository.update(docId, safePersonId, { attachments: nextAttachments });
+  return true;
+}

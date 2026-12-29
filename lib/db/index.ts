@@ -4,6 +4,8 @@ import { resolveWritableSlot } from "@/lib/dose-premium/slot-write-guard";
 import type {HealthProfile,HealthDevice} from "@/lib/health-profile/types";
 import type {SupplyProcess,SupplyCycle,SupplyItem,SupplyDocumentLink} from "@/lib/health-supply/types";
 import type { A1TreatmentPhase, A1PrescriptionLink, A1SupplyLocation } from "@/lib/clinical-a1/types";
+import type { SimilarDocumentApproval } from "@/lib/health-documents/similar-document-review";
+import type {GalleryUploadRef} from "@/lib/health-documents/gallery-upload-journal";
 // lib/db/index.ts
 
 import Dexie, {
@@ -55,7 +57,7 @@ import type { VaultLocalPdfM2 } from '@/lib/careflow-m2/pdf-library';
 import type { HealthReminderRule } from '@/lib/health-reminders/types';
 import type { HealthGoal } from '@/lib/health-goals/types';
 
-import { deleteFile } from '@/lib/supabase/storage';
+
 import { getLocalTodayISO } from '@/lib/health-utils';
 
 // ============================================================
@@ -1585,6 +1587,8 @@ class VaultDB extends Dexie {
     this.version(62).stores({
       syncQueue: "id, chave, table, operation, created_at, retry_count, failed, [payload.user_id+payload.person_id+payload.id], [payload.user_id+payload.person_id+payload.medicamento_id]",
     });
+    // Additive local evidence only. No upgrade writes, remote table or replay.
+    this.version(63).stores({macro02_legacy_recovery_archive:"id, account_id, person_id, &operation_id, state"});
 
   }
 }
@@ -1702,134 +1706,43 @@ export async function safeDeletePerson(
 // DOCUMENTS
 // ============================================================
 
+/** Legacy entry point, canonical document + outbox writer; no standalone Dexie insert. */
 export async function safeAddDocument(
   doc: Omit<
     Document,
     'id' | 'created_at' | 'updated_at' | 'synced'
-  >
+  >,
+  similarityApproval?: SimilarDocumentApproval,
+  galleryUpload?:GalleryUploadRef
 ): Promise<string> {
-  const timestamp =
-    nowIso();
-
-  const id =
-    generateId();
-
-  const full: Document = {
-    ...doc,
-
-    id,
-
-    synced:
-      false,
-
-    created_at:
-      timestamp,
-
-    updated_at:
-      timestamp,
-  };
-
-  await db.documents.add(
-    full
-  );
-
-  return id;
+  const {user_id,...input}=doc;
+  // Load on invocation, avoiding a static cycle from the database module.
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  return documentsRepository.create({...input,...(galleryUpload?{id:galleryUpload.id}:{})},{expectedUserId:user_id,requireSimilarityReview:true,similarityApproval,galleryUpload});
 }
 
-export async function safeUpdateDocument(
-  id: string,
-  changes: Partial<Document>
-): Promise<void> {
-  const document =
-    await db.documents.get(
-      id
-    );
-
-  if (!document) {
-    throw new Error(
-      'Documento não encontrado'
-    );
-  }
-
-  await db.documents.update(
-    id,
-    {
-      ...changes,
-
-      synced:
-        false,
-    }
-  );
+export async function safeUpdateDocument(id:string,changes:Partial<Document>):Promise<void>{
+  const current=await db.documents.get(id);
+  if(!current?.person_id||!current.user_id)throw Error("Confira a pessoa e a conta deste documento.");
+  if((changes.user_id!==undefined&&changes.user_id!==current.user_id)||(changes.person_id!==undefined&&changes.person_id!==current.person_id)||(changes.id!==undefined&&changes.id!==id))throw Error("Confira o documento selecionado.");
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  const patch=Object.fromEntries(Object.entries(changes).filter(([key,value])=>value!==undefined&&!["id","user_id","person_id","created_at","updated_at","synced"].includes(key)));
+  await documentsRepository.update(id,current.person_id,patch,{id,revision:current.updated_at});
 }
 
-export async function safeDeleteDocument(
-  id: string
-): Promise<void> {
-  const document =
-    await db.documents.get(
-      id
-    );
-
-  if (!document) {
-    throw new Error(
-      'Documento não encontrado'
-    );
-  }
-
-  if (
-    document.attachments &&
-    document.attachments.length >
-      0
-  ) {
-    for (
-      const attachment of
-      document.attachments
-    ) {
-      if (
-        attachment.url &&
-        !attachment.url.startsWith(
-          'blob:'
-        )
-      ) {
-        try {
-          await deleteFile(
-            attachment.url
-          );
-        } catch (error) {
-          console.error(
-            'Erro ao deletar anexo:',
-            attachment.url,
-            error
-          );
-        }
-      }
-    }
-  }
-
-  await db.documents.delete(
-    id
-  );
+export async function safeDeleteDocument(id:string):Promise<void>{
+  const current=await db.documents.get(id);
+  if(!current?.person_id||!current.user_id)throw Error("Confira a pessoa e a conta deste documento.");
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  await documentsRepository.delete(id,current.person_id);
 }
 
-export async function toggleFavorite(
-  id: string
-): Promise<void> {
-  const document =
-    await db.documents.get(
-      id
-    );
-
-  if (!document) {
-    return;
-  }
-
-  await safeUpdateDocument(
-    id,
-    {
-      is_favorite:
-        !document.is_favorite,
-    }
-  );
+export async function toggleFavorite(id:string):Promise<void>{
+  const current=await db.documents.get(id);
+  if(!current)return;
+  if(!current.person_id||!current.user_id)throw Error("Confira a pessoa e a conta deste documento.");
+  const {documentsRepository}=await import("@/lib/repositories/documents");
+  await documentsRepository.favorite(id,current.person_id);
 }
 
 // ============================================================
@@ -3326,43 +3239,37 @@ export async function safeDeleteCid(
 // ============================================================
 
 export async function safeAddAnexoClinico(
-  data: Omit<
-    AnexoClinico,
-    'id' | 'created_at' | 'updated_at' | 'synced'
-  >
+  data: Omit<AnexoClinico, 'id' | 'created_at' | 'updated_at' | 'synced'>,
+  similarityApproval?:SimilarDocumentApproval,
+  galleryUpload?:GalleryUploadRef
 ): Promise<string> {
-  const timestamp =
-    nowIso();
-
-  const id =
-    generateId();
-
-  const full:
-    AnexoClinico = {
-    ...data,
-
-    id,
-
-    user_id:
-      String(
-        data.user_id ||
-        ''
-      ),
-
-    created_at:
-      timestamp,
-
-    updated_at:
-      timestamp,
-
-    synced:
-      false,
-  };
-
-  await db.anexos_clinicos.add(
-    full
-  );
-
+  const {requireLocalFirstUserId}=await import("@/lib/supabase/local-auth");
+  const {clinicalGalleryFileKind,assertClinicalGalleryApproval}=await import("@/lib/health-documents/similar-document-review");
+  const {enfileirarOperacao,solicitarProcessamentoSync}=await import("@/lib/sync/enfileirarOperacao");
+  const userId=await requireLocalFirstUserId();
+  const personId=typeof data.person_id==="string"?data.person_id:"";
+  const title=typeof data.nome==="string"?data.nome.trim():"";
+  if(data.user_id!==userId||!personId)throw Error("Anexo fora da conta ou pessoa ativa.");
+  if(!title||typeof data.tipo!=="string"||!data.tipo.trim()||typeof data.url!=="string"||!data.url.trim())throw Error("Confira o título e o arquivo do anexo.");
+  const kind=clinicalGalleryFileKind(data.url);
+  if(!kind)throw Error("Formato de arquivo não reconhecido.");
+  const journal=galleryUpload?await import("@/lib/health-documents/gallery-upload-journal"):null;
+  const timestamp=nowIso(),id=galleryUpload?.id??generateId();
+  const full:AnexoClinico={...data,id,user_id:userId,person_id:personId,nome:title,created_at:timestamp,updated_at:timestamp,synced:false};
+  await db.transaction("rw",[db.persons,db.anexos_clinicos,db.documents,db.syncQueue,...(galleryUpload?[db.table("vital_drafts")]:[])],async()=>{
+    const person=await db.persons.get(personId);
+    if(person?.user_id!==userId)throw Error("Anexo fora da conta ou pessoa ativa.");
+    const [documents,legacy]=await Promise.all([
+      db.documents.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+      db.anexos_clinicos.where("person_id").equals(personId).filter(row=>row.user_id===userId).toArray(),
+    ]);
+    assertClinicalGalleryApproval(similarityApproval,{userId,personId},{category_id:"saude",type:"outro",title,metadata:{},clinicalGalleryFileKind:kind},documents,legacy);
+    if(galleryUpload&&await db.syncQueue.where("chave").equals("anexos_clinicos:"+id).first())throw Error("Confira o envio existente antes de salvar.");
+    await db.anexos_clinicos.add(full);
+    await enfileirarOperacao("anexos_clinicos","add",full,{dispatchSync:false});
+    if(galleryUpload&&journal)await journal.consumeGalleryUpload(galleryUpload,{userId,personId},"saude",id,full.url);
+  });
+  solicitarProcessamentoSync();
   return id;
 }
 

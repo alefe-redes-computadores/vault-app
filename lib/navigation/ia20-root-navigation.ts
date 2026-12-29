@@ -2,13 +2,13 @@
  * Pure navigation semantics only. No personal data, storage, business rules or I/O.
  * Keep existing route IDs and deep links intact while grouping their active tab.
  */
-export type Ia20RootId = "home" | "hoje" | "saude" | "documentos" | "mais";
+export type Ia20RootId = "home" | "hoje" | "saude" | "brain" | "mais";
 
 export const IA20_ROOTS: ReadonlyArray<{ id: Ia20RootId; label: string; href: string }> = [
   { id: "home", label: "Início", href: "/" },
   { id: "hoje", label: "Hoje", href: "/hoje" },
   { id: "saude", label: "Saúde", href: "/saude/minha-saude" },
-  { id: "documentos", label: "Documentos", href: "/documentos" },
+  { id: "brain", label: "Brain", href: "/inteligencia" },
   { id: "mais", label: "Mais", href: "/mais" },
 ];
 
@@ -28,8 +28,7 @@ export function ia20ActiveRoot(pathname: string): Ia20RootId | null {
   const path = normalizeIa20Route(pathname);
   if (path === "/") return "home";
   if (path === "/hoje" || path.startsWith("/hoje/")) return "hoje";
-  if (path === "/documentos" || path.startsWith("/documentos/") ||
-      path === "/saude/documentos" || path.startsWith("/saude/documentos/")) return "documentos";
+  if (path === "/inteligencia" || path.startsWith("/inteligencia/")) return "brain";
   if (path === "/mais" || path.startsWith("/mais/") || path === "/recuperacao" || path === "/recuperacao/index.html") return "mais";
   if (path === "/saude" || path.startsWith("/saude/")) return "saude";
   return null;

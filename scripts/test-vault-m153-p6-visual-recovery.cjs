@@ -25,7 +25,7 @@ ok("modal distingue caminho padrão da exceção", () => {
 });
 ok("modal preserva safe area e contraste", () => {
   assert.match(pending, /pb-\[max\(1rem,env\(safe-area-inset-bottom\)\)\]/);
-  assert.match(pending, /text-\[10px\] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro/);
+  assert.match(pending, /text-\[11px\] leading-relaxed text-ink-muted">Cada ocorrência mantém seu próprio registro/);
   assert.match(pending, /min-h-11 text-xs text-ice[^\n]*handleSelectDose\(live\)[^\n]*Revisar individualmente/);
 });
 ok("tarja regulatória é lateral, textual e clicável", () => {
@@ -71,7 +71,7 @@ ok("atenção usa superfície neutra e entidade sem banho monocromático", () =>
   assert.match(attention, /alerts\.slice\(0, 1\)/);
   assert.match(attention, /aria-expanded=\{expanded\}/);
   assert.match(alert, /case "estoque"[\s\S]*<Package size=\{17\}/);
-  assert.match(alert, /border-surface-border\/65 bg-surface/);
+  assert.match(alert, /border-surface-border\/70 bg-surface/);
   assert.doesNotMatch(alert, /borderColor:/);
 });
 ok("Brain lido deixa a primeira dobra usando autoridade existente", () => {

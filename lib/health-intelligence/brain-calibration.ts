@@ -1,5 +1,5 @@
-import type { BrainV5Alert } from "./brain-v5";
-import { brainV5IsSnoozed, brainV5Journeys } from "./brain-v5";
+import type { BrainV5Alert, BrainV5Grouping } from "./brain-v5";
+import { brainV5IsSnoozed, resolveBrainV5Journeys } from "./brain-v5";
 
 export type BrainCalibration = {
   openJourneys: number;
@@ -14,8 +14,8 @@ export type BrainCalibration = {
 };
 
 /** Measures decision support quality, never the user's health or adherence. */
-export function calibrateBrain(records: readonly BrainV5Alert[], now = new Date()): BrainCalibration {
-  const journeys = brainV5Journeys([...records]).filter(item => item.primary.state !== "resolved" && !brainV5IsSnoozed(item.primary));
+export function calibrateBrain(records: readonly BrainV5Alert[], now = new Date(), grouped?: BrainV5Grouping): BrainCalibration {
+  const journeys = resolveBrainV5Journeys(records,grouped).filter(item => item.primary.state !== "resolved" && !brainV5IsSnoozed(item.primary));
   const primaries = journeys.map(item => item.primary);
   const actionable = primaries.filter(item => item.actionability === "direct" || item.actionability === "guided").length;
   const evidenceReady = primaries.filter(item => item.evidence_quality === "strong" || item.evidence_quality === "moderate").length;

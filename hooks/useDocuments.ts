@@ -254,7 +254,8 @@ export function useDocumentActions() {
       async (
         id: string,
         data:
-          UpdateDocumentActionInput
+          UpdateDocumentActionInput,
+        review?:Parameters<typeof documentsRepository.update>[3]
       ) => {
         const personId =
           requireActivePerson();
@@ -262,7 +263,8 @@ export function useDocumentActions() {
         return documentsRepository.update(
           id,
           personId,
-          data
+          data,
+          review
         );
       },
       [

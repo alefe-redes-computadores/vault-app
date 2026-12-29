@@ -375,6 +375,10 @@ export const consultasRepository = {
       );
     }
 
+    const auth=await getLocalFirstAuthUser();
+    const ownerId=auth.data.user?.id;
+    if(!ownerId||current.user_id!==ownerId)throw new Error("Conta da consulta não corresponde à sessão ativa.");
+
     await db.transaction(
       "rw",
       [
@@ -383,6 +387,9 @@ export const consultasRepository = {
         db.syncQueue,
       ],
       async () => {
+        const live=await db.consultas.get(id);
+        if(!live||live.user_id!==ownerId||live.person_id!==safePersonId||live.updated_at!==current.updated_at)
+          throw new Error("Consulta alterada. Confira novamente antes de excluir.");
         const related = await db.fornecimento_ciclos.where("person_id").equals(safePersonId).filter(c=>c.consulta_id===id&&c.user_id===current.user_id).toArray();
         for(const c of related){
           const row={...c,consulta_id:null,updated_at:new Date().toISOString(),synced:false};

@@ -204,7 +204,7 @@ export function brainV5JourneyKey(item:BrainV5Alert){
   if (links.size === 1) return [...links][0];
   return `signal:${item.key}`;
 }
-export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
+export function brainV5Journeys(items:readonly BrainV5Alert[]):BrainV5Journey[]{
   const groups=new Map<string,BrainV5Alert[]>();
   for(const item of items)if(item.state!=="resolved"){
     const key=brainV5JourneyKey(item), bucket=groups.get(key);
@@ -221,8 +221,19 @@ export function brainV5Journeys(items:BrainV5Alert[]):BrainV5Journey[]{
   const order=new Map(rankBrainV5(journeys.map(j=>j.primary)).map((item,index)=>[item,index]));
   return journeys.sort((a,b)=>order.get(a.primary)!-order.get(b.primary)!||a.key.localeCompare(b.key));
 }
-export function brainV5DecisionBrief(items:BrainV5Alert[]){
-  const journeys=brainV5Journeys(items),open=journeys.map(x=>x.primary).filter(x=>!brainV5IsSnoozed(x));
+/** Derived only from an immutable, already scoped provider snapshot.
+ * An earlier or foreign snapshot is never authority for a new records array.
+ * No persistence, writer permission or time-sensitive result is cached. */
+export type BrainV5Grouping = Readonly<{records:readonly BrainV5Alert[];journeys:BrainV5Journey[]}>;
+export function groupBrainV5Snapshot(records:readonly BrainV5Alert[]):BrainV5Grouping{
+  return {records,journeys:brainV5Journeys(records)};
+}
+export function resolveBrainV5Journeys(records:readonly BrainV5Alert[],grouped?:BrainV5Grouping):BrainV5Journey[]{
+  return grouped?.records===records ? grouped.journeys : brainV5Journeys(records);
+}
+export function brainV5DecisionBrief(items:BrainV5Alert[],grouped?:BrainV5Grouping){
+  const journeys=resolveBrainV5Journeys(items,grouped);
+  const open=journeys.map(x=>x.primary).filter(x=>!brainV5IsSnoozed(x));
   const lanes:Record<BrainDecisionLane,number>={now:0,next:0,follow_up:0,review_data:0};
   for(const item of open)lanes[brainV5Lane(item)]++;
   // Legacy ledgers used monitoring/review_later without a date. Preserve that

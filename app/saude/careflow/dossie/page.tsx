@@ -61,15 +61,19 @@ export default function CareFlowDossierM3() {
     [limit, setLimit] = useState(40);
   const current = useRef({ uid: user?.id || "", pid: activePersonId || "" });
   current.current = { uid: user?.id || "", pid: activePersonId || "" };
-  const rows = useMemo(
+  const timeline = useMemo(
     () =>
       buildCareFlowTimelineM3(
         events,
         user?.id || "",
         activePersonId || "",
         registros,
-      ).filter((row) => enabled.includes(row.kind)),
-    [events, user?.id, activePersonId, enabled, registros],
+      ),
+    [events, user?.id, activePersonId, registros],
+  );
+  const rows = useMemo(
+    () => timeline.filter((row) => enabled.includes(row.kind)),
+    [timeline, enabled],
   );
   const visible = useMemo(() => {
     const term = q.trim().toLocaleLowerCase("pt-BR");
@@ -393,7 +397,7 @@ export default function CareFlowDossierM3() {
                     ) : null}
                     {origin(row) ? (
                       <Link
-                        href={origin(row)!}
+                        href={withReturnTarget(origin(row)!, "/saude/careflow/dossie")}
                         className="mt-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-sky-200"
                       >
                         Abrir registro de origem

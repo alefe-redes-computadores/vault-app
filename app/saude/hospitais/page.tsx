@@ -492,7 +492,7 @@ export default function HospitaisPage() {
           <ClinicalListSummary
             icon={HospitalIcon}
             eyebrow="Rede hospitalar"
-            title={`${hospitais.length} unidades disponíveis`}
+            title={`${hospitais.length} ${hospitais.length === 1 ? "unidade disponível" : "unidades disponíveis"}`}
             detail="Cadastro global; histórico sempre isolado pela pessoa ativa."
             metrics={[
               { label: "Nesta visão", value: filteredHospitais.length },

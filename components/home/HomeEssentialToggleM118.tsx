@@ -1,5 +1,5 @@
 "use client";
-import {useEffect} from "react";
+import {useEffect,useLayoutEffect} from "react";
 import {Layers3,Check} from "lucide-react";
 import {useExperiencePreferences} from "@/components/ExperiencePreferencesProvider";
 
@@ -8,7 +8,7 @@ export function HomeEssentialToggleM118(){
   const {values,ready,busy,change,temporaryHomeComplete,revealHome,clearHomeReveal}=useExperiencePreferences();
   const essential=values.home_mode==="essential";
   const effective=essential&&!temporaryHomeComplete;
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     document.documentElement.dataset.vaultHomeEssentialP6=effective?"1":"0";
     return()=>{delete document.documentElement.dataset.vaultHomeEssentialP6;};
   },[effective]);

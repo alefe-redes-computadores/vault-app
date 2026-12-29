@@ -128,16 +128,13 @@ export function SyncStatusIndicator({
     !online
   ) {
     return (
-      <div className="flex items-center gap-1.5 text-amber-400">
-        <CloudOff
-          size={
-            14
-          }
-        />
-
-        <span className="text-[11px] font-medium">
-          Offline
-        </span>
+      <div
+        className="flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 text-amber-300"
+        role="status"
+        title="Modo offline: dados salvos no aparelho e sincronizados quando a conexão retornar."
+      >
+        <CloudOff size={13} />
+        <span className="text-[11px] font-medium">Offline · no aparelho</span>
       </div>
     );
   }
@@ -257,7 +254,7 @@ export function SyncStatusIndicator({
   // spinner nesse estado, mesmo antes da primeira sincronização da sessão.
   if (syncRuntime.phase === "idle") {
     return (
-      <div className="flex items-center gap-1.5 text-ink-muted" role="status">
+      <div className="flex items-center gap-1.5 text-ink-muted" role="status" title="Fila local vazia; conferência com a nuvem ainda não confirmada nesta sessão.">
         <RefreshCw size={14} />
         <span className="text-[11px] font-medium">Pronto</span>
       </div>

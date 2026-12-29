@@ -7,6 +7,9 @@ import { ShieldCheck, Loader2, WifiOff, AlertCircle, RefreshCw } from "lucide-re
 import { Button } from "@/components/ui/Button";
 import { triggerHaptic } from "@/lib/haptics";
 import { normalizeIa20Route, isVaultAuthEntryRoute } from "@/lib/navigation/ia20-root-navigation";
+import { requestTopModalDismiss } from "@/hooks/useModalGuard";
+import { closeTopContinuityOverlay, runTopRouteBackGuard } from "@/hooks/useVaultContinuity";
+import { normalizeVaultHref, popContextualBack, readContinuityResumeTarget, recordRouteTransition } from "@/lib/navigation/vault-continuity";
 import {TreatmentIdentityProviderR03} from "@/components/saude/TreatmentIdentityR03";
 import {VaultAdaptiveFooterR03} from "@/components/VaultAdaptiveFooterR03";
 const ContextualHelp = dynamic(() => import("@/components/help/ContextualHelp").then(module => module.ContextualHelp));
@@ -88,6 +91,7 @@ import {
 } from "@/lib/sync/coordinator";
 
 import {
+  getVaultSyncRuntime,
   setVaultSyncRuntime,
   setVaultSyncRuntimeOwner,
 } from "@/lib/sync/runtime-status";
@@ -364,6 +368,15 @@ export function Providers({
   const [profileGateReady, setProfileGateReady] = useState(false);
   const [profileGateOpen, setProfileGateOpen] = useState(false);
   const [profileGateBusy, setProfileGateBusy] = useState<string | null>(null);
+  const settledUserRef = useRef<string | null>(null);
+  const continuityScopeKey = user?.id ? `${user.id}:${activePersonId ?? "default"}` : "";
+  const continuityScope = { userId: user?.id, personId: activePersonId ?? undefined };
+  const prevHrefRef = useRef<string | null>(null);
+  const bootResumedRef = useRef<string | null>(null);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const continuityScopeRef = useRef(continuityScope);
+  continuityScopeRef.current = continuityScope;
 
   // VAULT_NOTIFICATION_IDLE_MOUNT_V91
   const [notificationReconcilersReady, setNotificationReconcilersReady] = useState(false);
@@ -382,14 +395,22 @@ export function Providers({
   }, [user?.id, activePersonId]);
 
   useEffect(() => {
-    if (!user?.id || activePersonLoading || ownedPersonCount === undefined) {
+    if (!user?.id) {
+      settledUserRef.current = null;
       setProfileGateReady(false);
+      return;
+    }
+    if (activePersonLoading || ownedPersonCount === undefined) {
+      if (settledUserRef.current !== user.id) {
+        setProfileGateReady(false);
+      }
       return;
     }
 
     const selectable = persons.filter((person) => Boolean(person.id));
     if (ownedPersonCount <= 1 || selectable.length <= 1) {
       setProfileGateOpen(false);
+      settledUserRef.current = user.id;
       setProfileGateReady(true);
       return;
     }
@@ -403,8 +424,69 @@ export function Providers({
         sessionStorage.getItem(key) === "1";
     } catch {}
     setProfileGateOpen(!selected);
+    settledUserRef.current = user.id;
     setProfileGateReady(true);
   }, [user?.id, activePersonLoading, ownedPersonCount, persons]);
+
+  useEffect(() => {
+    if (!continuityScopeKey || typeof window === "undefined") return;
+    const currentHref = normalizeVaultHref(`${pathname}${window.location.search || ""}`);
+    recordRouteTransition(continuityScopeRef.current, prevHrefRef.current, currentHref);
+    prevHrefRef.current = currentHref;
+  }, [continuityScopeKey, pathname]);
+
+  useEffect(() => {
+    if (!user?.id || settledUserRef.current !== user.id || profileGateOpen || !ownedPersonCount || isOnboarding || isAuthEntry || pathname !== "/") return;
+    if (bootResumedRef.current === continuityScopeKey) return;
+    bootResumedRef.current = continuityScopeKey;
+    const resumeTarget = readContinuityResumeTarget(continuityScopeRef.current, "/");
+    if (resumeTarget && resumeTarget !== "/") {
+      router.replace(resumeTarget);
+    }
+  }, [user?.id, profileGateOpen, ownedPersonCount, isOnboarding, isAuthEntry, pathname, continuityScopeKey, router]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && typeof window !== "undefined" && continuityScopeRef.current.userId) {
+        const currentHref = normalizeVaultHref(`${pathnameRef.current || "/"}${window.location.search || ""}`);
+        recordRouteTransition(continuityScopeRef.current, currentHref, currentHref);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+      return () => document.removeEventListener("visibilitychange", onVisibility);
+    }
+    let disposed = false;
+    let backHandle: { remove: () => Promise<void> } | undefined;
+    void App.addListener("backButton", () => {
+      if (requestTopModalDismiss() || closeTopContinuityOverlay()) return;
+      if (runTopRouteBackGuard()) return;
+      const path = pathnameRef.current || "/";
+      const search = typeof window !== "undefined" ? window.location.search || "" : "";
+      const currentHref = normalizeVaultHref(`${path}${search}`);
+      if (path === "/" || path === "/index.html") {
+        void App.minimizeApp();
+        return;
+      }
+      const explicitReturnTo = typeof window !== "undefined" ? new URLSearchParams(search).get("return_to") : null;
+      const fallback = path.startsWith("/saude") ? "/saude/minha-saude" : path.startsWith("/inteligencia") ? "/inteligencia" : "/";
+      const target = popContextualBack(
+        continuityScopeRef.current,
+        currentHref,
+        explicitReturnTo,
+        fallback
+      );
+      router.replace(target);
+    }).then((listener) => {
+      if (disposed) void listener.remove();
+      else backHandle = listener;
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (backHandle) void backHandle.remove();
+    };
+  }, [router]);
 
   const selectOpeningProfile = async (personId: string) => {
     if (!user?.id || profileGateBusy) return;
@@ -643,13 +725,13 @@ export function Providers({
   useEffect(
     () => {
       if (!isOnline || !user || !isPullDone) return;
-      let cancelled = false;
+      const activeUserId = user.id;
       void (async () => {
         setVaultSyncRuntime({ phase: "pushing", error: null });
         console.log("Executando push da fila de sincronização...");
         try {
           const result = await processQueue();
-          if (cancelled) return;
+          if (pullUserRef.current !== activeUserId) return;
           if (result.offline) {
             setVaultSyncRuntime({ phase: "idle", error: null });
             return;
@@ -681,13 +763,12 @@ export function Providers({
           }
           setVaultSyncRuntime({ phase: "synced", error: null });
         } catch (error) {
-          if (cancelled) return;
+          if (pullUserRef.current !== activeUserId) return;
           const message = error instanceof Error ? error.message : "Não foi possível concluir a sincronização.";
           console.error("Erro ao processar fila após o pull:", error);
           setVaultSyncRuntime({ phase: "error", error: message });
         }
       })();
-      return () => { cancelled = true; };
     },
     [isOnline, user, isPullDone, processQueue]
   );
@@ -704,14 +785,26 @@ export function Providers({
     let lastAttempt = Date.now(); // boot completo já fez pull; evitar duplicidade.
     const refresh = () => {
       if (!alive || document.visibilityState !== "visible" || !navigator.onLine) return;
-      if (Date.now() - lastAttempt < 90_000) return;
+      const minInterval = getVaultSyncRuntime().phase === "error" ? 15_000 : 90_000;
+      if (Date.now() - lastAttempt < minInterval) return;
       lastAttempt = Date.now();
-      void refreshRecentCloudDoses(userId).catch((cause: unknown) => {
-        if (!alive) return;
-        const message = cause instanceof Error ? cause.message : "Não foi possível atualizar doses entre dispositivos.";
-        console.warn("[Vault V234] Atualização de doses falhou:", message);
-        setVaultSyncRuntime({ phase: "error", error: message });
-      });
+      void refreshRecentCloudDoses(userId)
+        .then(async () => {
+          if (!alive) return;
+          if (getVaultSyncRuntime().phase !== "error") return;
+          if (getPullFailureMessage()) return;
+          const rows = await db.syncQueue.toArray();
+          const hasPendingOrFailed = rows.some((row) => row.payload.user_id === userId);
+          if (!hasPendingOrFailed) {
+            setVaultSyncRuntime({ phase: "synced", error: null }, userId);
+          }
+        })
+        .catch((cause: unknown) => {
+          if (!alive) return;
+          const message = cause instanceof Error ? cause.message : "Não foi possível atualizar doses entre dispositivos.";
+          console.warn("[Vault V234] Atualização de doses falhou:", message);
+          setVaultSyncRuntime({ phase: "error", error: message });
+        });
     };
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("focus", refresh);
@@ -1286,7 +1379,7 @@ export function Providers({
   }
 
   if (ownedPersonCount === 0 && !confirmedOwnerLookup) {
-    return <VaultStartupState phase={!isOnline?"offline":pullError?"error":"cloud"} slow={slowPullOwner===user.id}
+    return <VaultStartupState phase={!isOnline?"offline":pullError?"error":"cloud"} slow={slowPullOwner===user.id} errorMessage={pullError}
       onRetry={pullError&&isOnline?()=>{triggerHaptic("light");setPullAttempt(value=>value+1);}:undefined}/>;
   }
 
@@ -1297,7 +1390,7 @@ export function Providers({
     return <VaultStartupState phase="profile"/>;
   }
 
-  if (user && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
+  if (user && settledUserRef.current !== user.id && (!profileGateReady || (ownedPersonCount !== undefined && ownedPersonCount > 0 && activePersonLoading))) {
     return <VaultStartupState phase="profile"/>;
   }
 
@@ -1307,7 +1400,7 @@ export function Providers({
         <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))]">
           <div className="mb-8">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-ice/20 bg-ice/10"><span className="font-display text-lg font-bold text-ice">V</span></div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-ice/80">Vault</p>
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-ice/80">ONE VAULT</p>
             <h1 className="font-display text-3xl font-semibold tracking-tight text-ink-primary">Quem está usando o Vault?</h1>
             <p className="mt-2 text-sm leading-6 text-ink-muted">Escolha o perfil para abrir os dados corretos.</p>
           </div>

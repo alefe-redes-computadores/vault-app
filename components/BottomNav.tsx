@@ -10,9 +10,10 @@ import { ia20P2HeaderOwnsCreate, ia20P3SuppressFallbackCompose } from "@/lib/nav
 // VAULT_CONTEXTUAL_FAB_PATH_NORMALIZATION_V44: a rota é normalizada antes do catálogo M6.
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Home, LayoutGrid, Plus, Clock, FolderOpen, HeartPulse } from "lucide-react";
+import { Home, LayoutGrid, Plus, Clock, BrainCircuit, HeartPulse } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useState, useEffect, useRef } from "react";
+import { registerOverlayCloseHandler } from "@/lib/navigation/overlay-stack";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface NavItem {
@@ -27,10 +28,10 @@ const navItems: NavItem[] = [
   { id: "hoje", icon: Clock, label: "Hoje", path: "/hoje" },
   { id: "saude", icon: HeartPulse, label: "Saúde", path: "/saude/minha-saude" },
   {
-    id: "documentos",
-    icon: FolderOpen,
-    label: "Documentos",
-    path: "/documentos",
+    id: "brain",
+    icon: BrainCircuit,
+    label: "Brain",
+    path: "/inteligencia",
   },
   { id: "mais", icon: LayoutGrid, label: "Mais", path: "/mais" },
 ];
@@ -72,6 +73,9 @@ const ALLOWED_NAV_PATHS = [
   "/saude/careflow", // D3: hub intermediário, não formulário
   // M150 P2: explorações são destinos principais; apenas formulários escondem a barra.
   "/saude/minha-saude",
+  "/inteligencia",
+  "/inteligencia/alertas",
+  "/inteligencia/evolucoes",
   "/saude/fenix", // IA 2.0 P4: perfil detalhado mantem barra de cinco abas
   "/saude/brain-v7",
   "/saude/visual-studio",
@@ -135,9 +139,23 @@ export function BottomNav() {
   const composeButtonRef = useRef<HTMLButtonElement>(null);
   const composeMenuRef = useRef<HTMLDivElement>(null);
   const homeFallbackRef = useRef<number | null>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const syncKeyboard = () => {
+      const vv = window.visualViewport;
+      setKeyboardOpen(vv ? window.innerHeight - vv.height > 140 : false);
+    };
+    syncKeyboard();
+    window.visualViewport?.addEventListener("resize", syncKeyboard);
+    return () => window.visualViewport?.removeEventListener("resize", syncKeyboard);
+  }, []);
   // M53: the action sheet is a true keyboard-accessible dialog.
   useEffect(() => {
     if (!isComposeMenuOpen) {setComposeGroup(null);return;}
+    const unregisterOverlay = registerOverlayCloseHandler(() => {
+      setIsComposeMenuOpen(false);
+      composeButtonRef.current?.focus();
+    });
     const frame = requestAnimationFrame(() => {
       composeMenuRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
     });
@@ -149,6 +167,7 @@ export function BottomNav() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      unregisterOverlay();
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
     };
@@ -279,6 +298,9 @@ export function BottomNav() {
         withReturnTarget(option.path, composeReturnTo)
       );
     };
+  const handleQuickComposePress = (option: ComposeOption) => {
+    handleComposeOptionPress(option);
+  };
 
   // IA 2.0: cinco raízes permanecem visíveis mesmo quando Compose está ativo.
   // O botão + é flutuante, acima da barra, e não oculta a aba Saúde.
@@ -300,7 +322,7 @@ export function BottomNav() {
                     : composeOptions[0]
                         .label
                 }
-                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-sm transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
+                className={`${composeInTodayNav ? "relative z-10 size-11 !px-0" : embedded ? "relative z-10" : "absolute -top-12 right-2 z-10"} ${!embedded && !composeInTodayNav && keyboardOpen ? "pointer-events-none opacity-0" : ""} flex min-h-11 max-w-[min(55vw,190px)] items-center justify-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-lg shadow-black/35 ring-1 ring-white/10 transition-all duration-200 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${createAccent}`}
               >
                 <motion.div
                   animate={{
@@ -382,7 +404,7 @@ export function BottomNav() {
                   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
                   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
                 }}
-                className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 mx-auto max-w-sm overflow-hidden rounded-[24px] border border-surface-border/80 bg-surface/95 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+                className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 mx-auto max-w-sm overflow-hidden rounded-[24px] border border-surface-border/80 bg-surface/95 shadow-[0_18px_40px_rgba(0,0,0,0.45)] backdrop-blur-md"
               >
                 <div className="flex items-center justify-between px-4 pb-1 pt-3">
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-muted">
@@ -392,7 +414,19 @@ export function BottomNav() {
                 </div>
 
                 <div className="scrollbar-hide max-h-[min(65dvh,550px)] overflow-y-auto overscroll-contain px-3 pb-4 pt-1">
-                  {composeGroups.length>1&&<div className="mb-2 grid grid-cols-1 gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-surface-border px-3 py-2 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"><span>{group.label}</span><span className="text-ink-muted">{group.options.length} {group.options.length===1?"destino":"destinos"}</span></button>)}</div>}
+                  {composeGroups.length>1&&composeGroup===null&&composeOptions.length>0&&(
+                    <div className="mb-3" data-vault-quick-actions>
+                      <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Ações rápidas</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {composeOptions.slice(0,4).map(option=>{
+                          const Icon=option.icon;
+                          const colorClass=getOptionColorClass(option.id);
+                          return <button key={`quick-${option.id}`} type="button" onClick={()=>handleQuickComposePress(option)} className="flex min-h-12 items-center gap-2.5 rounded-xl border border-surface-border/40 bg-surface-raised/40 p-2.5 text-left transition-all hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 active:scale-95"><div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${colorClass}`}><Icon size={15}/></div><span className="line-clamp-2 text-[11px] font-medium leading-tight text-ink-primary">{option.label}</span></button>;
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {composeGroups.length>1&&<div className="mb-2.5 flex flex-wrap gap-1.5" aria-label="Categorias de criação">{composeGroups.map(group=><button key={group.id} type="button" aria-expanded={composeGroup===group.id} aria-controls="vault-compose-destinations" onClick={()=>setComposeGroup(current=>current===group.id?null:group.id)} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 ${composeGroup===group.id?"border-emerald-400/40 bg-emerald-400/12 text-emerald-200":"border-surface-border bg-surface-raised/60 text-ink-muted hover:text-ink-primary"}`}><span>{group.label}</span><span className="text-[10px] tabular-nums opacity-75">{group.options.length}</span></button>)}</div>}
                   <div id="vault-compose-destinations" className="grid grid-cols-2 gap-2">
                     {visibleComposeOptions.map(
                       (
@@ -486,14 +520,14 @@ export function BottomNav() {
                       relative isolate flex min-h-11 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl px-0.5 min-[360px]:px-2 py-1 transition-all duration-200 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 motion-reduce:transition-none
                       ${
                         active
-                          ? "text-ink-primary"
+                          ? item.id === "brain" ? "text-violet-300" : "text-ink-primary"
                           : "text-ink-muted/85 hover:text-ink-primary"
                       }
                     `}
                   >
                     {active && (
                       <motion.div
-                        className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-400/70"
+                        className={`pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full ${item.id === "brain" ? "bg-violet-400/75" : "bg-emerald-400/70"}`}
                         transition={{
                           type: "spring",
                           stiffness: 320,
@@ -517,7 +551,7 @@ export function BottomNav() {
                       <span
                         className={`text-[9px] min-[360px]:text-[10px] font-medium ${
                           active
-                            ? "text-ink-primary"
+                            ? item.id === "brain" ? "text-violet-300" : "text-ink-primary"
                             : "text-ink-muted/85"
                         }`}
                       >

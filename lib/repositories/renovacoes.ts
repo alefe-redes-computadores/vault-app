@@ -1266,10 +1266,11 @@ export const renovacoesRepository = {
     // TRANSACTION ATÔMICA
     // ========================================================
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId,medicationId:medicamentoId,kind:'clinical'});
     await db.transaction(
       "rw",
       [
+        ...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[]),
         db.renovacoes,
         db.retiradas,
         ...(options.prescriptionDocumentId||options.canonicalPrescriptionDocument?[db.documents]:[]),
@@ -1312,6 +1313,13 @@ export const renovacoesRepository = {
         }
         const currentMedication=await db.medicamentos.get(medicamentoId);
         if(!currentMedication || currentMedication.person_id!==personId || currentMedication.user_id!==userId) throw new Error("Medicamento não pertence à pessoa ativa.");
+        // Do not mix a fresh pointer with dates reviewed against another
+        // version, even if both writes used the same millisecond.
+        if (!somenteAquisicao && (
+          currentMedication.document_id!==medicamento.document_id ||
+          currentMedication.data_receita!==medicamento.data_receita ||
+          currentMedication.proxima_renovacao!==medicamento.proxima_renovacao
+        )) throw Error("A receita mudou durante a revisão. Confira o documento e as datas novamente.");
         if(options.canonicalPrescriptionDocument){
           if(!somenteReceita||!documentId)throw Error("Confira o documento da receita.");
           const doc=await db.documents.get(documentId);
@@ -1431,7 +1439,13 @@ export const renovacoesRepository = {
           stockIntent=parseStockAtomicIntent({version:2,mode:'acquisition',operationId:countOperationIdentity(beforeStock.basis,observedStockContext(medicamentoPersistido,scope).basis,()=>crypto.randomUUID()),previous:null,after:null,stockBefore:beforeStock,stockAfter:observedStockContext(medicamentoPersistido,scope),stockRevisionBefore:currentMedication.updated_at??null,stockRevisionAfter:medicamentoPersistido.updated_at??null,stockReferenceAfter:medicamentoPersistido.estoque_data_referencia??null,beforeCount:captureStockCount(currentMedication),afterCount:captureStockCount(medicamentoPersistido),acquisition:acquisitionWire(cleanRenovacao),medicationPatch:acquisitionMedicationPatch(currentMedication,medicamentoPersistido),withdrawalId:options.retiradaId??null,withdrawalBefore:receiptWithdrawal?withdrawalReceiptWire(receiptWithdrawal):null,withdrawalAfter:completed?withdrawalReceiptWire(completed):null,countedCurrentStock:options.countedCurrentStock??null,initialStockQuantity:options.initialStockQuantity??null,...position});
         }else if(!isPremium){
           await enfileirarOperacao("renovacoes","add",cleanRenovacao,{dispatchSync:false});
-          await enfileirarOperacao("medicamentos","update",medicamentoPersistido,{dispatchSync:false});
+          // The local model uses undefined. Only an explicit clear on the
+          // prescription path becomes a wire null. Acquisition never clears it.
+          const wireMedication=!somenteAquisicao && data.document_id===null &&
+            !medicamentoPersistido.document_id
+              ? {...medicamentoPersistido,document_id:null}
+              : medicamentoPersistido;
+          await enfileirarOperacao("medicamentos","update",wireMedication,{dispatchSync:false});
         }
 
         if(completed){
@@ -1539,7 +1553,7 @@ export const renovacoesRepository = {
     if(changed.length===0)return;
     if(options&&(atual.updated_at??null)!==options.expectedRevision)throw Error("O registro mudou. Confira a edição antes de continuar.");
     if(changed.every(([key])=>metadataKeys.has(key))){
-      const authority=await prepareMacro02ClinicalWrite(userId);
+      const authority=await prepareMacro02ClinicalWrite(userId,{personId:safePersonId,medicationId:atual.medicamento_id,kind:'clinical'});
       const compatiblePointer=await prepareCurrentPointerContractRX04(userId,atual,normalizedData,authority.writer==='premium');
       await runMacro02ResidualWrite(authority,userId,[db.renovacoes,db.medicamentos,db.documents,db.syncQueue],async()=>{
         await authority.assertCurrent();
@@ -1748,7 +1762,7 @@ export const renovacoesRepository = {
     // TRANSACTION
     // ========================================================
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId:safePersonId,medicationId:atual.medicamento_id,kind:'clinical'});
     const compatiblePointer=await prepareCurrentPointerContractRX04(userId,atual,normalizedData,authority.writer==='premium');
     await runMacro02ResidualWrite(authority,userId,[
         db.renovacoes,
@@ -1891,7 +1905,7 @@ export const renovacoesRepository = {
       .filter(x=>x.user_id===userId && !x.deleted_at && (x.renovacao_anterior_id===safeId || x.renovacao_atual_id===safeId)).first();
     if(linkedRx)throw new Error("Receita vinculada a outra versão: preserve os dois registros e seu histórico.");
 
-    const authority=await prepareMacro02ClinicalWrite(userId);
+    const authority=await prepareMacro02ClinicalWrite(userId,{personId:safePersonId,medicationId:renovacao.medicamento_id,kind:'clinical'});
     const tables=[
         db.renovacoes,db.retiradas,db.a1_prescription_links,
         db.fornecimentos,db.fornecimento_ciclos,db.fornecimento_itens,
@@ -1900,7 +1914,7 @@ export const renovacoesRepository = {
     // Serialize deletion against an edit journal reservation. Keep the Blob
     // store out of the clinical JSON dependency codec; this outer transaction
     // only reads it and includes all stores required by the canonical writer.
-    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts")],async()=>{
+    await db.transaction("rw",[...tables,...RESIDUAL_TABLES.map(t=>db.table(t)),db.table("vital_drafts"),...(authority.isolated?[db.persons]:[]),...(authority.isolated||authority.localIntent?[db.table('macro02_device_enrollment')]:[])],async()=>{
       await assertNoInterruptedPrescriptionEditRX04({user_id:userId,person_id:safePersonId,record_id:safeId});
       await runMacro02ResidualWrite(authority,userId,tables,async () => {
         await authority.assertCurrent();

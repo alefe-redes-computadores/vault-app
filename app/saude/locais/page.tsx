@@ -45,6 +45,10 @@ import {
 } from "@/hooks/useLocais";
 
 import {
+  useHospitais,
+} from "@/hooks/useHospitais";
+
+import {
   useConsultas,
 } from "@/hooks/useConsultas";
 
@@ -84,6 +88,7 @@ import type {
   Cirurgia,
   Consulta,
   Exame,
+  Hospital,
   LocalSaude,
   Medico,
   Renovacao,
@@ -274,8 +279,15 @@ export default function LocaisPage() {
 
   const {
     locais = [],
+    isLoading: locaisLoading,
   } =
     useLocais();
+
+  const {
+    hospitais = [],
+    isLoading: hospitaisLoading,
+  } =
+    useHospitais();
 
   const {
     medicos = [],
@@ -1082,7 +1094,7 @@ export default function LocaisPage() {
                       );
                     }
                   }
-                  className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+                  className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                     filtroTipo ===
                     type
                       ? "border-cyan-400/40 bg-cyan-400/15 text-cyan-200"
@@ -1112,7 +1124,7 @@ export default function LocaisPage() {
                   );
                 }
               }
-              className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroStatus ===
                 "com_registros"
                   ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-300"
@@ -1138,7 +1150,7 @@ export default function LocaisPage() {
                   );
                 }
               }
-              className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`min-h-9 shrink-0 rounded-xl border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroStatus ===
                 "sem_registros"
                   ? "border-coral bg-coral/15 text-coral"
@@ -1154,10 +1166,15 @@ export default function LocaisPage() {
           <ClinicalListSummary
             icon={MapPin}
             eyebrow="Rede territorial"
-            title={`${locais.length} locais organizados`}
-            detail="Postos, clínicas e laboratórios relacionados ao histórico real."
+            title={`${locais.length} ${locais.length === 1 ? "local organizado" : "locais organizados"}`}
+            detail={
+              hospitais.length > 0
+                ? `Postos, clínicas e laboratórios. Além disso, ${hospitais.length} ${hospitais.length === 1 ? "hospital cadastrado" : "hospitais cadastrados"} abaixo.`
+                : "Postos, clínicas e laboratórios relacionados ao histórico real."
+            }
             metrics={[
               { label: "Nesta visão", value: filteredLocais.length },
+              { label: "Hospitais", value: hospitais.length, tone: hospitais.length ? "positive" : "neutral" },
               { label: "Com histórico", value: locaisComHistorico, tone: "positive" },
               { label: "Próximas", value: proximasConsultas, tone: proximasConsultas ? "attention" : "neutral" },
             ]}
@@ -1172,26 +1189,89 @@ export default function LocaisPage() {
               </div>
             )}
 
+          {hospitais.length > 0 && (
+            <div className="space-y-2 rounded-2xl border border-surface-border bg-surface p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Building2 size={15} className="shrink-0 text-ice" aria-hidden="true" />
+                  <p className="truncate text-xs font-semibold text-ink-primary">
+                    Hospitais cadastrados ({hospitais.length})
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push(withReturnTarget("/saude/hospitais", "/saude/locais"))}
+                  className="shrink-0 text-[11px] font-semibold text-ice hover:underline"
+                >
+                  Ver todos
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {hospitais
+                  .filter((h: Hospital) => {
+                    if (!h.id) return false;
+                    const q = search.trim().toLowerCase();
+                    if (!q) return true;
+                    return [h.nome, h.endereco, h.tipo].some((v) => v?.toLowerCase().includes(q));
+                  })
+                  .map((hospital: Hospital) => (
+                    <button
+                      key={hospital.id}
+                      type="button"
+                      onClick={() =>
+                        router.push(
+                          withReturnTarget(
+                            `/saude/hospitais/detalhes?id=${encodeURIComponent(hospital.id!)}`,
+                            "/saude/locais"
+                          )
+                        )
+                      }
+                      className="flex min-w-0 items-center gap-2.5 rounded-xl border border-surface-border bg-surface-raised px-3 py-2.5 text-left transition-colors hover:border-ice/40"
+                    >
+                      <Building2 size={16} className="shrink-0 text-ice" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-ink-primary">{hospital.nome}</p>
+                        <p className="truncate text-[11px] text-ink-muted">
+                          Hospital cadastrado{hospital.endereco ? ` · ${hospital.endereco}` : ""}
+                        </p>
+                      </div>
+                      <ChevronRight size={14} className="shrink-0 text-ink-muted" aria-hidden="true" />
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+
           {/* VAULT_NO_DUPLICATE_CREATE_CTA_V70 */}
 
 
           {filteredLocais.length ===
           0 ? (
-            <EmptyState
-              icon={
-                MapPin
-              }
-              title="Nenhum local encontrado"
-              description={
-                search ||
-                filtroTipo !==
-                  "todos" ||
-                filtroStatus !==
-                  "todos"
-                  ? "Nenhum local corresponde aos filtros aplicados."
-                  : "Cadastre os locais de saúde usados pelo Vault."
-              }
-            />
+            locaisLoading || hospitaisLoading ? (
+              <p role="status" className="px-1 py-4 text-[11px] text-ink-muted">
+                Carregando rede de locais…
+              </p>
+            ) : hospitais.length === 0 ? (
+              <EmptyState
+                icon={
+                  MapPin
+                }
+                title="Nenhum local encontrado"
+                description={
+                  search ||
+                  filtroTipo !==
+                    "todos" ||
+                  filtroStatus !==
+                    "todos"
+                    ? "Nenhum local corresponde aos filtros aplicados."
+                    : "Cadastre os locais de saúde usados pelo Vault."
+                }
+              />
+            ) : (
+              <p className="px-1 text-[11px] text-ink-muted">
+                Nenhum posto, clínica ou laboratório cadastrado ainda. Os hospitais aparecem vinculados acima.
+              </p>
+            )
           ) : (
             filteredLocais.map(
               (
@@ -1256,7 +1336,7 @@ export default function LocaisPage() {
                         }
                       </h3>
 
-                      <span className="shrink-0 rounded-full border border-surface-border/50 bg-surface-raised px-2 py-0.5 text-[9px] font-bold uppercase text-ink-muted">
+                      <span className="shrink-0 rounded-full border border-surface-border/50 bg-surface-raised px-2 py-0.5 text-[11px] font-bold uppercase text-ink-muted">
                         {
                           style.shortLabel
                         }
@@ -1279,7 +1359,7 @@ export default function LocaisPage() {
                     )}
 
                     {local.ultimaAtividade && (
-                      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-ink-muted">
+                      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-muted">
                         <Clock
                           size={
                             12
@@ -1298,7 +1378,7 @@ export default function LocaisPage() {
 
                     <div className="mt-2 hidden grid-cols-4 gap-2 border-t border-surface-border/40 pt-2 sm:grid">
                       <div className="rounded-xl bg-surface-raised/60 p-2 text-center">
-                        <p className="flex items-center justify-center gap-1 font-mono text-[9px] uppercase text-ink-muted">
+                        <p className="flex items-center justify-center gap-1 font-mono text-[11px] uppercase text-ink-muted">
                           <Calendar
                             size={
                               10
@@ -1317,7 +1397,7 @@ export default function LocaisPage() {
                       </div>
 
                       <div className="rounded-xl bg-surface-raised/60 p-2 text-center">
-                        <p className="flex items-center justify-center gap-1 font-mono text-[9px] uppercase text-ink-muted">
+                        <p className="flex items-center justify-center gap-1 font-mono text-[11px] uppercase text-ink-muted">
                           <FlaskConical
                             size={
                               10
@@ -1336,7 +1416,7 @@ export default function LocaisPage() {
                       </div>
 
                       <div className="rounded-xl bg-surface-raised/60 p-2 text-center">
-                        <p className="flex items-center justify-center gap-1 font-mono text-[9px] uppercase text-ink-muted">
+                        <p className="flex items-center justify-center gap-1 font-mono text-[11px] uppercase text-ink-muted">
                           <Activity
                             size={
                               10
@@ -1355,7 +1435,7 @@ export default function LocaisPage() {
                       </div>
 
                       <div className="rounded-xl bg-surface-raised/60 p-2 text-center">
-                        <p className="flex items-center justify-center gap-1 font-mono text-[9px] uppercase text-ink-muted">
+                        <p className="flex items-center justify-center gap-1 font-mono text-[11px] uppercase text-ink-muted">
                           <FileText
                             size={
                               10
@@ -1377,7 +1457,7 @@ export default function LocaisPage() {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {local.medicosCount >
                         0 && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                           <Stethoscope
                             size={
                               11
@@ -1394,7 +1474,7 @@ export default function LocaisPage() {
 
                       {local.proximasConsultasCount >
                         0 && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-ice/20 bg-ice/5 px-2 py-0.5 text-[10px] text-ice">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-ice/20 bg-ice/5 px-2 py-0.5 text-[11px] text-ice">
                           <Calendar
                             size={
                               11
@@ -1410,7 +1490,7 @@ export default function LocaisPage() {
 
                       {local.totalGasto >
                         0 && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                           <DollarSign
                             size={
                               11
@@ -1426,7 +1506,7 @@ export default function LocaisPage() {
 
                       {local.historicoCount ===
                         0 && (
-                        <span className="text-[10px] text-ink-faint">
+                        <span className="text-[11px] text-ink-faint">
                           Sem histórico para a pessoa ativa
                         </span>
                       )}

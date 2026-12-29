@@ -7,11 +7,11 @@ require('fake-indexeddb/auto');const Dexie=require('dexie').default;
 const db=new Dexie('vault-ce13-acquisition');
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0'),uid=id(1),pid=id(2),epoch=id(3),mid=id(4),wid=id(5);
 const stores=['persons','medicamentos','renovacoes','retiradas','a1_prescription_links','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','farmacias','medicos','locais','syncQueue','doseLogs','tratamentos','registros_saude','consultas','exames','cirurgias','cids','documents','vital_drafts','macro02_device_enrollment'];
-db.version(1).stores(Object.fromEntries(stores.map(t=>[t,'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
-let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();
+db.version(1).stores(Object.fromEntries(stores.map(t=>[t,t==='macro02_device_enrollment'?'account_id':'id,user_id,person_id,[user_id+person_id],renovacao_origem_id,document_id,renovacao_atual_id,ciclo_id,chave,[payload.user_id+payload.person_id+payload.id],[payload.user_id+payload.person_id+payload.medicamento_id]'])));
+let failQueue=false,failRemote=false,badAck=false,physicalDeletes=0,rx04Compatible=false;const accepted=new Map();let p0Ledger=null,p0Enrollment=null,p0ReceiptReads=0,p0BeforeReceipt=null;const p0AuthListeners=new Set();
 db.syncQueue.hook('creating',()=>{if(failQueue)throw Error('synthetic outbox failure');});
 const ack=c=>({format:'macro02-compound-ack-r6',account_id:uid,epoch,operation_id:c.operation_id,request:c,committed:true,stock:c.stock?{version:2,operationId:c.stock.operationId,stock:c.stock.stockAfter,stockRevision:c.stock.stockRevisionAfter,stockReference:c.stock.stockReferenceAfter,stockSnapshot:c.stock.afterCount,acquisition:c.stock.acquisition,medicationPatch:c.stock.medicationPatch??{},withdrawal:c.stock.withdrawalAfter??null}:null,metadata:c.metadata.map(m=>({format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:m.operation_id,request:m,committed:true}))});
-const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),getUser:async()=>({data:{user:{id:uid}},error:null}),getSession:async()=>({data:{session:{user:{id:uid},access_token:'synthetic-rx04-token'}},error:null})},rpc(name,args){if(name==='vault_macro02_rx04_contract_v1')return {setHeader:async(k,v)=>{assert.equal(k,'Authorization');assert.equal(v,'Bearer synthetic-rx04-token');return {data:rx04Compatible?{contract:'rx04-current-pointer-v1',account_id:uid}:null,error:rx04Compatible?null:{message:'not installed'}};}};const {p_intent:c}=args;assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
+const supabase={auth:{onAuthStateChange:f=>{p0AuthListeners.add(f);return {data:{subscription:{unsubscribe(){p0AuthListeners.delete(f)}}}};},getUser:async()=>({data:{user:{id:uid}},error:null}),getSession:async()=>({data:{session:{user:{id:uid},access_token:'synthetic-rx04-token'}},error:null})},rpc(name,args){if(name==='vault_macro02_read_enrollment_r5')return {setHeader:async()=>({data:p0Enrollment,error:null})};if(name==='vault_macro02_read_active_receipts_r7')return {setHeader:()=>({abortSignal:async()=>{p0ReceiptReads++;assert.equal(args.p_epoch,epoch);assert.equal(args.p_ids.length,1);if(p0BeforeReceipt)await p0BeforeReceipt();return {data:structuredClone(p0Ledger),error:null};}})};if(name==='vault_macro02_rx04_contract_v1')return {setHeader:async(k,v)=>{assert.equal(k,'Authorization');assert.equal(v,'Bearer synthetic-rx04-token');return {data:rx04Compatible?{contract:'rx04-current-pointer-v1',account_id:uid}:null,error:rx04Compatible?null:{message:'not installed'}};}};const {p_intent:c}=args;assert.equal(name,'vault_macro02_commit_compound_r6');return {async abortSignal(){if(!accepted.has(c.operation_id))accepted.set(c.operation_id,structuredClone(ack(c)));else assert.deepEqual(accepted.get(c.operation_id).request,c);if(failRemote)throw Error('lost response');const data=structuredClone(accepted.get(c.operation_id));if(badAck)data.operation_id=id(99);return {data,error:null,status:200};}};}};
 const cache=new Map();
 function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return require(file);if(cache.has(file))return cache.get(file).exports;const m=new Module(file,module);cache.set(file,m);m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));m.require=name=>{
  if(name==='@/lib/db')return {db};
@@ -28,6 +28,39 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const day=new Date().toISOString().slice(0,10),at=day+'T00:00:00Z',common={user_id:uid,person_id:pid,created_at:at,updated_at:at,synced:true};
  const med={...common,id:mid,nome:'Medicamento QA',dosagem:'1 unidade QA',status:'ativo',tipo_uso:'continuo',estoque_quantidade:0,estoque_unidade_medida:'comprimidos',estoque_unidade_por_dose:1,estoque_horarios:['08:00'],formato:'comprimido',cores:['#AABBCC'],estoque_ciclo_id:id(8),estoque_data_referencia:day,macro02_stock_managed:true};
  await db.persons.add({id:pid,user_id:uid});await db.medicamentos.add(med);
+ // Reproduce the historical coalescing mechanism without a real session.
+ {
+  const {enfileirarOperacao:enqueue}=load('lib/sync/enfileirarOperacao.ts');
+  const sample={...med,id:id(810),document_id:id(811),data_receita:'2026-01-01',proxima_renovacao:'2026-02-01'};
+  const put=row=>enqueue('medicamentos','update',row,{dispatchSync:false});
+  await db.medicamentos.add(sample);await put(sample);
+  const prior=await db.syncQueue.toArray();
+  const {document_id,...detached}=sample;
+  for(const key of ['document_id','data_receita','proxima_renovacao']){
+   const next={...sample};delete next[key];
+   await assert.rejects(db.transaction('rw',db.medicamentos,db.syncQueue,async()=>{
+    await db.medicamentos.put(next);await put(next);
+   }),/documento ou as datas/);
+   assert.deepEqual(await db.medicamentos.get(sample.id),sample);
+   assert.deepEqual(await db.syncQueue.toArray(),prior);
+  }
+  await assert.rejects(put({...sample,person_id:id(812)}),/outro contexto/);
+  await assert.rejects(put({...sample,user_id:id(813)}),/identidade conflitante/);
+  await put({...detached,document_id:undefined});
+  assert.equal((await db.syncQueue.get(prior[0].id)).payload.document_id,document_id);
+  await db.transaction('rw',db.medicamentos,db.syncQueue,async()=>{
+   await db.medicamentos.put(detached);await put({...detached,document_id:null});
+  });
+  db.close();await db.open();
+  await put(detached); // a later edit must not erase the queued clear
+  const current=await db.syncQueue.get(prior[0].id);
+  assert.equal(current.payload.document_id,null);
+  assert.equal(current.payload.data_receita,sample.data_receita);
+  assert.equal(current.payload.proxima_renovacao,sample.proxima_renovacao);
+  assert.equal((await db.medicamentos.get(sample.id)).document_id,undefined);
+  await db.syncQueue.delete(current.id);await db.medicamentos.delete(sample.id);
+  console.log('XXIII_HA_SNAPSHOT_SCOPE_NULL_RESTART_PASS');
+ }
  if(process.env.VAULT_XXII_INDEPENDENT_FIXTURE==='1'){
  const journal=load('lib/care-continuity/draft-journal.ts'),scope={user_id:uid,person_id:pid},today='2098-01-02',stamp=Date.now();
  const draft={id:id(250),scope,medicationId:mid,day:'2098-01-01',hour:'08:00',status:'reviewed'};
@@ -64,6 +97,54 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  // real canonical writer + stock + outbox with its existing isolated ports.
  await journal.writeCareDraftJournal(scope,today,()=>true,freshRev,[],stamp+5);
  console.log('XXII_CARE_DRAFT_CONSUMPTION_ROLLBACK_NO_FACT_PASS');
+ // P0 persistent historical binding loss: create exact synthetic stock
+ // intent without an epoch from the outset. The marker and enrollment remain
+ // unchanged across close/reopen, refusal, positive receipt and local CAS.
+ const {parseStockAtomicIntent,atomicQueueKey}=load('lib/dose-premium/atomic-envelope.ts');
+ const {captureStockCount}=load('lib/dose-premium/stock-cycle.ts'),{observedStockContext}=load('lib/dose-premium/stock-context.ts');
+ const p0Med={...med,id:id(260),estoque_quantidade:10,estoque_ciclo_id:id(261)};
+ const p0After={...p0Med,estoque_quantidade:9,estoque_ciclo_id:id(262),updated_at:new Date(Date.parse(at)+3600000).toISOString(),synced:false};
+ const p0Scope={user_id:uid,person_id:pid,medicationId:p0Med.id};
+ const p0Intent=parseStockAtomicIntent({version:2,mode:'count',operationId:id(263),sequence:1,predecessor:null,stockBefore:observedStockContext(p0Med,p0Scope),stockAfter:observedStockContext(p0After,p0Scope),stockRevisionBefore:p0Med.updated_at,stockRevisionAfter:p0After.updated_at,stockReferenceAfter:day,previous:null,after:null,beforeCount:captureStockCount(p0Med),afterCount:captureStockCount(p0After),acquisition:null,countedCurrentStock:9,initialStockQuantity:null});
+ const p0Row={id:id(264),table:'medicamentos',operation:'update',chave:atomicQueueKey(p0Intent),payload:{id:p0Med.id,user_id:uid,person_id:pid,macro02_atomic:p0Intent},created_at:at,updated_at:at,retry_count:0,failed:false,eligibility_block:'authority'};
+ const p0Ack={version:2,operationId:p0Intent.operationId,stock:p0Intent.stockAfter,stockRevision:p0Intent.stockRevisionAfter,stockReference:day,stockSnapshot:p0Intent.afterCount,acquisition:null,medicationPatch:{},withdrawal:null};
+ p0Enrollment={format:'macro02-enrollment-r3',account_id:uid,state:'premium',epoch,minimum_protocol:3,generation:2};
+ const p0Marker={format:'macro02-device-r5',account_id:uid,epoch,generation:2,local_sha256:'a'.repeat(64),remote_sha256:'b'.repeat(64)};
+ const {selectMacro02DeviceR5}=load('lib/dose-premium/cutover-device-authority-r5.ts');
+ const {recoverCommittedAuthorityIntentR5}=load('lib/sync/macro02-authority-recovery-r5.ts');
+ const p0LedgerFor=row=>({account_id:uid,fence_id:'m02-active-receipts-r7:'+uid+':'+epoch,complete:true,rows:[row]});
+ const committed={operation_id:p0Intent.operationId,status:'committed',request:p0Intent,ack:p0Ack};
+ await db.table('macro02_device_enrollment').put(p0Marker);await db.medicamentos.add(p0After);await db.syncQueue.add(p0Row);db.close();await db.open();
+ const currentMode=async()=>selectMacro02DeviceR5({uid,online:true,remote:p0Enrollment,device:p0Marker,queue:await db.syncQueue.toArray()}).mode;
+ assert.equal(await currentMode(),'hold');
+ const p0Gate=load('lib/sync/queue-dispatch-eligibility-r5.ts');
+ const p0Run=async()=>p0Gate.runQueueDispatchR5(await db.syncQueue.get(p0Row.id),uid,{readEnrollment:async()=>p0Enrollment,readAuthorityRows:()=>db.syncQueue.toArray(),pendingPredecessor:async()=>false,dispatch:async()=>{throw Error('recovery must not send')},recoverCommitted:e=>recoverCommittedAuthorityIntentR5(p0Row,uid,e)});
+ p0Ledger=p0LedgerFor({operation_id:p0Intent.operationId,status:'absent_at_fence'});
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);assert.equal(await currentMode(),'hold');
+ p0Ledger=p0LedgerFor({...committed,request:{...p0Intent,countedCurrentStock:8}});
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);
+ p0Ledger=p0LedgerFor(committed);
+ await db.medicamentos.update(p0Med.id,{estoque_quantidade:8});
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);
+ await db.medicamentos.put(p0After);
+ assert.deepEqual(await p0Run(),{kind:'attempted',finalized:true});
+ assert.equal(await db.syncQueue.get(p0Row.id),undefined);assert.equal(await currentMode(),'premium');
+ assert.deepEqual(await db.medicamentos.get(p0Med.id),{...p0After,synced:true});
+ assert.equal(p0ReceiptReads,4);assert.equal(accepted.size,0);assert.equal(p0Enrollment.generation,2);assert.equal(p0Marker.generation,2);
+ console.log('XXII_P0_PERSISTENT_UNBOUND_ATOMIC_EXACT_R7_RECEIPT_RECOVERY_NO_REENROLL_NO_REPLAY_PASS');
+ // Separate negative replay fixture: exact receipt cannot finalize after a
+ // concurrent device marker or auth change, nor without current authorization.
+ await db.syncQueue.add(p0Row);await db.medicamentos.put(p0After);
+ p0BeforeReceipt=async()=>{await db.table('macro02_device_enrollment').put({...p0Marker,generation:3});};
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);assert.deepEqual(await db.medicamentos.get(p0Med.id),p0After);
+ p0BeforeReceipt=null;assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.equal(p0ReceiptReads,5);
+ await db.table('macro02_device_enrollment').put(p0Marker);
+ p0BeforeReceipt=async()=>{for(const f of [...p0AuthListeners])f('SIGNED_OUT',null);};
+ assert.deepEqual(await p0Run(),{kind:'blocked',reason:'authority'});assert.deepEqual(await db.syncQueue.get(p0Row.id),p0Row);assert.deepEqual(await db.medicamentos.get(p0Med.id),p0After);
+ p0BeforeReceipt=null;assert.equal(p0ReceiptReads,6);assert.equal(accepted.size,0);
+ // Fixture-only cleanup after verifying refusal; no application reset path.
+ await db.syncQueue.delete(p0Row.id);await db.medicamentos.put({...p0After,synced:true});
+ console.log('XXII_P0_RECEIPT_MARKER_CAS_AND_AUTH_REVOCATION_PRESERVE_INTENT_PASS');
  // Independent purchase: actual repository + exact R6 envelope/ACK. All rows synthetic.
  const independentMed={...med,id:id(70),nome:'Registro QA independente',tipo_aquisicao:'sus',farmacia:'Local habitual QA',data_retorno_sus:'2098-02-01',estoque_quantidade:10,estoque_ciclo_id:id(71)};
  const independentPlan={...common,id:id(72),medicamento_id:independentMed.id,tipo:'sus',status:'agendada',data:independentMed.data_retorno_sus};
@@ -136,6 +217,43 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  assert.deepEqual(await db.retiradas.get(independentPlan.id),independentPlan);
  await assert.rejects(repo.update(independentId,pid,{tipo_aquisicao:'sus'}),/independente/);
  console.log('XXII independent supply + R6 synthetic ACK + edit provenance PASS');
+ // New isolated case: a private purchase awaiting its exact receipt does not
+ // prevent administrative closure of a separate public commitment.
+ const editQueue=(await db.syncQueue.toArray()).find(q=>q.payload.macro02_metadata);
+ const metaTransport=load('lib/sync/macro02-metadata-r5.ts');
+ const ackMetadata=q=>{const i=q.payload.macro02_metadata;return {format:'macro02-metadata-ack-r5',account_id:uid,epoch,operation_id:i.operation_id,request:i,committed:true};};
+ assert(editQueue);assert.equal(await metaTransport.finalizeMacro02MetadataR5(editQueue,ackMetadata(editQueue)),true);
+ const closureMed={...independentMed,id:id(73),estoque_ciclo_id:id(74)},closurePlan={...independentPlan,id:id(75),medicamento_id:closureMed.id};
+ await db.medicamentos.add(closureMed);await db.retiradas.add(closurePlan);
+ const closureReceipt=await repo.create({...independentInput,medicamento_id:closureMed.id},independentOpts);
+ const closurePurchase=(await db.syncQueue.toArray()).find(q=>compoundFromQueueR6(q)?.stock?.acquisition?.id===closureReceipt);
+ assert(closurePurchase);const beforeClosure=await db.medicamentos.get(closureMed.id);
+ const withdrawalRepo=load('lib/repositories/retiradas.ts').retiradasRepository;
+ // A reschedule that would mutate the pending purchase's medication image
+ // remains blocked. No broad same-chain exemption or artificial ACK.
+ await assert.rejects(withdrawalRepo.update(closurePlan.id,pid,{data:'2098-02-02'}),/M02_RESIDUAL_CLINICAL_PENDING/);
+ assert.deepEqual(await db.retiradas.get(closurePlan.id),closurePlan);assert.deepEqual(await db.medicamentos.get(closureMed.id),beforeClosure);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);
+ // Failed outbox creation cannot close the commitment or alter the purchase.
+ failQueue=true;await assert.rejects(withdrawalRepo.update(closurePlan.id,pid,{status:'cancelada',realizada_em:null}),/synthetic outbox failure/);failQueue=false;
+ assert.deepEqual(await db.retiradas.get(closurePlan.id),closurePlan);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);
+ await withdrawalRepo.update(closurePlan.id,pid,{status:'cancelada',realizada_em:null});
+ const closed=await db.retiradas.get(closurePlan.id),closureQueue=(await db.syncQueue.toArray()).find(q=>q.payload.macro02_metadata);
+ assert.equal(closed.status,'cancelada');assert.equal(closed.renovacao_realizada_id,undefined);assert.equal(closed.realizada_em,null);
+ assert.deepEqual(await db.medicamentos.get(closureMed.id),beforeClosure);assert.deepEqual(await db.syncQueue.get(closurePurchase.id),closurePurchase);
+ assert.equal(closureQueue.payload.macro02_metadata.changes.length,1);assert.equal(closureQueue.payload.macro02_metadata.changes[0].kind,'withdrawal-plan');
+ // A completely independent new registration is also not held by the purchase.
+ const otherMed={...med,id:id(76),nome:'Synthetic independent registration',estoque_ciclo_id:null,macro02_stock_managed:false};
+ const residual=load('lib/sync/macro02-residual-write.ts');
+ await residual.runMacro02ResidualWrite({writer:'premium',epoch,assertCurrent:async()=>{}},uid,[db.medicamentos,db.syncQueue],async()=>{
+  await db.medicamentos.add({...otherMed,synced:false});await load('lib/sync/enfileirarOperacao.ts').enfileirarOperacao('medicamentos','add',{...otherMed,synced:false},{dispatchSync:false});
+ },'medication-create');
+ const otherQueue=(await db.syncQueue.toArray()).find(q=>q.payload.id===otherMed.id);assert(otherQueue);
+ db.close();await db.open();assert.equal(await db.syncQueue.count(),3);
+ assert.equal(await metaTransport.finalizeMacro02MetadataR5(closureQueue,ackMetadata(closureQueue)),true);
+ assert.equal(await transport.finalizeCompoundR6(closurePurchase,await transport.sendCompoundR6(closurePurchase,uid)),true);
+ assert.equal(await metaTransport.finalizeMacro02MetadataR5(otherQueue,ackMetadata(otherQueue)),true);
+ assert.equal(await db.syncQueue.count(),0);assert.equal((await db.retiradas.get(closurePlan.id)).status,'cancelada');assert.equal((await db.medicamentos.get(closureMed.id)).estoque_quantidade,13);
+ console.log('H INDEPENDENT ADMINISTRATIVE CLOSURE AND REGISTRATION — REOPEN, ROLLBACK, EXACT LOCAL FINALIZERS PASS');
 
  return;
  }
@@ -187,6 +305,14 @@ function load(file){file=path.resolve(file);if(!/\.tsx?$/.test(file))return requ
  const classifiedGeneric=load('lib/dose-premium/cutover-active-queue-r5.ts').countMacro02ActivePending(genericQueue,uid,epoch);
  assert.equal(classifiedGeneric.legacy,0);assert.equal(classifiedGeneric.unclassified,0);
  await assert.rejects(genericDocRepo.delete(genericDoc.id,pid),/vinculado/);assert(await db.documents.get(genericDoc.id));assert.deepEqual(await db.syncQueue.toArray(),genericQueue);
+ // A detached local pointer is not proof that a pending canonical preimage
+ // no longer references the document. Exercise the actual repository guard.
+ const linkedGeneric=await db.medicamentos.get(mid);
+ await db.medicamentos.put({...linkedGeneric,document_id:null}); // synthetic fixture only
+ await assert.rejects(genericDocRepo.delete(genericDoc.id,pid),/confirmação dos vínculos pendentes/);
+ assert(await db.documents.get(genericDoc.id));assert.deepEqual(await db.syncQueue.toArray(),genericQueue);
+ await db.medicamentos.put(linkedGeneric);
+ console.log('RX04 pending-only document reference deletion guard PASS');
  // Reset this isolated synthetic fixture only; production has no such reset.
  await db.syncQueue.clear();await db.documents.delete(genericDoc.id);await db.medicamentos.put(genericBefore);
  const storedDoc={...genericDoc,id:id(98),type:'outro',entidade_tipo:undefined,entidade_id:undefined,metadata:{},attachments:[{id:id(99),url:'https://synthetic.invalid/storage/v1/object/public/vault-attachments/synthetic/qa.pdf',name:'qa.pdf',type:'pdf',uploaded_at:at}]};

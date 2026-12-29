@@ -8,11 +8,13 @@
 :root {
   --ice: #2FE3C9;
   --ice-rgb: 47 227 201;
+  --ice-soft-rgb: 125 211 252;
   --coral: #FF6B57;
   --coral-rgb: 255 107 87;
   --steel: #6C89A6;
   --violet: #9B8CFF;
   --violet-rgb: 155 140 255;
+  --amber-rgb: 251 191 36;
 }
 
 /* ============================================================
@@ -20,12 +22,14 @@
    ============================================================ */
 :root,
 html.dark {
+  background-color: #06090e;
   --bg-void: 6 9 14;
   --bg-surface: 15 19 26;
   --bg-surface-raised: 22 27 36;
   --bg-surface-raised-2: 31 38 50;
   --border-surface: 31 38 50;
   --text-ink-primary: 236 240 244;
+  --text-ink-secondary: 190 199 210;
   --text-ink-muted: 138 148 163;
   --text-ink-faint: 150 162 179;
   --shadow-vault: 0 8px 22px -12px rgba(0,0,0,0.24);
@@ -33,14 +37,24 @@ html.dark {
 }
 
 html.light {
+  --ice: #0a7363;
+  --ice-rgb: 10 115 99;
+  --ice-soft-rgb: 7 89 133;
+  --coral: #b83724;
+  --coral-rgb: 184 55 36;
+  --steel: #3b556e;
+  --violet: #5b43b8;
+  --violet-rgb: 91 67 184;
+  --amber-rgb: 146 64 14;
   --bg-void: 235 239 238;
   --bg-surface: 249 250 247;
   --bg-surface-raised: 242 245 241;
   --bg-surface-raised-2: 228 233 239;
-  --border-surface: 224 229 236;
+  --border-surface: 210 218 228;
   --text-ink-primary: 13 20 30;
-  --text-ink-muted: 79 92 110;
-  --text-ink-faint: 83 97 116;
+  --text-ink-secondary: 49 62 79;
+  --text-ink-muted: 71 84 102;
+  --text-ink-faint: 79 93 112;
   --shadow-vault: 0 10px 34px -10px rgba(15,23,42,0.08);
   color-scheme: light;
 }
@@ -348,7 +362,8 @@ body:has([role="dialog"][aria-modal="true"]) .vault-bottom-nav {
  */
 .vault-modal-layer {
   isolation: isolate;
-  z-index: 100 !important;
+  /* The shared modal guard may raise an actual nested layer above this default. */
+  z-index: 100;
 }
 
 /* M45 · VAULT Brain — brief entrance only; no looping glow or layout shift. */
@@ -368,7 +383,8 @@ body:has([role="dialog"][aria-modal="true"]) .vault-bottom-nav {
 .vault-modal-layer input, .vault-modal-layer textarea { scroll-margin-block: 5rem; }
 @media (prefers-reduced-motion: reduce) { .vault-modal-layer * { scroll-behavior: auto !important; } }
 
-/* P6: Modo Essencial controla gavetas secundarias sem mudar autoridade clinica. */
+/* P6/HF02: Modo Essencial controla gavetas secundarias sem mudar autoridade clinica. */
+[data-vault-home-optional-p6] { content-visibility: auto; contain-intrinsic-size: auto 240px; }
 html[data-vault-home-essential-p6="1"] [data-vault-home-optional-p6] { display: none !important; }
 
 /* P7 R3: modal owns the inset; pages do not assume the global top inset. */
@@ -1171,14 +1187,14 @@ html:has(.vault-h01-medications-header), body:has(.vault-h01-medications-header)
   min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 
-/* BR07-B: semantic surfaces, compiled independently of utility scanning. */
-.vault-br07-priority-4 { --br07-fill: #2b1922; --br07-border: #9c5263; --br07-ink: #f39aa9; --br07-tile: #482632; }
+/* BR07-B: semantic surfaces, neutral dark base with localized semantic border/accent. */
+.vault-br07-priority-4 { --br07-fill: #131820; --br07-border: #9c5263; --br07-ink: #f39aa9; --br07-tile: #2b1922; }
 html.light .vault-br07-priority-4 { --br07-fill: #fae9ef; --br07-border: #b66b7f; --br07-ink: #8b304a; --br07-tile: #f0d0db; }
-.vault-br07-priority-3 { --br07-fill: #251c25; --br07-border: #77505a; --br07-ink: #f4a58e; --br07-tile: #3a282f; }
+.vault-br07-priority-3 { --br07-fill: #131820; --br07-border: #8a563b; --br07-ink: #f4a58e; --br07-tile: #2a1d17; }
 html.light .vault-br07-priority-3 { --br07-fill: #faeee9; --br07-border: #b88170; --br07-ink: #914a32; --br07-tile: #f4d9ce; }
-.vault-br07-priority-2 { --br07-fill: #242119; --br07-border: #635432; --br07-ink: #e3bf77; --br07-tile: #382f20; }
+.vault-br07-priority-2 { --br07-fill: #131820; --br07-border: #7a6433; --br07-ink: #e3bf77; --br07-tile: #262115; }
 html.light .vault-br07-priority-2 { --br07-fill: #f8f1df; --br07-border: #a28a4f; --br07-ink: #77520d; --br07-tile: #eee2bb; }
-.vault-br07-priority-1 { --br07-fill: #1d1c29; --br07-border: #4a405f; --br07-ink: #b4a0ec; --br07-tile: #30283f; }
+.vault-br07-priority-1 { --br07-fill: #131820; --br07-border: #5a4b7d; --br07-ink: #c4b5fd; --br07-tile: #221d33; }
 html.light .vault-br07-priority-1 { --br07-fill: #f1edf9; --br07-border: #9786bb; --br07-ink: #594087; --br07-tile: #e4dbf4; }
 .vault-br07-card { background-color: var(--br07-fill); border-color: var(--br07-border); }
 .vault-br07-ink { color: var(--br07-ink); }
@@ -1210,3 +1226,73 @@ html.light .vault-cn02-icon, html.light .vault-cn02-accent { color: #365b78; }
 #mais-workspace:not(:has(> [data-more-active="true"])) > article:has(> [data-more-entry]) + article > [data-more-entry] { border-top-left-radius: 0; border-top-right-radius: 0; border-top-width: 0; }
 
 main:has(> #mais-workspace > [data-more-active="true"]) > header { display: none; }
+
+/* DC28: navigation covers the noninteractive ListCard surface. Explicit
+   descendants own their own pointer targets; avoid nested-bracket
+   arbitrary Tailwind selectors silently omitting a[href] in generated CSS.
+   Low specificity preserves intentional disabled/absolute component styling. */
+:where(.vault-list-card-interactive-content) :where(button, a[href], input, select, textarea, label, summary) {
+  pointer-events: auto;
+}
+:where(.vault-list-card-interactive-content) :where(button, a[href]) {
+  position: relative;
+  z-index: 20;
+}
+
+/* Abertura ONE R06: entrada curta da marca; a barra da assinatura indica carregamento real. */
+.r06-opening { overflow: visible; }
+.r06-mark, .r06-name { animation: r06-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.r06-name { animation-delay: .12s; }
+.r06-draw { animation: r06-draw .7s ease-out both; }
+.r06-track { opacity: 0; }
+.r06-bar { transform-box: fill-box; transform-origin: center; animation: r06-grow .45s .18s ease-out both; }
+.r06-opening[data-loading="true"] .r06-track { opacity: .22; }
+.r06-opening[data-loading="true"] .r06-bar { animation: r06-grow .45s .18s ease-out both, r06-breathe 1.3s .63s ease-in-out infinite; }
+@keyframes r06-rise { from { opacity: 0; transform: translateY(5px); } }
+@keyframes r06-draw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } 99% { stroke-dasharray: 1 1; stroke-dashoffset: 0; } to { stroke-dasharray: none; } }
+@keyframes r06-grow { from { transform: scaleX(0); } }
+@keyframes r06-breathe { 50% { transform: scaleX(.34); } }
+@media (prefers-reduced-motion: reduce) { .r06-mark, .r06-name, .r06-draw, .r06-bar, .r06-opening[data-loading="true"] .r06-bar { animation: none; } }
+
+/* T07 (Q01/WCAG-AA): In light theme, dark-first pastel ink tokens become
+   unreadable mint-on-mint / pastel-on-white. Map them to high-contrast shades. */
+html.light .text-emerald-100,
+html.light .text-emerald-200,
+html.light .text-emerald-300 { color: #065f46; }
+html.light .text-teal-200,
+html.light .text-teal-300 { color: #115e59; }
+html.light .text-cyan-200,
+html.light .text-cyan-300 { color: #155e75; }
+html.light .text-sky-200,
+html.light .text-sky-300 { color: #075985; }
+html.light .text-amber-100,
+html.light .text-amber-200,
+html.light .text-amber-300 { color: #92400e; }
+html.light .text-violet-200,
+html.light .text-violet-300 { color: #5b21b6; }
+html.light .text-rose-200,
+html.light .text-rose-300 { color: #9f1239; }
+html.light .text-indigo-200,
+html.light .text-indigo-300 { color: #3730a3; }
+html.light .text-purple-200,
+html.light .text-purple-300 { color: #6b21a8; }
+html.light .text-orange-200,
+html.light .text-orange-300 { color: #9a3412; }
+html.light .text-yellow-200,
+html.light .text-yellow-300 { color: #854d0e; }
+html.light .text-pink-200,
+html.light .text-pink-300 { color: #9d174d; }
+html.light .text-lime-200,
+html.light .text-lime-300 { color: #3f6212; }
+html.light .text-slate-300,
+html.light .text-slate-400,
+html.light .text-zinc-400,
+html.light .text-gray-400 { color: #475569; }
+html.light button:disabled,
+html.light [aria-disabled="true"] {
+  opacity: 0.65;
+}
+html.light .bg-ice.text-void,
+html.light [class*="bg-ice/"][class*="text-void"] { color: #ffffff; }
+html.light [aria-pressed="true"].bg-ice,
+html.light [aria-selected="true"].bg-ice { color: #ffffff; }

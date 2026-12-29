@@ -240,7 +240,7 @@ export default function ContasPage() {
               ? "conta"
               : "contas"
           }`}
-          badgeLabel="Vault"
+          badgeLabel="ONE VAULT"
           badgeColor="text-ice/90"
           icon={
             <Wallet

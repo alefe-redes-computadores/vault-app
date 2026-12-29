@@ -947,8 +947,9 @@ export default function DormantHojePage() {
     [dosesElegiveisLote, medicamentosById]
   );
 
-  const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
-  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:!isLoading && !medicationsLoading && !doseSnapshotLoading && todayOwnerReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:doses.some(item=>!item.isSintoma)||medicamentosSemHorario.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
+  const routineDataReady = Boolean(user?.id && activePersonId) && !medicationsLoading && !doseSnapshotLoading && todayOwnerReady;
+  const isLoading = !routineDataReady;
+  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:routineDataReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:doses.some(item=>!item.isSintoma)||medicamentosSemHorario.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
   if (isLoading) {
     return <CardListSkeleton />;
@@ -963,7 +964,7 @@ export default function DormantHojePage() {
 
     setHistoricalDoseReviewItem(item);
 
-    setHistoricalCustomTakenAt(`${dataSelecionada}T${item.horario || "00:00"}`);
+    setHistoricalCustomTakenAt(item.horario ? `${dataSelecionada}T${item.horario}` : "");
 
     setHistoricalCustomMode(false);
   };
@@ -1616,6 +1617,7 @@ export default function DormantHojePage() {
             recorded={totalRegistros}
             projected={totalItensPlanejados}
             percentage={percentualConclusao}
+            dataReady={routineDataReady}
           />
           <TodayNavigationContextM120
             status={filtroStatus}
@@ -1928,7 +1930,7 @@ export default function DormantHojePage() {
                     event={evento}
                     onOpen={() => {
                       trigger("vibrate");
-                      router.push(evento.actionHref);
+                      router.push(withReturnTarget(evento.actionHref, "/hoje"));
                     }}
                   />
                 ))}
@@ -2012,7 +2014,7 @@ export default function DormantHojePage() {
                 personId={activePersonId}
                 today={hoje}
                 context={healthIntelligence.context}
-                onNavigate={(href) => router.push(href)}
+                onNavigate={(href) => router.push(withReturnTarget(href, "/hoje"))}
               />
             </ClinicalDisclosure>
           )}
@@ -2619,6 +2621,7 @@ export default function DormantHojePage() {
                       </span>
 
                       <HealthDateTimePicker
+                        draftKey={JSON.stringify([user?.id,activePersonId,dataSelecionada,historicalDoseReviewItem.medicamentoId,historicalDoseReviewItem.horario])}
                         value={historicalCustomTakenAt}
                         onChange={setHistoricalCustomTakenAt}
                         min={`${dataSelecionada}T00:00`}

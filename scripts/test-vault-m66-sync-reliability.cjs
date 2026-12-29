@@ -105,7 +105,7 @@ status.noteRecentDoseRefreshError('u2');check(status.useRecentDoseRefreshStatus(
  check(rec.includes('}, [activePersonId, user?.id]);')&&rec.includes('  }, [activePersonId, user?.id, snapshot, preferenceRevision]);'),'invalida somente na troca de conta/desmontagem');
  const diagnostic=source('app/diagnostico/page.tsx'),recovery=source('app/recuperacao/page.tsx'),widget=source('components/SyncDoseRefreshSummary.tsx');
  check(diagnostic.includes('<SyncDoseRefreshSummary userId={user?.id} />')&&recovery.includes('<SyncDoseRefreshSummary userId={user?.id} />'),'diagnostico e recuperacao apresentam a mesma fonte');
- check(widget.includes('status.userId === userId')&&widget.includes('não confirmação de tomada')&&!/\bdb\.|supabase/.test(widget),'estado por conta sem gravacao clinica');
+ check(widget.includes('status.userId === userId')&&widget.includes('da confirmação de tomada')&&widget.includes('distinta da sincronização geral')&&!/\bdb\.|supabase/.test(widget),'estado por conta sem gravacao clinica');
  const ref=source('lib/sync/recent-dose-refresh.ts');
  for(const s of ['queuedIds.has(remote.id!)','local?.synced === false','localTime > remoteTime','.gte("data", earliest)','.order("id", { ascending: true })','.range(offset, offset + pageSize - 1)'])check(ref.includes(s),'V234 conservado: '+s);
  const v91=source('scripts/test-v91-sync-pipeline-performance-contract.mjs');

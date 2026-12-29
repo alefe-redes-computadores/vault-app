@@ -1,5 +1,5 @@
 "use client";
-import {administrationReview,preferredAdministrationDraft} from "@/lib/dose-premium/home-review";
+import {administrationReview,preferredAdministrationDraft,rememberConfirmedAdministrationUnit} from "@/lib/dose-premium/home-review";
 import {AdministrationStockSetup} from "@/components/hoje/AdministrationStockSetup";
 import DormantRetroBatchReviewPage from "@/components/saude/DormantRetroBatchReviewPage";
 import {useMacro02ModeR5} from "@/hooks/useMacro02ModeR5";
@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardCheck, Info, PackageCheck, ShieldCheck } from "lucide-react";
 import { PageTransition } from "@/components/PageTransition";
+import { BatchProgressSheet } from "@/components/ui/BatchProgressSheet";
 import { CustomDatePicker } from "@/components/DatePicker";
 import { useAuth } from "@/hooks/useAuth";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
@@ -17,7 +18,7 @@ import { useMedicamentos } from "@/hooks/useMedicamentos";
 import { useToast } from "@/components/ToastProvider";
 import { useHapticFeedback } from "@/lib/haptics";
 import { db } from "@/lib/db";
-import { doseLogsRepository } from "@/lib/repositories/doseLogs";
+import { doseLogsRepository, runCollectiveStatusWaves, type SetDoseStatusInput } from "@/lib/repositories/doseLogs";
 import { addDaysToLocalDate, getLocalTodayISO } from "@/lib/health-utils";
 import { buildRetroBatchSlots, validRetroDate, retroBatchFailureFeedback, retroBatchResultNote, retroBatchReadbackMatches } from "@/lib/today/retro-batch-review";
 import { retroReviewExitAction } from "@/lib/today/retro-review-navigation";
@@ -59,6 +60,7 @@ function RetroBatchReviewContent() {
   const [confirmReal, setConfirmReal] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(stockMode === "manual");
   const [saving, setSaving] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ phase: "checking" | "writing"; total: number; saved: number; failed: number } | null>(null);
   const [result, setResult] = useState<{ saved: number; failed: number; message: string; reviewStock: number } | null>(null);
   const lock = useRef(false);
   const alive = useRef(true);
@@ -129,55 +131,125 @@ function RetroBatchReviewContent() {
     const confirmed = selectedSlots.map(slot => ({ ...slot }));
     lock.current = true;
     setSaving(true);
+    setBatchProgress({ phase: "checking", total: confirmed.length, saved: 0, failed: 0 });
     setResult(null);
     let saved = 0, movements=0, withoutMovement=0, reviewStock=0;
     let failed = 0;
     let failure = "";
     try {
+      const scope = { user_id: user.id, person_id: activePersonId };
+      const medicationId = medication.id;
+      const latestMed = await db.medicamentos.get(medicationId);
+      if (!latestMed || latestMed.user_id !== user.id || latestMed.person_id !== activePersonId) throw new Error("Medicamento não pertence mais à pessoa ativa.");
+      if (latestMed.tipo_uso === "sos" || latestMed.tipo_uso === "esporadico") throw new Error("O tipo de uso mudou. Revise individualmente.");
+      if (attestSchedule && (latestMed.tipo_uso === "temporario" || latestMed.status === "descontinuado")) throw new Error("O tratamento mudou ou foi encerrado. A rotina atual não pode ser aplicada ao histórico.");
+      const medLogs = await db.doseLogs.where("medicamento_id").equals(medicationId).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.dose_kind !== "sos" && log.dose_kind !== "extra").toArray();
+      const work: { value: (typeof confirmed)[number]; input: SetDoseStatusInput }[] = [];
       for (const slot of confirmed) {
         try {
           if (!alive.current || identityRef.current !== startIdentity) throw new Error("A pessoa ou conta foi alterada, ou a revisão foi fechada. Operação interrompida.");
-          if (!user.id || !activePersonId || !medication.id || slot.status !== "unconfirmed") throw new Error("Identidade ou slot de revisão inválido.");
-          // Authority is re-read at every write, not only when the sheet was opened.
-          const latestMed = await db.medicamentos.get(medication.id);
-          if (!latestMed || latestMed.user_id !== user.id || latestMed.person_id !== activePersonId) throw new Error("Medicamento não pertence mais à pessoa ativa.");
-          if (latestMed.tipo_uso === "sos" || latestMed.tipo_uso === "esporadico") throw new Error("O tipo de uso mudou. Revise individualmente.");
-          if (attestSchedule && (latestMed.tipo_uso === "temporario" || latestMed.status === "descontinuado")) throw new Error("O tratamento mudou ou foi encerrado. A rotina atual não pode ser aplicada ao histórico.");
-          const latest = await db.doseLogs.where("medicamento_id").equals(medication.id).filter(log => log.user_id === user.id && log.person_id === activePersonId && log.data === slot.date && log.horario.slice(0, 5) === slot.time && log.dose_kind!=="sos" && log.dose_kind!=="extra").toArray();
-          if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em) )) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
+          if (!user.id || !activePersonId || slot.status !== "unconfirmed") throw new Error("Identidade ou slot de revisão inválido.");
+          const latest = medLogs.filter(log => log.data === slot.date && log.horario.slice(0, 5) === slot.time);
+          if (latest.length > 1 || latest.some(log => Boolean(log.tomado_em || log.ignorado_em))) throw new Error("Um horário já foi registrado ou entrou em conflito. Nenhuma dose duplicada.");
           if (attestSchedule && !(latestMed.estoque_horarios ?? []).includes(slot.time) && latest.length === 0) throw new Error("A rotina mudou. Reabra a revisão.");
-          const actualAt = civilDoseInstant(slot.date,slot.time,new Date().toISOString());
-          const savedId=await doseLogsRepository.setStatus({ personId: activePersonId, medicamentoId: medication.id,
-            data: slot.date, horario: slot.time, status: "taken", tomadoEm: actualAt,
-            quantidade: quantity, unit, expected:latest[0]?.id&&latest[0].person_id?{...latest[0],id:latest[0].id,person_id:latest[0].person_id}:null, onlyIfPending: true, adjustStock: true, automaticStock:true, requireRegisteredStock:false });
-          const fact=await doseLogsRepository.getById(savedId,activePersonId);
-          if(!fact||!retroBatchReadbackMatches(fact,{id:savedId,userId:user.id,personId:activePersonId,medicationId:medication.id,date:slot.date,time:slot.time,quantity,actualAt,unit}))throw Error('Confira o histórico antes de tentar novamente.');
-          if(fact.estoque_movimento?.state==='applied')movements++;
-          else {
-            withoutMovement++;
-            if(fact.estoque_movimento?.state!=='not_applied'||fact.estoque_movimento.reason!=='historical_review') reviewStock++;
-          }
-          saved++;
-          setSelected(previous => previous.filter(key => key !== slot.key));
+          const actualAt = civilDoseInstant(slot.date,slot.time, new Date().toISOString());
+          work.push({
+            value: slot,
+            input: {
+              personId: activePersonId, medicamentoId: medicationId,
+              data: slot.date, horario: slot.time, status: "taken", tomadoEm: actualAt,
+              quantidade: quantity, unit,
+              expected: latest[0]?.id && latest[0].person_id ? { ...latest[0], id: latest[0].id, person_id: latest[0].person_id } : null,
+              onlyIfPending: true, adjustStock: true, automaticStock:true, requireRegisteredStock:false,
+            },
+          });
         } catch (err) {
-          failed = confirmed.length - saved;
+          failed = confirmed.length - work.length;
           failure = retroBatchFailureFeedback(err);
           break;
         }
       }
+      if (!failure && work.length > 0) {
+        let aborted = false;
+        const succeededKeys: string[] = [];
+        setBatchProgress({ phase: "writing", total: work.length, saved: 0, failed: 0 });
+        await runCollectiveStatusWaves(
+          scope,
+          work,
+          async (slot, ticket, input) => {
+            if (aborted) return;
+            if (!alive.current || identityRef.current !== startIdentity) throw new Error("A pessoa ou conta foi alterada, ou a revisão foi fechada. Operação interrompida.");
+            const savedId = await doseLogsRepository.setStatus({ ...input, collectivePreparation: ticket });
+            const fact = await doseLogsRepository.getById(savedId, activePersonId);
+            const actualAt = input.tomadoEm!;
+            if (!fact || !retroBatchReadbackMatches(fact, { id: savedId, userId: user.id, personId: activePersonId, medicationId, date: slot.date, time: slot.time, quantity, actualAt, unit })) throw Error("Confira o histórico antes de tentar novamente.");
+            if (fact.estoque_movimento?.state === "applied") movements++;
+            else {
+              withoutMovement++;
+              if (fact.estoque_movimento?.state !== "not_applied" || fact.estoque_movimento.reason !== "historical_review") reviewStock++;
+            }
+            saved++;
+            succeededKeys.push(slot.key);
+            setBatchProgress({ phase: "writing", total: work.length, saved, failed });
+          },
+          (_slot, err) => {
+            if (aborted) return;
+            aborted = true;
+            failed = confirmed.length - saved;
+            failure = retroBatchFailureFeedback(err);
+            setBatchProgress({ phase: "writing", total: work.length, saved, failed });
+          }
+        );
+        if (succeededKeys.length > 0) {
+          const doneSet = new Set(succeededKeys);
+          setSelected(previous => previous.filter(key => !doneSet.has(key)));
+        }
+      }
       if (alive.current && identityRef.current === startIdentity) {
         if (saved > 0) {
-          trigger("vibrate");
-          showToast(`${saved} ${saved === 1 ? "tomada registrada" : "tomadas registradas"} neste aparelho. ${reviewStock ? "Há estoque para conferir." : "Confira a sincronização na fila."}`, reviewStock ? "warning" : "info");
+          try { rememberConfirmedAdministrationUnit(latestMed, scope, unit, window.localStorage); } catch { /* optional memory */ }
         }
-        if (failed > 0) { trigger("error"); showToast(saved > 0 ? "Revisão parcial. Confira o histórico dos horários restantes." : "Nenhuma tomada confirmada nesta revisão. Confira o histórico.", "error"); }
+        trigger(failed > 0 ? "error" : "vibrate");
+        const toastMsg = saved > 0
+          ? (failed > 0 ? `${saved} de ${confirmed.length} confirmações salvas` : `${saved} ${saved === 1 ? "confirmação salva" : "confirmações salvas"}`)
+          : "Nenhuma confirmação salva";
+        showToast(
+          toastMsg,
+          failed > 0 ? (saved > 0 ? "warning" : "error") : (reviewStock ? "warning" : "success"),
+          failed > 0 || reviewStock ? 7000 : undefined,
+          undefined,
+          undefined,
+          "retro-dose-review",
+          [
+            `${saved} ${saved === 1 ? "tomada registrada" : "tomadas registradas"} neste aparelho.`,
+            `${movements} com movimentação · ${withoutMovement} sem nova baixa.`,
+            reviewStock ? "Há estoque para conferir." : "Sincronização com a nuvem em andamento pela fila local.",
+            ...(failure ? [failure] : []),
+          ]
+        );
         setResult({ saved, failed, reviewStock, message: `${movements} com movimentação · ${withoutMovement} sem nova baixa. ${reviewStock ? "Confira a contagem e a unidade do estoque. " : ""}${failure}` });
         setConfirmReal(false);
       }
-    } finally { lock.current = false; setSaving(false); }
+    } catch (err) {
+      if (alive.current && identityRef.current === startIdentity) {
+        failed = confirmed.length;
+        failure = retroBatchFailureFeedback(err);
+        trigger("error");
+        showToast("Nenhuma confirmação salva", "error", 7000, undefined, undefined, "retro-dose-review", [failure]);
+        setResult({ saved: 0, failed, reviewStock: 0, message: failure });
+        setConfirmReal(false);
+      }
+    } finally { setBatchProgress(null); lock.current = false; setSaving(false); }
   }
 
   return <PageTransition><main className="vault-adaptive-tail min-h-[100dvh] bg-void px-4 pt-5 header-safe-top text-ink-primary">
+    <BatchProgressSheet
+      open={Boolean(batchProgress)}
+      phase={batchProgress?.phase ?? "checking"}
+      total={batchProgress?.total ?? 0}
+      saved={batchProgress?.saved ?? 0}
+      failed={batchProgress?.failed ?? 0}
+    />
     <div className="mx-auto max-w-2xl space-y-4">
       <header className="flex items-center gap-3">
         <button type="button" onClick={goBack} aria-label="Voltar ao medicamento" className="grid size-11 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface"><ArrowLeft size={18}/></button>

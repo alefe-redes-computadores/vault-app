@@ -54,7 +54,7 @@ export function decideMedicationAlerts(input: {
   const quantity = med.estoque_quantidade;
   const count = typeof quantity === 'number' && Number.isFinite(quantity) ? quantity : null;
   const withdrawal = (input.withdrawals || [])
-    .filter(row=>row.id && row.status === 'agendada' && row.medicamento_id === med.id && row.person_id === med.person_id && row.user_id === med.user_id && validDate(row.data))
+    .filter(row=>row.id && row.status === 'agendada' && !row.renovacao_realizada_id && !row.realizada_em && row.medicamento_id === med.id && row.person_id === med.person_id && row.user_id === med.user_id && validDate(row.data))
     .sort((a,b)=>a.data.localeCompare(b.data) || (a.horario || '').localeCompare(b.horario || ''))[0] ?? null;
   const withdrawalOverdue = Boolean(withdrawal && validDate(today) && withdrawal.data < today);
   const noStock = count !== null && count <= 0;

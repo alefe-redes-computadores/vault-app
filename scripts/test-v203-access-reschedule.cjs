@@ -20,12 +20,21 @@ const source=ts.createSourceFile('health-insights.ts',fs.readFileSync('lib/healt
 const policy=source.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='sugerirRenovacao');
 const compiled=ts.transpileModule(policy.getText(source),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
 let base={deveRenovar:true,motivo:'receita',urgencia:'alta',mensagem:'Planejamento'};
-const ex={};new Function('exports','sugerirRenovacaoBase','getDaysUntil',compiled)(ex,()=>base,value=>value==='due'?0:null);
+const {projectSUSMirrorM2,indexClosedSUSMirrorDaysM2}=load('lib/careflow-m2/withdrawal-coherence.ts');
+const ex={};new Function('exports','sugerirRenovacaoBase','getDaysUntil','projectSUSMirrorM2',compiled)(ex,()=>base,value=>value==='due'||value==='2026-10-20'?0:null,projectSUSMirrorM2);
 const sos={tipo_uso:'sos',estoque_quantidade:61,nome:'Teste'};
 assert.equal(ex.sugerirRenovacao(sos).deveRenovar,false,'stocked automatic SOS has no recurring renewal');
 assert.equal(ex.sugerirRenovacao({...sos,lembrete_receita_modo:'data_personalizada'}).deveRenovar,true,'explicit reminder preserved');
 assert.equal(ex.sugerirRenovacao({...sos,tratamento_ids:['t']}).deveRenovar,false,'V214: treatment link alone does not create an automatic SOS prescription alert');
 assert.equal(ex.sugerirRenovacao({...sos,tipo_aquisicao:'sus',data_retorno_sus:'due'}).motivo,'sus');
+// Exercise the same composed policy, not merely the new helper in isolation.
+const publicSos={...sos,id:'m',user_id:account,person_id:'p',tipo_aquisicao:'sus',data_retorno_sus:'2026-10-20'};
+const closedRow={id:'closed',user_id:account,person_id:'p',medicamento_id:'m',tipo:'sus',data:'2026-10-20',status:'cancelada'};
+assert.equal(ex.sugerirRenovacao(publicSos).motivo,'sus');
+assert.equal(ex.sugerirRenovacao(publicSos,indexClosedSUSMirrorDaysM2([closedRow])).deveRenovar,false);
+assert.equal(ex.sugerirRenovacao(publicSos,indexClosedSUSMirrorDaysM2([closedRow,{...closedRow,id:'open',status:'agendada'}])).motivo,'sus');
+assert.equal(ex.sugerirRenovacao({...publicSos,person_id:'other'},indexClosedSUSMirrorDaysM2([closedRow])).motivo,'sus');
+assert.equal(publicSos.data_retorno_sus,'2026-10-20');
 base={...base,motivo:'estoque'};assert.equal(ex.sugerirRenovacao({...sos,estoque_quantidade:0}).urgencia,'media');
 assert.equal(ex.sugerirRenovacao({...sos,tipo_uso:'continuo'}).urgencia,'alta','continuous stock priority unchanged');
 const action=load('lib/medication-access-action.ts').medicationAccessAction;

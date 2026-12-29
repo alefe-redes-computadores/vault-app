@@ -12,7 +12,7 @@ export function Macro02AuthorityHoldR5({onClose,checking=false,unavailable=false
    <span className="min-w-0 flex-1 text-sm font-medium">Preparando registro…</span>
    {onClose&&<button type="button" aria-label="Fechar" onClick={onClose} className="grid min-h-11 min-w-11 place-items-center rounded-xl text-ink-muted"><X size={18}/></button>}
   </div>;
-  return onClose?<div role="dialog" aria-modal="true" aria-label="Preparando registro" className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{progress}</div>:<main className="flex min-h-[40vh] items-start justify-center bg-void px-4 pt-8">{progress}</main>;
+  return onClose?<div role="dialog" aria-modal="true" aria-label="Preparando registro" className="fixed inset-0 z-[100] flex items-end justify-center overscroll-none bg-void/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm">{progress}</div>:<main className="flex min-h-[40vh] items-start justify-center bg-void px-4 pt-8">{progress}</main>;
  }
  const title=unavailable?'Conferência temporariamente indisponível':'Novos registros temporariamente indisponíveis';
  const content=<div className="w-full max-w-md rounded-3xl border border-surface-border bg-surface p-5 text-ink-primary shadow-xl" aria-busy={checking}>
@@ -20,7 +20,7 @@ export function Macro02AuthorityHoldR5({onClose,checking=false,unavailable=false
   {unavailable&&!checking&&<button type="button" className="mt-4 flex min-h-11 w-full items-center justify-center rounded-2xl bg-ice px-4 text-sm font-semibold text-void" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Tentar novamente</button>}
   {!checking&&!unavailable&&<Link href={returnTo?withReturnTarget('/recuperacao',returnTo):'/recuperacao'} className="mt-4 flex min-h-11 items-center justify-center rounded-2xl border border-surface-border bg-void px-4 text-sm font-semibold text-ice" onClick={onClose}>Resolver acesso</Link>}
  </div>;
- return onClose?<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">{content}</div>:<main className="flex min-h-screen items-start justify-center bg-void px-4 pb-32 pt-8">{content}</main>;
+ return onClose?<div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] flex items-center justify-center overscroll-none bg-void/80 p-4 backdrop-blur-sm">{content}</div>:<main className="flex min-h-screen items-start justify-center bg-void px-4 pb-32 pt-8">{content}</main>;
 }
 
 // Same read-only hold and authorized destinations as before. Use the app router
@@ -30,4 +30,7 @@ export function Macro02TodayAuthorityHoldR5({returnTo,children}:{returnTo:string
  const router=useRouter();
  const open=(href:string)=>router.push(withReturnTarget(href,returnTo));
  return <main className="min-h-screen bg-void px-4 pb-32 pt-6 text-ink-primary"><h1 className="mb-4 text-2xl font-bold">Hoje</h1><section role="status" className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4"><h2 className="text-sm font-semibold text-amber-200">Novos registros temporariamente indisponíveis</h2><p className="mt-2 text-xs text-ink-muted">As consultas e o histórico continuam disponíveis. Se o acesso não voltar ao conectar, confira os envios pendentes.</p><button type="button" onClick={()=>open('/recuperacao')} className="mt-3 flex min-h-11 items-center text-sm font-semibold text-amber-300">Resolver acesso</button></section>{children}<section aria-label="Consultas disponíveis" className="mt-4 space-y-3">{[{href:'/saude/consultas',title:'Consultas',detail:'Consultar compromissos existentes'},{href:'/saude/registros',title:'Registros',detail:'Consultar histórico disponível'},{href:'/documentos',title:'Documentos',detail:'Consultar documentos salvos'}].map(item=><button type="button" key={item.href} onClick={()=>open(item.href)} className="block w-full rounded-2xl border border-surface-border bg-surface p-4 text-left"><strong className="text-sm">{item.title}</strong><p className="mt-1 text-xs text-ink-muted">{item.detail}</p></button>)}</section></main>;
+}
+export function Macro02SessionBannerR5(){
+ return <div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-muted"><span className="flex-1">Sessão em conferência. Exibindo dados locais preservados.</span><button type="button" className="min-h-11 font-semibold text-ice" onClick={()=>window.dispatchEvent(new Event('vault:macro02-device'))}>Conferir novamente</button></div>;
 }

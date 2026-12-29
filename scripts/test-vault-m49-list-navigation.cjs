@@ -27,14 +27,14 @@ ok(search.includes('focusOnExpand.current')&&search.includes('aria-label={placeh
 ok(search.includes('if (value && showClear) onChange(""); else setExpanded(false);'),'Escape either clears or collapses per caller policy');
 ok(search.includes('inputRef.current?.focus({ preventScroll: true })'),'clear preserves stable keyboard focus');
 ok(filters.includes('aria-controls={open ? panelId : undefined}')&&filters.includes('id={panelId}'),'list filter trigger references its visible dialog');
-ok(filters.includes('document.body.style.overflow = previous')&&filters.includes('document.removeEventListener("keydown", onEscape)'),'list filter releases body lock and listeners');
-ok(filters.includes('const focusable = Array.from')&&filters.includes('event.shiftKey'),'filter dialog maintains keyboard focus loop');
+ok(filters.includes('useModalGuard({')&&!filters.includes('document.addEventListener("keydown"'),'list filter releases body lock and listeners');
+ok(filters.includes('dialogRef:panelRef')&&read('hooks/useModalGuard.ts').includes('event.shiftKey'),'filter dialog maintains keyboard focus loop');
 ok(filters.includes('overscroll-contain')&&filters.includes('[&_button]:min-h-11'),'filter sheet can scroll and has large touch targets');
 ok(sort.includes('"ArrowDown", "ArrowUp", "Home", "End"')&&sort.includes('choices[index]?.focus'),'sort is navigable by arrow keys and Home/End');
 ok(sort.includes('const index = event.key === "Home" ? 0')&&sort.includes('% choices.length'),'sort keyboard navigation wraps around');
 ok(sort.includes('if (disabled) setIsOpen(false)'),'disabled sort dialog cannot remain active');
 ok(sort.includes('aria-controls={isOpen ? dialogId : undefined}')&&sort.includes('id={dialogId} role="dialog"'),'sort trigger associates with its dialog');
-ok(sort.includes('document.body.style.overflow = previous')&&sort.includes('window.cancelAnimationFrame(frame)'),'sort cleanup preserves scroll and animation lifecycle');
+ok(sort.includes('useModalGuard({')&&read('hooks/useModalGuard.ts').includes('window.cancelAnimationFrame(frame)'),'sort cleanup preserves scroll and animation lifecycle');
 ok(home.includes('useDismissibleDetails()')&&home.includes('detailsRef.current.open = false'),'Home navigation collapses after selection');
 ok(home.includes('document.getElementById(id)')&&home.includes('target.scrollIntoView'),'Home destinations require actual rendered sections');
 ok(home.includes('window.matchMedia?.')&&home.includes('min-h-11'),'Home respects reduced motion and 44px touch targets');

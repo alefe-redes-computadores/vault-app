@@ -197,20 +197,19 @@ export function ToastProvider({
         Omit<ToastData, "id">
       >
     ) => {
-      setToasts((current) =>
-        current.map((toast) =>
-          toast.id === id
-            ? {
-                ...toast,
-                ...data,
-                message: (data.type ?? toast.type) === "error"
-                  ? presentErrorToast(data.message ?? toast.message)
-                  : data.message ?? toast.message,
-                duration: resolveToastDuration(toast.type, toast.duration, data.type ?? toast.type, data.duration),
-              }
-            : toast
-        )
-      );
+      const applyToastUpdate = (toast: ToastData): ToastData => ({
+        ...toast,
+        ...data,
+        message: (data.type ?? toast.type) === "error"
+          ? presentErrorToast(data.message ?? toast.message)
+          : data.message ?? toast.message,
+        duration: resolveToastDuration(toast.type, toast.duration, data.type ?? toast.type, data.duration),
+      });
+      setToasts(current => current.map(toast => toast.id === id ? applyToastUpdate(toast) : toast));
+      // The open receipt may outlive a transient toast evicted by unrelated
+      // feedback. Update that exact receipt via the same transition, preserving
+      // reading context until dismissal or replacement of its own operation.
+      setDetails(current => current?.id === id ? applyToastUpdate(current) : current);
     },
     []
   );
@@ -388,7 +387,7 @@ export function ToastProvider({
       {children}
 
       <div
-        className="pointer-events-none fixed inset-x-0 z-[70] flex justify-center px-4"
+        className="pointer-events-none fixed inset-x-0 z-[140] flex justify-center px-4"
         style={{ top: "calc(max(env(safe-area-inset-top, 0px), var(--vault-native-statusbar-fallback, 0px)) + 12px)" }}
       >
         <div className="w-full max-w-sm space-y-2">

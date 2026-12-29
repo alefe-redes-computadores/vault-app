@@ -209,6 +209,18 @@ const legacyInsights = buildSupplyInsights({
 });
 assert.ok(legacyInsights.some(x=>x.link.includes("retirada_id=r") && x.gravidadeSeguranca==="importante"));
 assert.equal(withdrawal.fornecimento_id, undefined);
+const {projectSupplyPrescriptionEvidence}=load("lib/health-supply/prescription-evidence.ts");
+const file={...base,id:"doc",title:"Documento de teste",category_id:"saude",type:"receita",entidade_tipo:"medicamento",entidade_id:med.id,metadata:{medicamento_id:med.id,dosage:med.dosagem}};
+const evidence=projectSupplyPrescriptionEvidence({medication:med,documents:[file],withdrawal,today:context.hoje});
+assert.equal(evidence.candidates.length,1);
+const contextualPrep=withdrawalPreparation(withdrawal,med,data,[file],context.hoje,evidence);
+assert.equal(contextualPrep.prescriptionLinked,false);
+assert.ok(contextualPrep.pending.some(x=>x.includes("documento cadastrado")));
+assert.equal(contextualPrep.tone,prep.tone,"document discovery must not waive a requirement");
+const contextualInsights=buildSupplyInsights({...context,documentos:[file],retiradas:[withdrawal]});
+assert.ok(contextualInsights.some(x=>x.mensagem.includes("documento cadastrado")));
+assert.equal(projectSupplyPrescriptionEvidence({medication:med,documents:[{...file,person_id:"foreign"}],withdrawal,today:context.hoje}).candidates.length,0);
+assert.equal(projectSupplyPrescriptionEvidence({medication:med,documents:[file,file],withdrawal,today:context.hoje}).candidates.length,0);
 console.log(
   "VAULT V104 — retirada legada, documentos, observações e isolamento OK"
 );

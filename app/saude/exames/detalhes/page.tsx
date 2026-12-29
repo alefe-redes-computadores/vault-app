@@ -1,5 +1,7 @@
 // app/saude/exames/detalhes/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {treatmentColorR03} from "@/lib/health-profile/treatment-preferences-r03";
 
@@ -243,6 +245,8 @@ function DetalhesExameContent() {
     showDeleteModal,
     setShowDeleteModal,
   ] =
+    useState(false);
+  const [attachmentViewerOpen, setAttachmentViewerOpen] =
     useState(false);
 
   const [
@@ -588,19 +592,11 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao atualizar médico:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao atualizar médico",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível confirmar o vínculo do médico"),"error");
       }
     };
 
@@ -630,6 +626,7 @@ function DetalhesExameContent() {
         "vibrate"
       );
 
+      let createdId:string|undefined;
       try {
         const newId =
           await addMedico(
@@ -642,6 +639,7 @@ function DetalhesExameContent() {
             }
           );
 
+        createdId=newId;
         await updateExame(
           exameId,
           {
@@ -678,19 +676,14 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao criar médico:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao cadastrar médico",
-          "error"
-        );
+        if(createdId){
+          setIsCreatingMedico(false);
+          showToast(operationFeedback(error,"Cadastro salvo; confira o vínculo do médico antes de repetir"),"error");
+        }else showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do médico"),"error");
       }
     };
 
@@ -742,19 +735,11 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao atualizar local:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao atualizar local",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível confirmar o vínculo do local"),"error");
       }
     };
 
@@ -784,6 +769,7 @@ function DetalhesExameContent() {
         "vibrate"
       );
 
+      let createdId:string|undefined;
       try {
         const newId =
           await addLocal(
@@ -795,6 +781,7 @@ function DetalhesExameContent() {
             }
           );
 
+        createdId=newId;
         await updateExame(
           exameId,
           {
@@ -827,19 +814,14 @@ function DetalhesExameContent() {
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao criar local:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Erro ao cadastrar local",
-          "error"
-        );
+        if(createdId){
+          setIsCreatingLocal(false);
+          showToast(operationFeedback(error,"Cadastro salvo; confira o vínculo do local antes de repetir"),"error");
+        }else showToast(operationFeedback(error,"Não foi possível concluir o cadastro e vínculo do local"),"error");
       }
     };
 
@@ -1442,30 +1424,39 @@ function DetalhesExameContent() {
             )}
 
             {exame.anexo_url && (
-              <a
-                href={
-                  exame.anexo_url
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 flex items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-ice transition-colors hover:bg-ice/20"
-              >
-                <div className="flex min-w-0 items-center gap-2 text-xs font-semibold">
-                  <FileText
-                    size={16}
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentViewerOpen(true)}
+                  className="mt-2 flex w-full items-center justify-between rounded-2xl border border-ice/20 bg-ice/10 p-3.5 text-left text-ice transition-colors hover:bg-ice/20"
+                >
+                  <div className="flex min-w-0 items-center gap-2 text-xs font-semibold">
+                    <FileText
+                      size={16}
+                      className="shrink-0"
+                    />
+
+                    <span className="truncate">
+                      Ver Anexo / Laudo
+                    </span>
+                  </div>
+
+                  <ExternalLink
+                    size={14}
                     className="shrink-0"
                   />
-
-                  <span className="truncate">
-                    Ver Anexo / Laudo
-                  </span>
-                </div>
-
-                <ExternalLink
-                  size={14}
-                  className="shrink-0"
+                </button>
+                <VaultAttachmentViewer
+                  open={attachmentViewerOpen}
+                  onClose={() => setAttachmentViewerOpen(false)}
+                  items={[{
+                    id: exame.id || "exame-anexo",
+                    label: `Exame — ${exame.nome || "Laudo"}${exame.data ? ` — ${exame.data.split("-").reverse().join("-")}` : ""}`,
+                    filename: `Exame — ${exame.nome || "Laudo"}${exame.data ? ` — ${exame.data.split("-").reverse().join("-")}` : ""}${exame.anexo_url.match(/\.(?:pdf|png|jpe?g|webp)(?:[?#]|$)/i)?.[0]?.replace(/[?#].*$/, "") || ".pdf"}`,
+                    url: exame.anexo_url,
+                  }]}
                 />
-              </a>
+              </>
             )}
           </motion.div>
 

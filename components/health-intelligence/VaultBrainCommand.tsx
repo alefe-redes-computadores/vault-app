@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { createPortal } from "react-dom";
-import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, X, CreditCard, FlaskConical, Globe, Settings, Bell, Database, HardDrive, Palette, Fingerprint } from "lucide-react";
+import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, User, X, CreditCard, FlaskConical, Globe, Settings, Bell, Database, HardDrive, Palette, Fingerprint } from "lucide-react";
 import { VaultBrainVoiceInput } from "@/components/health-intelligence/VaultBrainVoiceInput";
 import { usePrivacyMode } from "@/hooks/usePrivacyMode";
 import { buildVaultSearchIndex,queryVaultSearchIndex,parseVaultBrainCommand,searchVaultBrainCommands,VAULT_SEARCH_SCOPE,type VaultSearchScope,type VaultBrainCommandData,type VaultBrainCommandItem } from "@/lib/health-intelligence/vault-brain-commands";
@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FilterSheet } from "@/components/ui/FilterSheet";
 import { Button } from "@/components/ui/Button";
 import { TreatmentIdentityIconR03 } from "@/components/saude/TreatmentIdentityR03";
+import { VaultEntityAvatar } from "@/components/ui/VaultEntityAvatar";
 import {requestVaultContextSearch} from "@/lib/navigation/vault-context-search";
 import {withReturnTarget} from "@/lib/navigation/return-context";
 import {useHapticFeedback} from "@/lib/haptics";
@@ -24,6 +25,7 @@ import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 type SearchFilter={label:string;kinds?:VaultBrainCommandItem["kind"][];categoryGroups?:string[]};
 const globalFilters:SearchFilter[] = [
   { label: "Todos", kinds: undefined },
+  { label: "Pessoas", kinds: ["person"] },
   { label: "Documentos", kinds: ["document"] },
   { label: "Medicamentos", kinds: ["medication"] },
   { label: "Tratamentos", kinds: ["treatment"] },
@@ -76,21 +78,23 @@ function resultIdentity(item: VaultBrainCommandItem) {
     if(item.id==="navigate:more:backup")return {Icon:HardDrive,label:item.categoryGroup,tone:"text-amber-300"};
     return {Icon:Settings,label:item.categoryGroup,tone:"text-violet-300"};
   }
-  if(item.kind==="dose")return {Icon:Pill,label:"Registro de dose",tone:"text-emerald-300"};
+  if(item.kind==="person")return {Icon:User,label:"Pessoa",tone:"text-ice"};
+  if(item.kind==="dose")return {Icon:Pill,label:"Registro de dose",tone:"text-amber-300"};
   if(item.kind==="cid"||item.kind==="record")return {Icon:Activity,label:item.kind==="cid"?"Diagnóstico":"Registro",tone:"text-sky-300"};
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
   if (item.href.startsWith("/hoje")) return { Icon: CalendarDays, label: "Rotina", tone: "text-emerald-300" };
-  if (item.href.startsWith("/saude/farmacias")) return { Icon: Store, label: "Farmácia", tone: "text-emerald-300" };
-  if (item.kind === "treatment") return { Icon: Activity, label: "Tratamento", tone: "text-violet-300" };
+  if (item.href.startsWith("/saude/farmacias") || item.id.startsWith("provider:farmacia:")) return { Icon: Store, label: "Farmácia", tone: "text-emerald-300" };
+  if (item.id.startsWith("provider:medico:")) return { Icon: CalendarCheck, label: "Médico", tone: "text-sky-300" };
+  if (item.kind === "treatment") return { Icon: Activity, label: "Tratamento", tone: "text-emerald-300" };
   if (item.kind === "appointment") return { Icon: CalendarCheck, label: "Consulta", tone: "text-sky-300" };
-  if (item.kind === "exam") return { Icon: FlaskConical, label: "Exame", tone: "text-ice" };
-  if (item.kind === "medication" || item.href.startsWith("/saude/medicamentos")) return { Icon: Pill, label: "Medicamento", tone: "text-ice" };
-  if (item.kind === "provider") return { Icon: Hospital, label: "Rede de saúde", tone: "text-ice" };
-  if (item.kind === "credential") return { Icon: KeyRound, label: "Pessoal", tone: "text-violet-300" };
+  if (item.kind === "exam") return { Icon: FlaskConical, label: "Exame", tone: "text-cyan-300" };
+  if (item.kind === "medication" || item.href.startsWith("/saude/medicamentos")) return { Icon: Pill, label: "Medicamento", tone: "text-amber-300" };
+  if (item.kind === "provider") return { Icon: Hospital, label: "Rede de saúde", tone: "text-emerald-300" };
+  if (item.kind === "credential") return { Icon: KeyRound, label: "Pessoal", tone: "text-ink-secondary" };
   if (item.kind === "card") return { Icon: CreditCard, label: "Financeiro", tone: "text-emerald-300" };
-  if (item.kind === "vault") return { Icon: LockKeyhole, label: "Cofre", tone: "text-ice" };
-  if (item.kind === "surgery" || item.kind === "withdrawal" || item.kind === "supply") return { Icon: HeartPulse, label: item.kind === "surgery" ? "Cirurgia" : item.kind === "withdrawal" ? "Retirada" : "Fornecimento", tone: "text-coral" };
-  return { Icon: FileText, label: item.kind === "prescription" ? "Receita" : item.kind === "document" ? "Documento" : item.section ?? "Saúde", tone: "text-ice" };
+  if (item.kind === "vault") return { Icon: LockKeyhole, label: "Cofre", tone: "text-ink-secondary" };
+  if (item.kind === "surgery" || item.kind === "withdrawal" || item.kind === "supply") return { Icon: HeartPulse, label: item.kind === "surgery" ? "Cirurgia" : item.kind === "withdrawal" ? "Retirada" : "Fornecimento", tone: item.kind === "surgery" ? "text-rose-300" : "text-emerald-300" };
+  return { Icon: FileText, label: item.kind === "prescription" ? "Receita" : item.kind === "document" ? "Documento" : item.section ?? "Saúde", tone: "text-ink-primary" };
 }
 
 /** M44: one discreet entry in the Home header; no second floating assistant. */
@@ -131,10 +135,24 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
     ]);
     return {userId,personId,bankCards,vaults:vaults.filter(v=>v.user_id===userId&&v.person_id===personId)};
   }, [open,data.userId,data.personId,searchScope,isPrivate]);
+  const personsSnapshot = useLiveQuery(async () => {
+    if (!open || !data.userId || searchScope !== "global") return null;
+    const rows = await db.persons.where("user_id").equals(data.userId).toArray();
+    return { userId: data.userId, rows: rows.filter((p) => p.user_id === data.userId && p.id && p.name) };
+  }, [open, data.userId, searchScope]);
+  const hospitalsSnapshot = useLiveQuery(async () => {
+    if (!open || !data.userId || searchScope !== "global") return null;
+    const rows = await db.hospitais.where("user_id").equals(data.userId).toArray();
+    return { userId: data.userId, rows: rows.filter((h) => h.user_id === data.userId && h.id && h.nome) };
+  }, [open, data.userId, searchScope]);
+  const indexedPersons = data.persons ?? (personsSnapshot && personsSnapshot.userId === data.userId ? personsSnapshot.rows : []);
+  const indexedHospitals = data.hospitals && data.hospitals.length > 0
+    ? data.hospitals
+    : (hospitalsSnapshot && hospitalsSnapshot.userId === data.userId ? hospitalsSnapshot.rows : []);
   const privateReady = Boolean(!isPrivate && open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
   const searchData=useMemo<VaultBrainCommandData>(()=>({
-    ...data,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
-  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
+    ...data,persons:indexedPersons,hospitals:indexedHospitals,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
+  }),[data.userId,data.personId,indexedPersons,indexedHospitals,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
   const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
   const resultSet=useMemo(()=>{
     if(!index||!open)return {items:[],total:0};
@@ -240,8 +258,8 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
             <SlidersHorizontal size={18} aria-hidden="true" />
           </button>
         </div>
-        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />{session?.personLabel&&!isPrivate?"Pessoa ativa: "+session.personLabel:"Pesquisa no contexto da pessoa ativa"}</p>
-        {initialScope!=="global"&&<div className="px-4 pt-2"><span className="rounded-full border border-violet-300/25 bg-violet-300/10 px-3 py-1 text-xs text-violet-200">Escopo: {VAULT_SEARCH_SCOPE[searchScope].label}</span></div>}
+        <p className="flex items-center gap-2 px-4 text-xs text-ink-muted"><ShieldCheck size={14} aria-hidden="true" />{session?.personLabel&&!isPrivate?session.personLabel:"Pesquisa no contexto da pessoa selecionada"}</p>
+        {initialScope!=="global"&&<div className="px-4 pt-2"><span className={`rounded-full border px-3 py-1 text-xs ${searchScope==="brain"?"border-violet-300/25 bg-violet-300/10 text-violet-200":"border-surface-border bg-surface-raised text-ink-secondary"}`}>Escopo: {VAULT_SEARCH_SCOPE[searchScope].label}</span></div>}
         {query&&<div className="flex justify-end px-4"><button type="button" onClick={()=>{setQuery("");setSelected(0);inputRef.current?.focus({preventScroll:true});}} className="min-h-11 rounded-xl px-3 text-xs text-ink-secondary">Limpar consulta</button></div>}
         <div className="flex gap-2 overflow-x-auto px-4 py-3" role="group" aria-label="Categorias da busca">
           {filters.map(({label}, index) => <button key={label} type="button" aria-pressed={filter === index}
@@ -262,9 +280,13 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
               return <li key={item.id} data-vault-search-result-id={item.id} className="overflow-hidden rounded-2xl border border-surface-border bg-surface">
                 <button type="button" disabled={queryBusy} onMouseEnter={() => setSelected(index)} onClick={() => navigate(item.href)}
                   className={`flex min-h-16 w-full items-center gap-3 px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice ${selected === index ? "bg-surface-raised" : "hover:bg-surface-raised"}`}>
-                  <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`} aria-hidden="true">
-                    {item.treatment ? <TreatmentIdentityIconR03 entity={item.treatment} size={20} /> : <Icon size={20} />}
-                  </span>
+                  {item.entity ? (
+                    <VaultEntityAvatar entity={item.entity} size="md" />
+                  ) : (
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised ${tone}`} aria-hidden="true">
+                      {item.treatment ? <TreatmentIdentityIconR03 entity={item.treatment} size={20} /> : <Icon size={20} />}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 break-words">
                     {(!shortcut||item.categoryLabel) && <span className={`block text-xs ${tone}`}>{item.categoryLabel ?? label}</span>}
                     <strong className="block text-sm font-medium text-ink-primary">{masked ? "Item protegido" : item.title}</strong>

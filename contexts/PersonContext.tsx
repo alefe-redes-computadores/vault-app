@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -18,6 +19,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { settingsRepository } from "@/lib/repositories/settings";
 import { useHapticFeedback } from "@/lib/haptics";
 import { useToast } from "@/components/ToastProvider";
+import type {Person} from "@/lib/types";
+import {createPersonSelectionLease} from "@/lib/preferences/person-selection-lease";
+import {PersonDirectoryContext,type PersonDirectorySnapshot} from "./PersonDirectoryContext";
+const EMPTY_PERSONS:Person[]=[];
 
 interface PersonContextPerson {
   id?: string;
@@ -50,8 +55,19 @@ export function PersonProvider({
   const { trigger } = useHapticFeedback();
   const { showToast } = useToast();
 
-  const [activePersonId, setActivePersonId] =
-    useState<string | null>(null);
+  const ownerId=user?.id??null;
+  const selectionLease=useMemo(()=>createPersonSelectionLease(),[ownerId]);
+  const leaseRef=useRef(selectionLease);leaseRef.current=selectionLease;
+  const mounted=useRef(false);
+  useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  const isCurrentLease=useCallback(()=>mounted.current&&leaseRef.current===selectionLease&&accountRef.current===user?.id,[selectionLease,user?.id]);
+  const [settledRevision,setSettledRevision]=useState(0);
+  const [selection,setSelection]=useState<{ownerId:string;id:string;lease:typeof selectionLease}|null>(null);
+  const activePersonId=selection&&selection.ownerId===ownerId&&selection.lease===selectionLease?selection.id:null;
+  const setActivePersonId=useCallback((id:string|null)=>{
+    if(!isCurrentLease())return;
+    setSelection(id&&ownerId?{ownerId,id,lease:selectionLease}:null);
+  },[ownerId,selectionLease,isCurrentLease]);
 
   const [loading, setLoading] =
     useState(true);
@@ -63,16 +79,17 @@ export function PersonProvider({
   const personResult = useLiveQuery(
     async () => {
       if (!user?.id) {
-        return { userId: null, persons: [] };
+        return { userId: null, lease:selectionLease, persons: [] };
       }
 
       const persons = await db.persons.where("user_id").equals(user.id).toArray();
-      return { userId: user.id, persons };
+      return { userId: user.id, lease:selectionLease, persons };
     },
-    [user?.id]
+    [user?.id,selectionLease]
   );
-  const persons = useMemo(() => personResult?.userId === user?.id ? personResult?.persons || [] : [], [personResult, user?.id]);
-  const personsReady = Boolean(personResult && personResult.userId === (user?.id || null));
+  const personsReady=Boolean(personResult&&personResult.userId===ownerId&&personResult.lease===selectionLease);
+  const persons=useMemo(()=>ownerId&&personsReady?personResult!.persons.filter(person=>person.user_id===ownerId):EMPTY_PERSONS,[personResult,ownerId,personsReady]);
+  const directory=useMemo<PersonDirectorySnapshot>(()=>({ownerId,ready:personsReady,persons}),[ownerId,personsReady,persons]);
 
   // ==========================================================
   // IDS VÁLIDOS
@@ -93,61 +110,10 @@ export function PersonProvider({
   // APLICAR COR
   // ==========================================================
 
-  const applyPersonColor =
-    useCallback(
-      async (
-        personId: string | null
-      ) => {
-        if (
-          !personId ||
-          !user?.id
-        ) {
-          document.documentElement.style.setProperty(
-            "--person-accent",
-            "#38BDF8"
-          );
-
-          return;
-        }
-
-        try {
-          const person =
-            await db.persons.get(
-              personId
-            );
-
-          if (
-            !person ||
-            person.user_id !==
-              user.id
-          ) {
-            document.documentElement.style.setProperty(
-              "--person-accent",
-              "#38BDF8"
-            );
-
-            return;
-          }
-
-          document.documentElement.style.setProperty(
-            "--person-accent",
-            person.color ||
-              "#38BDF8"
-          );
-        } catch (error) {
-          console.error(
-            "Erro ao aplicar cor da pessoa:",
-            error
-          );
-
-          document.documentElement.style.setProperty(
-            "--person-accent",
-            "#38BDF8"
-          );
-        }
-      },
-      [user?.id]
-    );
+  // The same scoped directory already contains the accent. No second Dexie
+  // read or late asynchronous completion can repaint another person's shell.
+  const accent=persons.find(person=>person.id===activePersonId)?.color||"#38BDF8";
+  useLayoutEffect(()=>{document.documentElement.style.setProperty("--person-accent",accent);},[accent]);
 
   // ==========================================================
   // CARREGAR PESSOA PADRÃO
@@ -155,6 +121,7 @@ export function PersonProvider({
 
   useEffect(() => {
     let cancelled = false;
+    const current=selectionLease.bootstrap(()=>!cancelled&&isCurrentLease());
 
     const loadDefaultPerson =
       async () => {
@@ -166,10 +133,7 @@ export function PersonProvider({
 
             setLoading(false);
 
-            document.documentElement.style.setProperty(
-              "--person-accent",
-              "#38BDF8"
-            );
+
           }
 
           return;
@@ -182,32 +146,19 @@ export function PersonProvider({
         }
         if (activePersonId && validPersonIds.has(activePersonId)) {
           setLoading(false);
-          await applyPersonColor(activePersonId);
           return;
         }
+        if(!current())return;
         setLoading(true);
 
         try {
-          // Se já temos uma pessoa ativa válida
-          // para este usuário, preservamos.
-          if (
-            activePersonId &&
-            validPersonIds.has(
-              activePersonId
-            )
-          ) {
-            await applyPersonColor(
-              activePersonId
-            );
-
-            return;
-          }
-
+          if(!current())return;
           const defaultId =
             await settingsRepository.getDefaultPersonId(
               user.id
             );
 
+          if(!current())return;
           if (
             defaultId &&
             validPersonIds.has(
@@ -219,10 +170,6 @@ export function PersonProvider({
                 defaultId
               );
             }
-
-            await applyPersonColor(
-              defaultId
-            );
 
             return;
           }
@@ -238,31 +185,18 @@ export function PersonProvider({
           if (
             firstPerson?.id
           ) {
-            if (!cancelled) {
-              setActivePersonId(
-                firstPerson.id
-              );
-            }
-
-            await applyPersonColor(
-              firstPerson.id
-            );
-
             try {
+              if(!current())return;
               await settingsRepository.setDefaultPersonId(
                 user.id,
                 firstPerson.id,
-                {explicit:false}
+                {explicit:false,assertCurrent:()=>{if(!current())throw Error("Seleção alterada.");}}
               );
-            } catch (
-              persistError
-            ) {
-              console.error(
-                "Erro ao salvar pessoa padrão automática:",
-                persistError
-              );
+            } catch {
+              // Automatic fallback is not an explicit preference receipt.
+              // A valid local person remains available if bootstrap persistence fails.
             }
-
+            if(current())setActivePersonId(firstPerson.id);
             return;
           }
 
@@ -272,28 +206,11 @@ export function PersonProvider({
             );
           }
 
-          await applyPersonColor(
-            null
-          );
-        } catch (error) {
-          console.error(
-            "Erro ao carregar pessoa padrão:",
-            error
-          );
 
-          if (!cancelled) {
-            setActivePersonId(
-              null
-            );
-          }
-
-          await applyPersonColor(
-            null
-          );
+        } catch {
+          if(current())setActivePersonId(null);
         } finally {
-          if (!cancelled) {
-            setLoading(false);
-          }
+          if(current())setLoading(false);
         }
       };
 
@@ -308,7 +225,8 @@ export function PersonProvider({
     validPersonIds,
     personsReady,
     activePersonId,
-    applyPersonColor,
+    setActivePersonId,
+    selectionLease,isCurrentLease,settledRevision,
   ]);
 
   // ==========================================================
@@ -330,68 +248,38 @@ export function PersonProvider({
         }
 
         try {
-          const person =
-            await db.persons.get(
-              personId
-            );
-
-          if (!person) {
-            throw new Error(
-              "Pessoa não encontrada."
-            );
-          }
-
-          if (
-            person.user_id !==
-            user.id
-          ) {
-            throw new Error(
-              "Acesso negado."
-            );
-          }
-
-          // A successful switch must be durable before consumers change scope.
-          // Persistence failure stays on the previous profile and reaches the
-          // existing error path rather than showing a false success.
-          if(accountRef.current!==user.id)throw Error("Conta alterada durante a seleção.");
-          await settingsRepository.setDefaultPersonId(
-            user.id,
-            personId
-          );
-          if(accountRef.current!==user.id)throw Error("Conta alterada durante a seleção.");
-          setActivePersonId(
-            personId
-          );
-
-          await applyPersonColor(
-            personId
-          );
-
-          trigger("vibrate");
-
-          showToast(
-            `Pessoa alterada para ${person.name}`,
-            "success"
-          );
-        } catch (error) {
-          console.error(
-            "Erro ao trocar pessoa:",
-            error
-          );
-
-          trigger("error");
-
-          showToast(
-            "Não foi possível alterar a pessoa.",
-            "error"
-          );
-
-          throw error;
+          await selectionLease.enqueue(isCurrentLease,async(guard,isLatest)=>{
+            try{
+              guard();
+              const person=await db.persons.get(personId);
+              guard();
+              if(!person||person.user_id!==user.id)throw Error("Pessoa fora da conta ativa.");
+              // Serial invocation order; publish each durable selection, never
+              // an older asynchronous completion after a newer committed one.
+              await settingsRepository.setDefaultPersonId(user.id,personId,{assertCurrent:guard});
+              guard();
+              setActivePersonId(personId);
+              setLoading(false);
+              if(isLatest()){
+                trigger("vibrate");
+                showToast(`Pessoa alterada para ${person.name}`,"success");
+              }
+            }catch(error){
+              if(isLatest()){
+                trigger("error");
+                showToast("Não foi possível alterar a pessoa.","error");
+              }
+              throw error;
+            }
+          });
+        }finally{
+          if(isCurrentLease()&&selectionLease.idle())setSettledRevision(value=>value+1);
         }
       },
       [
         user?.id,
-        applyPersonColor,
+        setActivePersonId,
+        selectionLease,isCurrentLease,
         trigger,
         showToast,
       ]
@@ -413,11 +301,11 @@ export function PersonProvider({
     );
 
   return (
-    <PersonContext.Provider
-      value={value}
-    >
-      {children}
-    </PersonContext.Provider>
+    <PersonDirectoryContext.Provider value={directory}>
+      <PersonContext.Provider value={value}>
+        {children}
+      </PersonContext.Provider>
+    </PersonDirectoryContext.Provider>
   );
 }
 

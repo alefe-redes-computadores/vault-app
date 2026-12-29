@@ -63,7 +63,7 @@ ok(more.includes('pb-[calc(8rem+env(safe-area-inset-bottom,0px))]')&&!more.inclu
 ok(more.includes('min-h-12 w-full items-center')&&more.includes('grid min-w-0 grid-cols-2 gap-2'),'compact but usable access to health');
 ok(more.includes('truncate text-[11px] text-ink-muted')&&!more.includes('truncate text-[9px] text-ink-muted'),'preference states are legible');
 // Bottom nav: one global authority, five roots, no invisible or duplicated Compose.
-for(const name of ['Início','Hoje','Saúde','Documentos','Mais'])ok(bottom.includes(`label: "${name}"`),`bottom root preserved: ${name}`);
+for(const name of ['Início','Hoje','Saúde','Brain','Mais'])ok(bottom.includes(`label: "${name}"`),`bottom root preserved: ${name}`);
 ok(bottom.includes('aria-current={active ? "page" : undefined}')&&bottom.includes('aria-label={item.label}'),'root accessibility and active state preserved');
 ok(bottom.includes('focus-visible:outline-emerald-300')&&bottom.includes('motion-reduce:transition-none'),'keyboard focus and reduced motion of roots');
 ok(bottom.includes('text-ink-muted/85')&&!bottom.includes('text-ink-muted/65'),'inactive contrast improved');

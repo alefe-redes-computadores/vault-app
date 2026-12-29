@@ -5,6 +5,7 @@ import { pharmacySearchText } from "@/lib/medications/pharmacy-identity";
 import { farmaciasRepository } from "@/lib/repositories/farmacias";
 import {captureStockCount,cycleIdentity,explicitStockUnit,type StockCountSnapshot} from "@/lib/dose-premium/stock-cycle";
 import { HealthRelationPicker } from "@/components/saude/HealthRelationPicker";
+import {receiptWithdrawalChoicesH} from "@/lib/health-supply/receipt-withdrawal-choices-h";
 import {useRetiradas} from "@/hooks/useRetiradas";
 import {useDocumentsState} from "@/hooks/useDocuments";
 import {isExplicitPrescriptionDocument} from "@/lib/health-supply/renewal-event";
@@ -13,7 +14,7 @@ import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
 import {MedicationEventBoundary} from "@/components/saude/MedicationEventBoundary";
 import { MedicationAcquisitionQuantityGuide } from "@/components/saude/MedicationAcquisitionQuantityGuide";
 import { MedicationPackageConversionSS7 } from "@/components/saude/MedicationPackageConversionSS7";
-import { certifiedBottleVolumeSS7, describePackageEvidenceSS7, writePackageEvidenceSS7, packageEvidenceMatchesSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
+import { certifiedBottleVolumeSS7, describePackageEvidenceSS7, writePackageEvidenceSS7, acquisitionQuantityValidationSS7, type PackageEvidenceSS7 } from "@/lib/health-supply/package-evidence-ss7";
 import { medicationScheduleSupplyHref } from "@/lib/health-intelligence/medication-restock-navigation";
 import { getClinicalStockSnapshot } from "@/lib/health-intelligence/clinical-stock";
 import type { MedicationReference } from "@/lib/medication-intelligence/types";
@@ -24,6 +25,7 @@ import {ManufacturerBadge} from "@/components/saude/ManufacturerBadge";
 import {acquisitionResultHref,acquisitionAppearanceHref,acquisitionStockPreview,acquisitionReceiptReadback} from "@/lib/medications/acquisition-continuation";
 import { manufacturerComparisonKeyM129, manufacturerKeyM129, recognizedManufacturerM129 } from "@/lib/medications/manufacturer-catalog-m129";
 import { attachManufacturerMetadata, readManufacturerMetadata } from "@/lib/medications/manufacturer-experience";
+import {describeManufacturerChangeM129,isManufacturerAppearanceRelevantM129} from "@/lib/medications/manufacturer-transition-m129";
 import { ManufacturerFieldM129 } from "@/components/saude/ManufacturerFieldM129";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
 
@@ -755,12 +757,13 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const [selectedHistoryKey,setSelectedHistoryKey]=useState<string|null>(null);
   const [catalogManufacturerProduct, setCatalogManufacturerProduct] = useState<string | null>(null);
   const editManufacturer = (value: string) => {
-    if(manufacturerComparisonKeyM129(value)!==manufacturerComparisonKeyM129(fabricante))setAppearanceChoice(null);
+    const manufacturerChanged=manufacturerComparisonKeyM129(value)!==manufacturerComparisonKeyM129(fabricante);
+    if(manufacturerChanged)setAppearanceChoice(null);
     setFabricante(value);
     setSelectedManufacturerId(null);
     setSelectedHistoryKey(null);
     setCatalogManufacturerProduct(null);
-    if (packageEvidence?.liquid) {
+    if (manufacturerChanged && packageEvidence?.liquid) {
       setPackageEvidence(null);
       setQuantidadeAdicionar("");
     }
@@ -840,6 +843,8 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         medicamentoId && item.user_id===user?.id && item.person_id===activePersonId
     );
 
+  const receiptWithdrawalChoices=useMemo(()=>receiptWithdrawalChoicesH(retiradas,selectedMedicamento,user?.id,activePersonId),[retiradas,selectedMedicamento,user?.id,activePersonId]);
+  const selectedWithdrawalChoice=receiptWithdrawalChoices.find(row=>row.id===selectedWithdrawalId);
   const {documents:receiptDocuments,isLoading:receiptDocumentsLoading}=useDocumentsState(activePersonId || undefined);
   const receiptDocument=receiptDocuments.find(d=>d.id===receiptDocumentId);
   const receiptDocumentValid=Boolean(selectedMedicamento?.user_id===user?.id&&selectedMedicamento?.person_id===activePersonId&&isExplicitPrescriptionDocument(receiptDocument,selectedMedicamento));
@@ -860,11 +865,12 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const previousManufacturers=manufacturerProjection?.manufacturerHistory??[];
   const referenceDay=parseDateToISO(dataAquisicaoDisplay)||manufacturerDay;
   const priorAcquisition=manufacturerProjection?.acquisitions.find(row=>isRecordedManufacturerAcquisition(row,manufacturerDay)&&!!row.data_aquisicao&&row.data_aquisicao<=referenceDay);
-  const previousAppearanceManufacturer=priorAcquisition?readManufacturerMetadata(priorAcquisition.observacoes).manufacturer??null:manufacturerProjection?.label??null;
-  const manufacturerChanged=Boolean(fabricante.trim()&&previousAppearanceManufacturer&&manufacturerComparisonKeyM129(fabricante)!==manufacturerComparisonKeyM129(previousAppearanceManufacturer));
+  const previousAppearanceManufacturer=priorAcquisition?readManufacturerMetadata(priorAcquisition.observacoes).manufacturer??null:null;
+  const manufacturerChanged=describeManufacturerChangeM129(fabricante,previousAppearanceManufacturer).changed;
+  const canReviewAppearance=manufacturerChanged&&isManufacturerAppearanceRelevantM129(selectedMedicamento)&&referenceDay>=(manufacturerProjection?.latestAcquisition?.data_aquisicao??referenceDay);
   const [appearanceChoice,setAppearanceChoice]=useState<string|null>(null);
-  const appearanceScope=JSON.stringify([user?.id,activePersonId,medicamentoId,manufacturerComparisonKeyM129(fabricante)]);
-  const appearanceReview=appearanceChoice===appearanceScope;
+  const appearanceScope=JSON.stringify([user?.id,activePersonId,medicamentoId,manufacturerComparisonKeyM129(fabricante),priorAcquisition?.id,manufacturerComparisonKeyM129(previousAppearanceManufacturer),referenceDay,selectedMedicamento?.formato,selectedMedicamento?.forma_farmaceutica]);
+  const appearanceReview=canReviewAppearance&&appearanceChoice===appearanceScope;
   const setAppearanceReview=(enabled:boolean)=>setAppearanceChoice(enabled?appearanceScope:null);
 
   const manufacturerField = (
@@ -877,7 +883,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
         </button>
       )}
       <AcquisitionManufacturerHistory key={JSON.stringify([user?.id,activePersonId,medicamentoId])} items={previousManufacturers} selectedManufacturerId={selectedManufacturerId} selectedHistoryKey={selectedHistoryKey} onSelect={item=>{editManufacturer(item.name);setSelectedManufacturerId(item.manufacturerId);setSelectedHistoryKey(item.key);}}/>
-      {manufacturerChanged&&<div className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><h3 className="text-sm font-semibold">Fabricante diferente do cadastro ou histórico recente</h3><div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"><div className="min-w-0"><ManufacturerBadge manufacturer={previousAppearanceManufacturer}/><p className="mt-1 text-xs text-ink-muted">Referência anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0"><ManufacturerBadge manufacturer={fabricante}/><p className="mt-1 text-xs text-ink-muted">Nesta aquisição</p></div></div><p className="text-xs text-ink-muted">A aparência atual e o histórico permanecem preservados. A aquisição não confirma início de uso.</p><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 w-full rounded-xl border px-3 text-sm ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className="min-h-11 w-full text-xs text-ink-muted">Manter aparência atual</button></div>}
+      {manufacturerChanged&&<div className="space-y-3 rounded-2xl border border-surface-border bg-surface-raised/60 p-3"><h3 className="text-sm font-semibold">Mudança em relação à aquisição anterior</h3><div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"><div className="min-w-0"><ManufacturerBadge manufacturer={previousAppearanceManufacturer}/><p className="mt-1 text-xs text-ink-muted">Referência anterior</p></div><span aria-hidden="true" className="text-ink-muted">→</span><div className="min-w-0"><ManufacturerBadge manufacturer={fabricante}/><p className="mt-1 text-xs text-ink-muted">Nesta aquisição</p></div></div><p className="text-xs text-ink-muted">A aparência atual e o histórico permanecem preservados. A aquisição não confirma início de uso.</p>{canReviewAppearance&&<><button type="button" aria-pressed={appearanceReview} onClick={()=>setAppearanceReview(true)} className={`min-h-11 w-full rounded-xl border px-3 text-sm ${appearanceReview?"border-ice bg-ice/10 text-ice":"border-surface-border"}`}>Personalizar após salvar</button><button type="button" aria-pressed={!appearanceReview} onClick={()=>setAppearanceReview(false)} className="min-h-11 w-full text-xs text-ink-muted">Manter aparência atual</button></>}</div>}
     </section>
   );
   const liquidDraftKey = user?.id && activePersonId && selectedMedicamento?.id
@@ -912,6 +918,10 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
   const offerCountReview = isBackdatedAcquisition || needsCountBasis;
   const useCurrentCount = offerCountReview && retroStockMode === "counted";
   const receivedCount = parsePositiveNumber(quantidadeAdicionar);
+  // A single live projection drives validation, quantity feedback and the preview.
+  // A physical count remains independent of the nominal quantity received.
+  const quantityValidationError = acquisitionQuantityValidationSS7({mode:quantityMode,evidence:evidenceForMedication,notes:observacoes,medicationId:medicamentoId,quantity:receivedCount,stockUnit:selectedMedicamento?.estoque_unidade_medida||""});
+  const visibleQuantityError = errors.quantidadeAdicionar ? quantityValidationError : undefined;
   const suggestedCurrentCount = !isBackdatedAcquisition && needsCountBasis && stockSnapshot?.registeredQuantity != null && stockSnapshot.registeredQuantity >= 0 && receivedCount !== undefined && Number.isFinite(stockSnapshot.registeredQuantity + receivedCount) ? stockSnapshot.registeredQuantity + receivedCount : null;
   const countMedicationRef=useRef(medicamentoId);
   useEffect(()=>{if(countMedicationRef.current!==medicamentoId){countMedicationRef.current=medicamentoId;cycleCountRef.current=null;setCurrentCountText("");setSaldoAnteriorTexto("");setRetroStockMode("add");}},[medicamentoId]);
@@ -1403,6 +1413,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       }
 
       if(selectedWithdrawalId && tipoAquisicao!=="sus")newErrors.withdrawal="Revise a retirada vinculada antes de registrar uma aquisição particular.";
+      else if(selectedWithdrawalId&&!selectedWithdrawalChoice)newErrors.withdrawal="A retirada selecionada não está disponível neste contexto. Confira o vínculo ou registre separadamente.";
       if(receiptDocumentId && (!receiptDocumentValid||!confirmReceiptDocument||selectedWithdrawalId||!prescriptionDay(receiptDocument?.metadata?.prescription_date)||!dataAquisicaoISO||dataAquisicaoISO<prescriptionDay(receiptDocument?.metadata?.prescription_date)!)) newErrors.receiptDocument="Confira o documento, a data do recebimento e confirme o vínculo sem outro compromisso selecionado.";
       if (dataAquisicaoISO && dataAquisicaoISO > getLocalTodayISO()) {
         newErrors.dataAquisicao = "Data futura é planejamento. Agende uma retirada; não registre como recebida.";
@@ -1443,13 +1454,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           "Data inválida";
       }
 
-      if (
-        (quantityMode==="packages"&&!evidenceForMedication)||parsePositiveNumber(
-          quantidadeAdicionar
-        ) === undefined
-      ) {
-        newErrors.quantidadeAdicionar = quantityMode==="packages"?"Confira e aplique o total das embalagens.":"Informe uma quantidade maior que zero";
-      }
+      if (quantityValidationError) newErrors.quantidadeAdicionar = quantityValidationError;
 
       if (
         tipoAquisicao ===
@@ -1462,11 +1467,6 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
       ) {
         newErrors.preco =
           "Preço inválido";
-      }
-
-      // SS7: never retain evidence for a different medication/unit/quantity.
-      if (!packageEvidenceMatchesSS7(observacoes, medicamentoId, parsePositiveNumber(quantidadeAdicionar) ?? NaN, selectedMedicamento?.estoque_unidade_medida || "")) {
-        newErrors.quantidadeAdicionar = "A conferência da embalagem não corresponde ao medicamento, unidade ou quantidade atual. Revise a embalagem.";
       }
 
       setErrors(
@@ -1933,7 +1933,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           </div>
         </header>
 
-        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <p className="rounded-xl border border-ice/20 bg-ice/[0.06] px-3 py-2 text-xs leading-relaxed text-ink-secondary">Esta tela registra uma compra ou retirada que <strong>já aconteceu</strong>. Para uma data futura, use Agendar retirada/ida à farmácia; planejamento nunca adiciona estoque.</p>
           {receiptDocumentId&&<div className="rounded-xl border border-surface-border bg-surface p-3 text-xs text-ink-secondary" aria-label="Receita vinculada">{receiptDocumentsLoading?"Conferindo documento…":receiptDocumentValid?<><p className="font-semibold text-ink-primary">{receiptDocument?.title || "Receita registrada"}</p><label className="mt-2 flex min-h-11 items-center gap-2"><input type="checkbox" checked={confirmReceiptDocument} onChange={e=>setConfirmReceiptDocument(e.target.checked)}/> Confirmo que esta aquisição já realizada está vinculada a esta receita.</label><p>O vínculo não comprova saldo reutilizável nem altera a receita atual.</p></>:<p>Documento incompatível ou indisponível para este medicamento e pessoa.</p>}{errors.receiptDocument&&<p role="alert" className="mt-1 text-coral">{errors.receiptDocument}</p>}</div>}
           {/* ==================================================
@@ -2126,7 +2126,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
             {tipoAquisicao==="comprado"&&!selectedWithdrawalId&&<p className="mt-3 text-xs leading-relaxed text-ink-muted">Esta compra é um registro independente. O fornecimento habitual e os compromissos existentes serão mantidos.</p>}
             {selectedWithdrawalId&&<section aria-label="Retirada vinculada" className="mt-3 space-y-2 rounded-xl border border-surface-border bg-surface-raised p-3 text-xs">
               <p className="font-semibold">Retirada vinculada</p>
-              <p className="text-ink-muted">{retiradas.find(r=>r.id===selectedWithdrawalId&&r.medicamento_id===medicamentoId&&r.person_id===activePersonId&&r.user_id===user?.id)?.data??"Vínculo a revisar"}</p>
+              <p className="text-ink-muted">{selectedWithdrawalChoice?.label??"Vínculo a revisar"}</p>
               {tipoAquisicao!=="sus"&&<p role="alert" className="text-amber-300">Esta retirada não pode ser concluída por uma compra particular. Revise também a farmácia, a quantidade e os demais dados preenchidos.</p>}
               {errors.withdrawal&&<p role="alert" className="text-coral">{errors.withdrawal}</p>}
               <div className="flex flex-wrap gap-2">
@@ -2471,7 +2471,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
                 </h3>
               </div>
 
-              <div className="space-y-2"><label className="block text-xs font-semibold text-ink-primary" htmlFor="receipt-withdrawal">Concluir uma retirada junto com este recebimento</label><HealthRelationPicker title="Selecionar retirada" medication={medicamentos.find(m => m.id === medicamentoId)} id="receipt-withdrawal" value={selectedWithdrawalId} onValueChange={e=>setSelectedWithdrawalId(e)} className="min-h-[44px] w-full rounded-2xl border border-surface-border bg-surface-raised p-3 text-xs text-ink-primary"><option value="">Recebimento sem agendamento vinculado</option>{retiradas.filter(r=>r.medicamento_id===medicamentoId&&r.tipo==="sus"&&["agendada","realizada"].includes(r.status)&&!r.renovacao_realizada_id).map(r=><option key={r.id} value={r.id}>{r.data} · {r.status==="realizada"?"Realizada, sem aquisição vinculada":"Agendada"}</option>)}</HealthRelationPicker><p className="text-xs leading-relaxed text-ink-muted">O estoque será atualizado e esta retirada será concluída no mesmo registro. Se você já registrou o estoque, vincule a aquisição existente no detalhe da retirada.</p></div>
+              <div className="space-y-2"><label className="block text-xs font-semibold text-ink-primary" htmlFor="receipt-withdrawal">Concluir uma retirada junto com este recebimento</label><HealthRelationPicker title="Selecionar retirada" compact searchable={receiptWithdrawalChoices.length>5} renderIcon={choiceId=>choiceId&&selectedMedicamento?<MedicationFormatIcon formato={selectedMedicamento.formato} cores={selectedMedicamento.cores} size={24}/>:<Calendar size={19} className="text-ink-muted"/>} id="receipt-withdrawal" value={selectedWithdrawalId} onValueChange={e=>setSelectedWithdrawalId(e)} className="min-h-[44px] w-full rounded-xl border border-surface-border bg-surface-raised px-3 py-2 text-xs text-ink-primary"><option value="">Recebimento sem agendamento vinculado</option>{receiptWithdrawalChoices.map(r=><option key={r.id} value={r.id}>{r.label}</option>)}</HealthRelationPicker><p className="text-xs leading-relaxed text-ink-muted">O estoque será atualizado e esta retirada será concluída no mesmo registro. Se você já registrou o estoque, vincule a aquisição existente no detalhe da retirada.</p></div>
               <p className="rounded-2xl border border-emerald-400/15 bg-emerald-400/5 p-3 text-xs leading-relaxed text-ink-muted">LME, autorização e documentos ficam no fornecimento deste medicamento. Depois de salvar, abra “Fornecimento e documentos” no detalhe desta aquisição, inclusive para uma retirada já realizada.</p>
 
               <div>
@@ -2617,10 +2617,10 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
           <section aria-label="Quantidade registrada" className="space-y-3 rounded-[22px] border border-surface-border/60 bg-surface p-3.5">
             <h3 className="flex items-center gap-2 text-sm font-semibold"><PackagePlus size={18} className="text-ice"/>Quantidade registrada</h3>
             {packagesAvailable&&<div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-raised p-1">{(["units","packages"] as const).map(mode=><button key={mode} type="button" aria-pressed={quantityMode===mode} onClick={()=>selectQuantityMode(mode)} className={`min-h-11 rounded-lg px-2 text-xs font-medium ${quantityMode===mode?"bg-surface text-ink-primary":"text-ink-muted"}`}>{mode==="units"?"Por unidades":"Por embalagens"}</button>)}</div>}
-            {quantityMode==="units"||!packagesAvailable?<><Input label="Quantidade da aquisição" type="number" inputMode="decimal" min="0" step="any" placeholder="Não informada" value={quantidadeAdicionar} onChange={event=>updateQuantitySS7(event.target.value)} error={errors.quantidadeAdicionar}/><MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/></>:<>
-              <MedicationPackageConversionSS7 key={liquidDraftKey} defaultOpen medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
-              <div role="status" className="rounded-xl bg-surface-raised p-3 text-sm"><span className="block text-xs text-ink-muted">Total aplicado à aquisição</span>{evidenceForMedication?displayStock(receivedCount??null):"Aguardando conferência"}</div>
-              {errors.quantidadeAdicionar&&<p role="alert" className="text-xs text-coral">{errors.quantidadeAdicionar}</p>}
+            {quantityMode==="units"||!packagesAvailable?<><Input label="Quantidade da aquisição" type="number" inputMode="decimal" min="0" step="any" placeholder="Não informada" value={quantidadeAdicionar} onChange={event=>updateQuantitySS7(event.target.value)} error={visibleQuantityError}/><MedicationAcquisitionQuantityGuide medicamento={selectedMedicamento} quantity={quantidadeAdicionar}/></>:<>
+              <MedicationPackageConversionSS7 key={liquidDraftKey} defaultOpen medication={selectedMedicamento} draftKey={liquidDraftKey} suggestedVolume={suggestedVolume} applied={!!evidenceForMedication&&!quantityValidationError} onInvalidate={()=>{setPackageEvidence(null);setQuantidadeAdicionar("");}} onApply={evidence=>{packageEvidenceScope.current=liquidDraftKey;setQuantidadeAdicionar(String(evidence.totalUnits));setPackageEvidence(evidence);}}/>
+              <div role="status" className="rounded-xl bg-surface-raised p-3 text-sm"><span className="block text-xs text-ink-muted">Total aplicado à aquisição</span>{evidenceForMedication&&!quantityValidationError?displayStock(receivedCount??null):"Aguardando conferência"}</div>
+              {visibleQuantityError&&<p role="alert" className="text-xs text-coral">{visibleQuantityError}</p>}
             </>}
             <p className="text-xs text-ink-muted">Uma única quantidade será enviada ao registro. Alterar a representação exige nova conferência.</p>
           </section>
@@ -3507,6 +3507,7 @@ function NovaRenovacaoContent({scopeGuard}:{scopeGuard:()=>boolean}) {
               item.id!
           }
           getItemLabel={pharmacySearchText}
+          scopeKey={JSON.stringify([user?.id,activePersonId])}
           enableQuickCreate
           onQuickCreate={name=>farmaciasRepository.selectOrCreateByName(name)}
           createNewLabel="Cadastrar farmácia"

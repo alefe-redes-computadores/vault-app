@@ -14,7 +14,7 @@ const agenda=read("components/hoje/TodayAgendaOverview.tsx");
 const queue=read("components/saude/MedicationCareOpportunityQueue.tsx");
 const gate=read("scripts/test-v63-release-gate.mjs");
 
-assert.ok(detail.includes("<PrescriptionAttachmentViewerM143"));
+assert.ok(detail.includes("<VaultAttachmentViewer")||detail.includes("<PrescriptionAttachmentViewerM143"));
 assert.ok(viewer.includes("Ajustar à tela"));
 assert.ok(viewer.includes('fileType !== "image"'));
 assert.ok(viewer.includes("onTouchMove"));

@@ -12,9 +12,18 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   containerClassName?: string;
 }
 
+/** A dynamic caller must never create a native calendar or clock by bypassing
+ * the static design guard. Reject the invalid component contract rather than
+ * silently changing its semantics or allowing an incomplete form to submit. */
+function assertVaultInputType(type: InputProps["type"]): void {
+  if (typeof type === "string" && ["date", "time", "datetime-local"].includes(type.toLowerCase()))
+    throw new Error("Este campo precisa do seletor de data ou horário do VAULT.");
+}
+
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, icon, trailingAction, containerClassName = "", className = "", ...props }, ref) => {
     const generatedId = useId();
+    assertVaultInputType(props.type);
     const inputId = props.id || generatedId;
     const errorId = `${inputId}-error`;
     return (
@@ -31,10 +40,11 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             </span>
           )}
           <input
+            {...props}
             ref={ref}
             id={inputId}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? [props["aria-describedby"], errorId].filter(Boolean).join(" ") : props["aria-describedby"]}
+            aria-invalid={error ? true : props["aria-invalid"] ?? false}
+            aria-describedby={error ? [...new Set([...(props["aria-describedby"] || "").split(/\s+/).filter(Boolean), errorId])].join(" ") : props["aria-describedby"]}
             className={`
               w-full rounded-xl bg-surface-raised border border-surface-border/50
               px-4 py-3 text-ink-primary placeholder:text-ink-muted/50
@@ -45,7 +55,6 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               ${error ? "border-coral/50 focus:border-coral/50 focus:ring-coral/20" : ""}
               ${className}
             `}
-            {...props}
           />
           {trailingAction && <div className="absolute right-0 top-1/2 -translate-y-1/2">{trailingAction}</div>}
         </div>

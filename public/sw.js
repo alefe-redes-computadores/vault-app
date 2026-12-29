@@ -1,8 +1,8 @@
-const CACHE_NAME = "vault-shell-v25-6";
+const CACHE_NAME = "vault-shell-v25-7";
 const OFFLINE_URL = "/vault-offline-fallback.html";
 // M103 P1: atualiza o service worker e revalida o fallback offline sem limpar o cache de navegacao.
 // O fallback autonomo tem destino diferente da rota Next /offline em ambos os exports.
-const OPTIONAL_SHELL = ["/manifest.json", "/icon-v2-192x192.png", "/icon-v2-512x512.png", "/icon-maskable-v2-1024x1024.png", "/apple-icon.png?v=2"];
+const OPTIONAL_SHELL = ["/manifest.json", "/icon-v2-192x192.png", "/icon-v2-512x512.png", "/icon-maskable-v2-1024x1024.png", "/apple-icon.png?v=r06"];
 const AUTH_PARAMS = new Set(["code", "access_token", "refresh_token", "id_token", "token", "token_hash", "code_verifier", "error_description", "error_code", "state", "provider_token", "provider_refresh_token"]);
 
 function sensitiveRequest(request) {

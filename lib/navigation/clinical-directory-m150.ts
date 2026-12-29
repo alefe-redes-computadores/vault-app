@@ -181,14 +181,98 @@ export function clinicalVisibleSectionsSTB(showAdditional:boolean):readonly Clin
 export function clinicalHiddenCountSTB():number {
   return clinicalVisibleSectionsSTB(true).reduce((sum,group)=>sum+group.items.length,0)-clinicalVisibleSectionsSTB(false).reduce((sum,group)=>sum+group.items.length,0);
 }
+// Only public directory metadata is cached. A query or personal context is never retained.
+type IndexedSectionH = {section:ClinicalMapSectionM150; terms:readonly string[]};
+let mapSearchH:readonly IndexedSectionH[]|undefined;
+function indexedDirectoryH():readonly IndexedSectionH[]{
+  return mapSearchH ??= [...clinicalDirectoryM150,...clinicalAdditionalSectionsM150].map(section=>({
+    section,terms:section.items.map(item=>normalizeClinicalSearchM150([
+      item.label,item.description,section.title,...(clinicalSearchAliasesM150P5P5[item.id] || []),
+      ...(additionalSearchAliasesM150[item.id] || [])
+    ].join(' ')))
+  }));
+}
+const actionTermsH:Readonly<Record<string,readonly string[]>>={
+  "dossie": [
+    "buscar no histórico completo",
+    "pesquisar no dossiê",
+    "buscar no dossiê"
+  ],
+  "modo-medico": [
+    "filtrar registros por área",
+    "buscar registro ou fonte",
+    "preparar modo médico"
+  ],
+  "biblioteca": [
+    "filtrar relatórios por ano",
+    "pesquisar pdf arquivado",
+    "buscar relatório por ano"
+  ],
+  "exames-360": [
+    "filtrar ano dos exames",
+    "buscar exames por ano",
+    "selecionar consulta no exame"
+  ],
+  "pressao": [
+    "vincular medição a uma consulta",
+    "relacionar um sintoma à medição",
+    "vincular esta medição a uma consulta"
+  ],
+  "pedidos-exames": [
+    "vincular retorno",
+    "consulta de revisão",
+    "consulta de origem"
+  ],
+  "diario-pessoal": [
+    "copiar resumo escolhido",
+    "resumo escolhido para terapia"
+  ],
+  "documentos": [
+    "filtrar documentos",
+    "buscar documento por médico"
+  ],
+  "engenharia-clinica": [
+    "vincular versões existentes"
+  ],
+  "medicamentos": [
+    "abrir filtros de medicamentos",
+    "filtrar medicamentos"
+  ],
+  "consultas": [
+    "buscar consulta por local",
+    "buscar consulta por motivo"
+  ],
+  "registros": [
+    "buscar registros do cuidado"
+  ],
+  "rede-medicos": [
+    "buscar médico por conselho"
+  ],
+  "sintomas": [
+    "escolher sintoma para evolução"
+  ]
+};
+let exactActionH:Map<string,string>|undefined;
+function actionIdH(needle:string){
+  if(!exactActionH){
+    const terms=new Map<string,string>();
+    for(const [id,values] of Object.entries(actionTermsH))for(const term of values){
+      const key=normalizeClinicalSearchM150(term);
+      terms.set(key,terms.has(key)&&terms.get(key)!==id?'':id);
+    }
+    exactActionH=terms;
+  }
+  return exactActionH.get(needle);
+}
 export function searchClinicalDirectoryM150(query: string): readonly ClinicalMapSectionM150[] {
   const needle = normalizeClinicalSearchM150(query);
   if (!needle) return clinicalVisibleSectionsSTB(false);
-  return [...clinicalDirectoryM150,...clinicalAdditionalSectionsM150].map(section =>
-    ({...section,items:section.items.filter(item => normalizeClinicalSearchM150([
-      item.label,item.description,section.title,...(clinicalSearchAliasesM150P5P5[item.id] || []),
-      ...(additionalSearchAliasesM150[item.id] || [])
-    ].join(' ')).includes(needle))})).filter(section => section.items.length > 0);
+  const indexed=indexedDirectoryH();
+  const found=indexed.map(({section,terms})=>({...section,items:section.items.filter((_,i)=>terms[i].includes(needle))})).filter(section=>section.items.length>0);
+  if(found.length)return found;
+  const id=actionIdH(needle);
+  if(!id)return found;
+  return indexed.map(({section})=>({...section,items:section.items.filter(item=>item.id===id)})).filter(section=>section.items.length>0);
 }
 
 /** Canonical route lookup shared by Mapa and contextual discovery. The directory

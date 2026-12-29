@@ -1,5 +1,6 @@
 // app/saude/cirurgias/editar/page.tsx
 "use client";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
 import {treatmentColorR03,type TreatmentVisualChoiceR03} from "@/lib/health-profile/treatment-preferences-r03";
 import {TreatmentIdentityIconR03,TreatmentIdentityPickerR03} from "@/components/saude/TreatmentIdentityR03";
 import { SurgeryBodyFields } from "@/components/saude/SurgeryBodyFields";
@@ -2106,35 +2107,17 @@ function EditarCirurgiaContent() {
                   (
                     item
                   ) => (
-                    <button
-                      key={
-                        item
-                      }
-                      type="button"
+                    <SemanticStatusOption
+                      key={item}
+                      value={item}
+                      label={item === "agendada" ? "Agendada" : item === "realizada" ? "Realizada" : "Cancelada"}
+                      selected={status === item}
                       onClick={() => {
-                        trigger(
-                          "vibrate"
-                        );
-
-                        setStatus(
-                          item
-                        );
+                        trigger("vibrate");
+                        setStatus(item);
                       }}
-                      className={`rounded-xl py-2.5 text-[11px] font-bold uppercase tracking-wider transition-colors ${
-                        status ===
-                        item
-                          ? "bg-coral text-void shadow-sm"
-                          : "border border-surface-border/50 bg-surface-raised text-ink-muted"
-                      }`}
-                      aria-pressed={
-                        status ===
-                        item
-                      }
-                    >
-                      {
-                        item
-                      }
-                    </button>
+                      className="justify-center"
+                    />
                   )
                 )}
               </div>

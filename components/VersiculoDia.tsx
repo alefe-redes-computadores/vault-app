@@ -127,7 +127,7 @@ export function VersiculoDia() {
           <div className="absolute -bottom-8 -left-8 h-20 w-20 rounded-full bg-violet-500/5 blur-xl" />
 
           <div className="relative flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-warm/15 text-warm">
               <Sparkles size={16} />
             </div>
 
@@ -135,7 +135,7 @@ export function VersiculoDia() {
               <p className="text-sm italic leading-relaxed text-ink-primary break-words">
                 "{versiculo.texto}"
               </p>
-              <p className="mt-1 text-xs font-medium text-amber-400/80">
+              <p className="mt-1 text-xs font-medium text-warm">
                 — {versiculo.referencia}
               </p>
             </div>

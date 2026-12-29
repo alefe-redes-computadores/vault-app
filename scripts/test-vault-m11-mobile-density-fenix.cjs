@@ -24,7 +24,7 @@ for(const file of files){
  ok(p.parseDiagnostics.length===0,`TS/TSX: ${file}: ${p.parseDiagnostics.map(e=>e.messageText).join('; ')}`);
 }
 const [rail,visit,nav,routine,stock,treat,treatmentDetail,avatar,comparison,r8,r82,r83,v94,three]=files.map(read);
-ok(rail.includes('alerts.slice(0, 1)')&&!rail.includes('snap-x snap-mandatory')&&rail.includes('className="space-y-1.5"')&&rail.includes('data-vault-ui360-r2-attention'), 'Home sem carrossel lateral cortado');
+ok(rail.includes('alerts.slice(0, 1)')&&rail.includes('expanded && visible.length > 1')&&rail.includes('snap-x snap-mandatory')&&rail.includes('data-vault-ui360-r2-attention'), 'Home usa coleção horizontal contextual VT05-09 ao expandir múltiplos alertas');
 ok(rail.includes('visible.map(alert')&&rail.includes('key={alert.id}')&&rail.includes('onClick={onToggle}')&&rail.includes('aria-expanded={expanded}'), 'Home preserva ordem e abertura explícita dos alertas');
 ok(visit.includes('hasVisitEvidence=stats.some(item=>item.value>0)')&&visit.includes('Sem eventos vinculados para resumir'), 'Tratamento sem 4 contadores zero em preparação');
 ok(visit.includes('dossier.synopsis')&&visit.includes('copySummary()')&&visit.includes('dossier.pendingLocal'), 'Preparação preserva texto e cópia com fallback');
@@ -43,7 +43,7 @@ ok(three.includes('M10_FACE_GUARD_NATIVE_JAW')&&three.includes('new THREE.Sphere
 ok(three.includes('renderer.forceContextLoss()')&&three.includes('avatarAdaptiveRatio('), 'Fênix preserva liberação e limite de GPU');
 ok(comparison.includes('grid grid-cols-2 gap-2')&&comparison.includes('text-emerald-300'), 'comparação visual compacta sem azul dominante');
 ok(comparison.includes('currentName')&&comparison.includes('referenceName')&&comparison.includes('score'), 'referência não substitui nome silenciosamente');
-ok(r8.includes('alerts.slice(0, 1)')&&r8.includes('Alerta 4')&&r82.includes('!rail.includes(\'snap-x snap-mandatory\')')&&r83.includes('alerts.slice(0, 1)')&&v94.includes('alerts.slice(0, 1)'), 'contratos históricos verificam nova prioridade sem descartar alertas');
+ok(r8.includes('alerts.slice(0, 1)')&&r8.includes('Alerta 4')&&r82.includes('rail.includes(\'snap-x snap-mandatory\')')&&r83.includes('alerts.slice(0, 1)')&&v94.includes('alerts.slice(0, 1)'), 'contratos históricos verificam nova prioridade sem descartar alertas');
 
 // Executa os componentes originais com JSX reduzido, sem DOM, banco ou chamadas de rede.
 const jsx=(type,props)=>({type,props:props||{}}),icon=()=>null;

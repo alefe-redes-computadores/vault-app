@@ -24,7 +24,7 @@ export default function OfflinePage() {
 
           <div className="mb-6">
             <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-ice/90">
-              Vault
+              ONE VAULT
             </p>
             <h1 className="mt-2 font-display text-[28px] font-semibold text-ink-primary">
               Não foi possível abrir esta página

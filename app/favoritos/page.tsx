@@ -174,7 +174,7 @@ export default function FavoritesPage() {
                 </span>
 
                 <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-ice/90">
-                  Vault
+                  ONE VAULT
                 </p>
               </div>
 

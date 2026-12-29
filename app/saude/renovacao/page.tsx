@@ -816,7 +816,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroPeriodo ===
                 "30dias"
                   ? "border-ice bg-ice/20 text-ice"
@@ -842,7 +842,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroPeriodo ===
                 "60dias"
                   ? "border-ice bg-ice/20 text-ice"
@@ -860,7 +860,7 @@ export default function RenovacoesPage() {
                 trigger("vibrate");
                 setFiltroAquisicao(filtroAquisicao === "receita" ? "todos" : "receita");
               }}
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroAquisicao === "receita"
                   ? "border-violet-400 bg-violet-400/20 text-violet-300"
                   : "border-surface-border/40 bg-surface-raised text-ink-muted"
@@ -870,7 +870,7 @@ export default function RenovacoesPage() {
               Só receita
             </button>
 
-            <button type="button" onClick={() => { trigger("vibrate"); setFiltroAquisicao(filtroAquisicao === "planejada" ? "todos" : "planejada"); }} className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${filtroAquisicao === "planejada" ? "border-ice bg-ice/20 text-ice" : "border-surface-border/40 bg-surface-raised text-ink-muted"}`}><Clock size={10}/>Planejadas</button>
+            <button type="button" onClick={() => { trigger("vibrate"); setFiltroAquisicao(filtroAquisicao === "planejada" ? "todos" : "planejada"); }} className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${filtroAquisicao === "planejada" ? "border-ice bg-ice/20 text-ice" : "border-surface-border/40 bg-surface-raised text-ink-muted"}`}><Clock size={10}/>Planejadas</button>
 
             <button
               type="button"
@@ -888,7 +888,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroStatus ===
                 "vencida"
                   ? "border-coral bg-coral/20 text-coral"
@@ -914,7 +914,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`shrink-0 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroStatus ===
                 "valida"
                   ? "border-emerald-400 bg-emerald-400/20 text-emerald-300"
@@ -942,7 +942,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroAquisicao ===
                 "comprado"
                   ? "border-ice bg-ice/20 text-ice"
@@ -974,7 +974,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroAquisicao ===
                 "sus"
                   ? "border-emerald-400 bg-emerald-400/20 text-emerald-300"
@@ -1006,7 +1006,7 @@ export default function RenovacoesPage() {
                   );
                 }
               }
-              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[10px] font-bold uppercase transition-all ${
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold uppercase transition-all ${
                 filtroAquisicao ===
                 "gratuito"
                   ? "border-emerald-400 bg-emerald-400/20 text-emerald-300"
@@ -1181,7 +1181,7 @@ export default function RenovacoesPage() {
                         renovacao.data_aquisicao !==
                           renovacao.data && (
                           <span
-                            className="flex items-center gap-1 text-[10px] text-ink-muted"
+                            className="flex items-center gap-1 text-[11px] text-ink-muted"
                             title="Data da prescrição"
                           >
                             Receita{" "}
@@ -1194,7 +1194,7 @@ export default function RenovacoesPage() {
                       {/* TIPO DO EVENTO */}
 
                       <span
-                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase ${
                           eventPresentation.planned
                             ? "border-ice/20 bg-ice/10 text-ice"
                             : isPrescriptionOnly(
@@ -1239,7 +1239,7 @@ export default function RenovacoesPage() {
 
                       {!eventPresentation.planned && renovacao.validadeConhecida && (
                         renovacao.vencida ? (
-                          <span className="flex items-center gap-1 rounded-full border border-coral/30 bg-coral/20 px-2 py-0.5 text-[10px] font-bold uppercase text-coral">
+                          <span className="flex items-center gap-1 rounded-full border border-coral/30 bg-coral/20 px-2 py-0.5 text-[11px] font-bold uppercase text-coral">
                             <AlertCircle
                               size={
                                 10
@@ -1249,7 +1249,7 @@ export default function RenovacoesPage() {
                             Expirada
                           </span>
                         ) : (
-                          <span className="flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-400">
+                          <span className="flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/20 px-2 py-0.5 text-[11px] font-bold uppercase text-emerald-400">
                             <CheckCircle2
                               size={
                                 10
@@ -1270,7 +1270,7 @@ export default function RenovacoesPage() {
                         renovacao.diasRestantes >=
                           0 && (
                           <span
-                            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                               renovacao.diasRestantes <=
                               7
                                 ? "border-amber-400/30 bg-amber-400/20 text-amber-400"
@@ -1296,7 +1296,7 @@ export default function RenovacoesPage() {
                         undefined &&
                         renovacao.quantidade !==
                           null && (
-                          <span className="flex items-center gap-1 rounded-full border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                          <span className="flex items-center gap-1 rounded-full border border-surface-border/40 bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                             <Receipt
                               size={
                                 10

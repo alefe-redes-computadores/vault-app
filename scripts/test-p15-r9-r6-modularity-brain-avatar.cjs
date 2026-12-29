@@ -18,7 +18,7 @@ check(tiles.includes('Number.isFinite(diferencaMes)')&&tiles.includes('Number.is
 check(home.includes('<HomeSupplyAccessTiles')&&home.includes('home-acessos-medicamentos'),'fornecimento anterior preservado');
 check(/<ClinicalDisclosure\s+id="home-outras-areas"\s+title=/.test(home) && !/<ClinicalDisclosure\s+id="home-outras-areas"[^>]*defaultOpen/.test(home),'preferência de abertura preservada');
 check(home.includes('networkTone="text-sky-300/80"')&&tiles.includes('${networkTone}')&&!home.includes('networkTone="text-cyan-400/70"'),'M6 conserva a cor contextual da rede e a prop de apresentação sem ciano excessivo');
-check(home.includes('grid min-w-0 grid-cols-2 gap-2') && home.includes('rounded-[18px] border border-emerald-300/25') && home.includes('label="Minha saúde"'),'V196: card principal com raio premium preservado após extração');
+check(home.includes('grid min-w-0 grid-cols-2 gap-2') && home.includes('rounded-[18px] border border-amber-400/25') && home.includes('label="Minha saúde"'),'V196: card principal com raio premium preservado após extração');
 check(/<TodayTimelineGuide\s+isHoje=\{isHoje\}\s+isPassado=\{isPassado\}\s+isFuturo=\{isFuturo\}\s*\/>/.test(today),'Hoje recebe guia temporal sem novo estado');
 check(today.includes('visibleTimelineItems(dosesFiltradas')&&today.includes('filterTimelineItems(doses,'),'motor canônico de filtros não alterado');
 check(guide.includes('Doses futuras são previsões')&&guide.includes('Falta de confirmação no histórico não significa uma dose ignorada'),'futuro e passado não viram realizados');

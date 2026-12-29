@@ -4,7 +4,6 @@ set -euo pipefail
 p=scripts/macro02-activation-lab
 name="macro02-active-pg17-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 out=$(mktemp -d)
-image=postgres@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
 if docker container inspect "$name" >/dev/null 2>&1; then echo 'STOP: lab name already exists'; rm -rf -- "$out"; exit 2; fi
 cid=''
 cleanup(){
@@ -25,8 +24,8 @@ trap cleanup EXIT
 node "$p/active-fixtures-r7.cjs" "$out"
 # Avoid the image entrypoint's implicit init lifecycle. Keep the container on
 # failure until diagnostics have been emitted. Same immutable PG17.6 image.
-docker pull "$image"
-cid=$(docker run -d --name "$name" --network none --user postgres --entrypoint /bin/bash "$image" -euc '
+image=$(bash "$p/pull-pg17-lab-image.sh")
+cid=$(docker run --pull=never -d --name "$name" --network none --user postgres --entrypoint /bin/bash "$image" -euc '
  export LC_ALL=C
  initdb -D /tmp/m02pg --username=vault_lab_admin --auth-local=trust --auth-host=reject --no-locale --encoding=UTF8
  exec postgres -D /tmp/m02pg -c listen_addresses= -c unix_socket_directories=/tmp
@@ -128,4 +127,82 @@ psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-ack.json"
 psql_lab -qAt < "$out/v51-dose.sql" > "$out/v51-dose-retry.json"
 node "$p/active-fixtures-r7.cjs" "$out" v51-verify
 psql_lab < "$p/stock-count-v51-tests.sql"
+# P0 reviewed ordinary update: new canonical operation, real typed CAS,
+# distinct equal-state operation, stale rejection and independent receipts.
+psql_lab -qAt < "$out/legacy-review.sql" > "$out/legacy-review.ack.json"
+psql_lab -qAt < "$out/legacy-review.sql" > "$out/legacy-review.retry.json"
+cmp "$out/legacy-review.ack.json" "$out/legacy-review.retry.json"
+if psql_lab -qAt < "$out/legacy-review-stale.sql" > "$out/legacy-review-stale.log" 2>&1; then echo 'UNEXPECTED_P0_STALE_SUCCESS';exit 1;fi
+grep -F 'M02_R5_PREIMAGE_CAS' "$out/legacy-review-stale.log"
+psql_lab -qAt < "$out/legacy-review-same.sql" > "$out/legacy-review-same.ack.json"
+psql_lab -qAt < "$out/legacy-review-ledger.sql" > "$out/legacy-review-ledger.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n,'utf8'));
+for(const k of ['legacy-review','legacy-review-same']){
+ const request=read(k+'.json'),ack=read(k+'.ack.json');
+ assert.deepEqual(ack.request,request);assert.equal(ack.committed,true);
+ const row=read('legacy-review-ledger.json').rows.find(r=>r.operation_id===request.operation_id);
+ assert.equal(row.status,'committed');assert.deepEqual(row.request,request);assert.deepEqual(row.ack,ack);
+}
+NODE
+psql_lab <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001104' AND estoque_quantidade=10 AND tratamento_ids=ARRAY['00000000-0000-4000-8000-000000009201']::text[]) THEN RAISE EXCEPTION 'XXII_P0_RELATIONAL_POSTIMAGE'; END IF;
+ IF (SELECT count(*) FROM public.medicamento_tratamentos WHERE medicamento_id='00000000-0000-4000-8000-000000001104' AND tratamento_id='00000000-0000-4000-8000-000000009201')<>1 THEN RAISE EXCEPTION 'XXII_P0_RELATIONAL_JOIN'; END IF;
+END $$;
+SQL
+echo XXII_P0_LEGACY_REVIEW_NEW_CAS_PG17_PASS
+# Real PostgreSQL CAS for a later reviewed relation; no old intent replay.
+psql_lab -qAt < "$out/legacy-review-later.sql" > "$out/legacy-review-later.ack.json"
+psql_lab -qAt < "$out/legacy-review-later-ledger.sql" > "$out/legacy-review-later-ledger.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n,'utf8'));
+const request=read('legacy-review-later.json'),ack=read('legacy-review-later.ack.json'),row=read('legacy-review-later-ledger.json').rows[0];
+assert.equal(ack.committed,true);assert.deepEqual(ack.request,request);assert.equal(row.status,'committed');assert.deepEqual(row.request,request);assert.deepEqual(row.ack,ack);
+NODE
+psql_lab <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001104' AND estoque_quantidade=10 AND tratamento_ids=ARRAY[]::text[]) THEN RAISE EXCEPTION 'XXII_P0_LATER_RELATION_POSTIMAGE'; END IF;
+ IF EXISTS(SELECT 1 FROM public.medicamento_tratamentos WHERE medicamento_id='00000000-0000-4000-8000-000000001104') THEN RAISE EXCEPTION 'XXII_P0_LATER_RELATION_JOIN'; END IF;
+END $$;
+SQL
+echo P0_POSTIMAGE_LATER_RELATION_PG17_PASS
+psql_lab -qAt < "$out/legacy-orphan.sql" > "$out/legacy-orphan.ack.json"
+psql_lab -qAt < "$out/legacy-orphan.sql" > "$out/legacy-orphan.retry.json"
+cmp "$out/legacy-orphan.ack.json" "$out/legacy-orphan.retry.json"
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const read=n=>JSON.parse(fs.readFileSync(process.argv[2]+'/'+n,'utf8'));
+const request=read('legacy-orphan.json'),ack=read('legacy-orphan.ack.json');
+assert.equal(ack.committed,true);assert.deepEqual(ack.request,request);
+assert.equal(request.changes[0].before.document_id,null);assert.equal(request.changes[0].after.document_id,null);
+NODE
+psql_lab <<'SQL'
+DO $orphan$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001140' AND document_id IS NULL AND estoque_quantidade=10) THEN RAISE EXCEPTION 'P0_RX04_ORPHAN_POSTIMAGE'; END IF;
+ IF EXISTS(SELECT 1 FROM public.renovacoes WHERE document_id='00000000-0000-4000-8000-000000001141') THEN RAISE EXCEPTION 'P0_RX04_ORPHAN_RESTORED'; END IF;
+END $orphan$;
+SQL
+echo P0_RX04_ORPHAN_NEW_CAS_PG17_PASS
+for choice in cloud local; do
+ psql_lab -qAt < "$out/legacy-date-$choice.sql" > "$out/legacy-date-$choice.ack.json"
+ psql_lab -qAt < "$out/legacy-date-$choice.sql" > "$out/legacy-date-$choice.retry.json"
+ cmp "$out/legacy-date-$choice.ack.json" "$out/legacy-date-$choice.retry.json"
+done
+node - "$out" <<'NODE'
+const fs=require('node:fs'),assert=require('node:assert/strict');
+for(const n of ['legacy-date-cloud','legacy-date-local']){
+ const request=JSON.parse(fs.readFileSync(process.argv[2]+'/'+n+'.json','utf8')),ack=JSON.parse(fs.readFileSync(process.argv[2]+'/'+n+'.ack.json','utf8'));
+ assert.equal(ack.committed,true);assert.deepEqual(ack.request,request);
+}
+NODE
+psql_lab <<'SQL'
+DO $dates$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001150' AND document_id IS NULL AND data_receita='2026-11-20' AND proxima_renovacao='2026-12-20' AND estoque_quantidade=10) THEN RAISE EXCEPTION 'P0_B2426_CLOUD_POSTIMAGE'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.medicamentos WHERE id='00000000-0000-4000-8000-000000001160' AND document_id IS NULL AND data_receita='2026-11-25' AND proxima_renovacao='2026-12-25' AND estoque_quantidade=10) THEN RAISE EXCEPTION 'P0_B2426_LOCAL_POSTIMAGE'; END IF;
+END $dates$;
+SQL
+echo P0_B2426_COMBINED_EXPLICIT_DATE_CAS_PG17_PASS
 echo MACRO02_ACTIVE_COMPOUND_PG17_GATE_PASS

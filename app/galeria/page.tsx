@@ -2,6 +2,10 @@
 "use client";
 
 import {VaultSearchField} from "@/components/ui/VaultSearchField";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
+import { buildIntelligentAttachmentName } from "@/lib/health-documents/attachment-presentation-names";
+import { deliverAttachmentFile } from "@/lib/documents/attachment-delivery";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import {
   Suspense,
   useEffect,
@@ -28,6 +32,9 @@ import { useHapticFeedback } from "@/lib/haptics";
 import { PageTransition } from "@/components/PageTransition";
 import { UploadGaleriaModal } from "@/components/UploadGaleriaModal";
 import { useActivePersonId } from "@/hooks/useActivePersonId";
+import { useReturnContext } from "@/hooks/useReturnContext";
+import {useAuth} from "@/hooks/useAuth";
+import {isCivilDate} from "@/lib/forms/civil-date-time";
 
 // ============================================================
 // HELPERS
@@ -41,19 +48,19 @@ function parseGalleryDate(value: string): Date | null {
   const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
 
   if (isoDateOnly) {
+    if(!isCivilDate(value))return null;
     const [, year, month, day] = isoDateOnly;
 
-    const parsed = new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day)
-    );
+    const parsed = new Date(0);
+    parsed.setFullYear(Number(year),Number(month)-1,Number(day));
+    parsed.setHours(0,0,0,0);
 
     return Number.isNaN(parsed.getTime())
       ? null
       : parsed;
   }
 
+  if(/^\d{4}-\d{2}-\d{2}T/.test(value)&&!isCivilDate(value.slice(0,10)))return null;
   const parsed = new Date(value);
 
   return Number.isNaN(parsed.getTime())
@@ -350,6 +357,9 @@ function DocumentViewer({
   onClose,
   onShare,
 }: DocumentViewerProps) {
+  const viewerRef=useRef<HTMLDivElement>(null);
+  const closeRef=useRef<HTMLButtonElement>(null);
+  useModalGuard({open:true,dialogRef:viewerRef,layerRef:viewerRef,onClose,initialFocus:()=>closeRef.current?.focus({preventScroll:true})});
   const imgRef =
     useRef<HTMLImageElement>(
       null
@@ -578,6 +588,11 @@ function DocumentViewer({
       exit={{
         opacity: 0,
       }}
+      ref={viewerRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Visualizador de documento"
       className="fixed inset-0 z-[100] flex flex-col bg-black"
     >
       <header className="absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 to-transparent px-4 pb-8 pt-4">
@@ -588,6 +603,7 @@ function DocumentViewer({
               onClose
             }
             className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/35 text-white backdrop-blur-md transition-transform active:scale-95"
+            ref={closeRef}
             aria-label="Fechar"
           >
             <X
@@ -959,6 +975,11 @@ function GaleriaContent() {
     useState<
       GalleryItem | null
     >(null);
+  // Resolve a selected file from the current directory, never from a stale
+  // detached object. Stable attachment IDs survive reorder; changed locators
+  // require a fresh explicit selection.
+  const currentViewingItem=viewingItem?allItems.find(item=>item.id===viewingItem.id&&item.source_id===viewingItem.source_id&&item.source_table===viewingItem.source_table&&item.person_id===activePersonId&&item.url===viewingItem.url):undefined;
+  useEffect(()=>{if(viewingItem&&!currentViewingItem)setViewingItem(null);},[viewingItem,currentViewingItem]);
 
   const [
     isUploadOpen,
@@ -1115,9 +1136,9 @@ function GaleriaContent() {
               item.date
             );
 
-          if (
-            !parsed
-          ) {
+          if(!parsed){
+            const label="Data não informada",existing=groups.get(label);
+            if(existing)existing.items.push(item);else groups.set(label,{dateKey:Number.MIN_SAFE_INTEGER,items:[item]});
             return;
           }
 
@@ -1231,11 +1252,15 @@ function GaleriaContent() {
           return;
         }
 
-        window.open(
-          item.url,
-          "_blank",
-          "noopener,noreferrer"
-        );
+        await deliverAttachmentFile({
+          url: item.url,
+          filename: buildIntelligentAttachmentName({
+            docTitle: item.title,
+            dateIso: item.date,
+            originalName: item.file_type === "pdf" ? "documento.pdf" : "imagem.jpg",
+          }),
+          mode: "share",
+        });
       } catch (error) {
         if (
           error instanceof
@@ -1283,10 +1308,14 @@ function GaleriaContent() {
       activeTab,
     ]);
 
+  const { goBack } = useReturnContext(
+    activeTab === "saude" ? "/saude/documentos" : "/documentos"
+  );
+
   return (
     <main className="min-h-screen overflow-x-hidden bg-void pb-[calc(6rem+env(safe-area-inset-bottom))]">
-      <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 pt-4 backdrop-blur-xl">
-        <div className="flex items-center justify-between px-5 pb-3 pt-4">
+      <header className="sticky top-0 z-20 border-b border-surface-border/30 bg-void/90 header-safe-top backdrop-blur-xl">
+        <div className="flex items-center justify-between px-4 pb-2.5 pt-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -1295,10 +1324,9 @@ function GaleriaContent() {
                   "vibrate"
                 );
 
-                // VAULT_RELIABLE_PARENT_NAV_V72: /galeria
-                router.replace("/galeria");
+                goBack();
               }}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-ink-primary transition-transform active:scale-95"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border/50 bg-surface-raised text-ink-primary transition-transform active:scale-95"
               aria-label="Voltar"
             >
               <ArrowLeft
@@ -1325,9 +1353,9 @@ function GaleriaContent() {
 
           <button
             type="button"
-            className={`flex h-10 w-10 items-center justify-center rounded-full border transition-all active:scale-95 ${
+            className={`flex h-11 w-11 items-center justify-center rounded-full border transition-all active:scale-95 ${
               isSearchOpen
-                ? "border-ice/30 bg-ice/10 text-ice"
+                ? "border-ink-primary/35 bg-surface-raised text-ink-primary"
                 : "border-surface-border/50 bg-surface-raised text-ink-primary"
             }`}
             aria-label={
@@ -1679,25 +1707,37 @@ function GaleriaContent() {
         }
       />
 
-      <AnimatePresence>
-        {viewingItem && (
-          <DocumentViewer
-            item={
-              viewingItem
-            }
-            onClose={() =>
-              setViewingItem(
-                null
-              )
-            }
-            onShare={
-              handleShare
-            }
-          />
-        )}
-      </AnimatePresence>
+      {(!viewingItem||currentViewingItem)&&<AnimatePresence>
+      <VaultAttachmentViewer
+        open={Boolean(currentViewingItem)}
+        onClose={() => setViewingItem(null)}
+        items={
+          currentViewingItem
+            ? [
+                {
+                  id: currentViewingItem.id,
+                  label: currentViewingItem.title,
+                  filename: buildIntelligentAttachmentName({
+                    docTitle: currentViewingItem.title,
+                    dateIso: currentViewingItem.date,
+                    originalName: currentViewingItem.file_type === "pdf" ? "documento.pdf" : "imagem.jpg",
+                  }),
+                  url: currentViewingItem.url,
+                  mimeType: currentViewingItem.file_type === "pdf" ? "application/pdf" : undefined,
+                },
+              ]
+            : []
+        }
+      />
+      </AnimatePresence>}
     </main>
   );
+}
+
+function ScopedGaleriaContent(){
+  const {user}=useAuth();
+  const {activePersonId}=useActivePersonId();
+  return <GaleriaContent key={JSON.stringify([user?.id??null,activePersonId])}/>;
 }
 
 export default function GaleriaPage() {
@@ -1708,7 +1748,7 @@ export default function GaleriaPage() {
           <GallerySkeleton />
         }
       >
-        <GaleriaContent />
+        <ScopedGaleriaContent />
       </Suspense>
     </PageTransition>
   );

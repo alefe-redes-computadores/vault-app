@@ -65,6 +65,20 @@ assert.equal(renewal.isOpenLegacyAcquisitionPlan(legacy,"2026-12-09",[plan]),fal
 assert.equal(renewal.isOpenLegacyAcquisitionPlan(legacy,"2026-12-09",[{...plan,person_id:"foreign"}]),true);
 assert.equal(renewal.isOpenLegacyAcquisitionPlan(legacy,"2026-12-09",[{...plan,status:"realizada"}]),false);
 assert.equal(renewal.realizedAcquisitionExpense({...legacy,preco:50},"2026-12-09"),0);
+const presentation=load("lib/health-supply/presentation.ts");
+const {projectSupplyPrescriptionEvidence}=load("lib/health-supply/prescription-evidence.ts",{"./presentation":presentation,"@/lib/health-intelligence/prescription-lifecycle":{buildPrescriptionLifecycle,prescriptionDay,potentiallyRelevantPrescription}});
+const evidenceDoc={...doc,category_id:"saude",title:"Synthetic document",created_at:"2026-11-01T12:00:00Z"};
+const evidenceRun=(extra={})=>projectSupplyPrescriptionEvidence({medication,documents:[evidenceDoc],renewals:[rx],withdrawals:[w],withdrawal:w,today:"2026-12-04",...extra});
+assert.equal(evidenceRun().sourceRx.prescriptionId,"r");
+assert.equal(evidenceRun().candidates.length,1);
+assert.equal(evidenceRun({renewals:[rx,rx2],links:[link]}).sourceRx.version,"superseded");
+assert.match(evidenceRun({renewals:[rx,rx2],links:[link]}).candidates[0].review,/Restrição/);
+assert.match(evidenceRun({today:"2026-12-11"}).candidates[0].review,/anterior/);
+assert.equal(evidenceRun({withdrawal:{...w,user_id:"foreign"}}).candidates.length,0);
+const acquisitionAttachment={...evidenceDoc,metadata:{}};
+assert.equal(evidenceRun({renewals:[{...receipt,document_id:"d"}],documents:[acquisitionAttachment]}).candidates.length,1,"acquisition relation is discovery, not automatic authorization");
+assert.match(evidenceRun({documents:[{...evidenceDoc,metadata:{...evidenceDoc.metadata,dosage:"other"}}]}).candidates[0].review,/Dosagem/);
+assert.equal(evidenceRun({documents:[{...evidenceDoc,entidade_tipo:"medicamento",entidade_id:"foreign"}]}).candidates.length,0);
 const h=load("lib/home/context-preferences.ts");
 const usage={consultations:{days:["2026-12-01","2026-12-02","2026-12-03"]}};
 assert.equal(h.homeShortcutPair(h.HOME_DEFAULT,usage,"2026-12-04")[0],"consultations");
@@ -135,6 +149,16 @@ assert.equal(events({medications:[{...medication,lembrete_receita_modo:"data_per
 assert.equal(events({medications:[{...medication,lembrete_receita_modo:"data_personalizada",lembrete_receita_data:"2026-12-12"}]}).events.length,0);
 assert.equal(events({medications:[],renewals:[],documents:[{...doc,metadata:{prescription_date:"2026-11-01",expiry_date:"2026-12-10"}}]}).events.length,1);
 assert.equal(events({renewals:[rx,rx2],links:[link]}).events.length,0);
+// A conflicting source identity must not select a random documentary date
+// or reschedule two alarms. Ownership is retained to remove the legacy alarm.
+const ambiguous=events({documents:[doc,{...doc,metadata:{...doc.metadata,expiry_date:"2026-12-20"}}]});
+assert.equal(ambiguous.events.length,0);assert.deepEqual(ambiguous.documentIds,["d"]);
+assert.equal(events({documents:[doc,{...doc,person_id:"other"}]}).events.length,0);
+assert.equal(events({documents:[doc,{...doc,user_id:"foreign"}]}).events.length,1);
+assert.equal(events({documents:[doc,{...doc,type:"other"}]}).events.length,0);
+assert.equal(events({withdrawals:[{...w,realizada_em:"2026-12-04T10:00:00Z"}]}).events.length,1);
+assert.equal(events({withdrawals:[{...w,renovacao_realizada_id:"receipt"}]}).events.length,1);
+
 const policy=load("lib/m3/policy-record-p2.ts");
 const timing={eventAt:new Date(2026,11,10,9),now:new Date(2026,11,4,9),fallbackOffsets:[10080,1440,0],policy:null,quiet:policy.DEFAULT_EVENT_QUIET_P2,kind:"receita"};
 assert.equal(policy.planInstantsP2(timing).length,2);

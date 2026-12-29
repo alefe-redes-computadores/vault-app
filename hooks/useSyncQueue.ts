@@ -11,17 +11,18 @@ import {sendCompoundR6,finalizeCompoundR6} from '@/lib/sync/macro02-compound-r6'
 import {syncTreatmentVisualIntentR03,finalizeTreatmentVisualIntentR03,TreatmentVisualConflictR03} from "@/lib/sync/treatment-visual-transport-r03";
 import {markQueueEligibilityR5 as markEligibility,runQueueDispatchR5,recordQueueFailureR5} from "@/lib/sync/queue-dispatch-eligibility-r5";
 import {isMacro02AuthorityTable} from "@/lib/dose-premium/authority-session";
+import {incompletePullCandidateR5} from "@/lib/dose-premium/cutover-isolated-dose-r5";
 import {readMacro02AuthorityQueue} from "@/lib/sync/macro02-authority-queue";
-import {readMacro02EnrollmentR5} from "@/lib/sync/macro02-enrollment-r5";
 import { isMacro02Atomic, pendingAtomicPredecessor, sendMacro02Atomic, sendAndFinalizeMacro02AtomicR5, finalizeMacro02Atomic } from "@/lib/sync/macro02-atomic";
 import { intentFromQueue, type AtomicAck } from "@/lib/dose-premium/atomic-envelope";
 import {isMacro02Metadata,metadataIntentFromQueue} from "@/lib/dose-premium/cutover-metadata-transport-r5";
 import {compoundFromQueueR6} from "@/lib/dose-premium/cutover-compound-r6";
 import {sendMacro02MetadataR5,finalizeMacro02MetadataR5} from "@/lib/sync/macro02-metadata-r5";
-import {sameMacro02JsonbWire} from '@/lib/dose-premium/cutover-storage-codec';
+import {sameMacro02JsonbWire,exactMacro02ValueIdentity} from '@/lib/dose-premium/cutover-storage-codec';
 import {projectLegacyRepresentation} from '@/lib/dose-premium/cutover-legacy-representation';
 import {finalizeLegacyDoseAck} from '@/lib/sync/legacy-dose-ack';
 import {documentDispatch,documentSuccessor,DOCUMENT_ACK_COLUMNS,documentQueueScope,documentWire,assertDocumentAck,finalizeDocumentAck} from '@/lib/sync/document-ack';
+import {CLINICAL_ATTACHMENT_ACK_COLUMNS,clinicalAttachmentAddScope,clinicalAttachmentAddWire,assertClinicalAttachmentAddAck,finalizeClinicalAttachmentAdd} from '@/lib/sync/clinical-attachment-ack';
 import { DOSE_PREMIUM_SELECT, dosePremiumWireFields, assertDosePremiumAck } from "@/lib/dose-premium/wire-fields";
 
 import { selectDefaultPersonSettings, buildSettingsLedgerPatch, validDefaultPersonRevision, mergeIncomingSettings, canReplayObsoleteSettingsWriter } from "@/lib/repositories/settings";
@@ -81,7 +82,9 @@ import {
   SYNC_MAX_BACKOFF_MS,
   SYNC_MAX_RETRIES,
 } from "@/lib/sync/queue-health";
+import { flushPendingHabitualUnitSync } from "@/lib/sync/unit-memory";
 import { setVaultSyncRuntime } from "@/lib/sync/runtime-status";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
 import { clinicalExamDependenciesM1 } from "@/lib/clinical-exams-m1/dependencies";
 import { syncClinicalExamM1 } from "@/lib/clinical-exams-m1/sync";
 import { syncSurgeryConsultationLinkM4P2 } from "@/lib/clinical-journey-m4/sync-links-p2";
@@ -123,6 +126,13 @@ const MAX_BACKOFF_MS = SYNC_MAX_BACKOFF_MS;
 let globalProcessingPromise:
   Promise<SyncProcessResult> | null =
   null;
+// LF-S01 / P0 B2439: Coalesce follow-up push requests enqueued while a pass is in flight
+// so a newly saved preference or dose never waits up to SYNC_MAX_BACKOFF_MS (60s).
+// Each sync:process Event MUST be handled once across all mounted useSyncQueue() hooks;
+// otherwise sibling listeners echo the same event, set pendingFollowUpPush = true, and
+// trigger an infinite self-sustaining loop even when db.syncQueue is empty.
+let pendingFollowUpPush = false;
+const handledSyncProcessEvents = new WeakSet<Event>();
 
 // ============================================================
 // TIPOS
@@ -3557,6 +3567,42 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   // ANEXOS CLÍNICOS
   // ============================================================
 
+  // Creation only: preserve the existing legacy update/delete contract until
+  // a separately certified comparison base is available. No blind overwrite.
+  const syncClinicalAttachmentAdd=async(item:SyncQueueItem,uid:string)=>{
+    const client=requireSupabase(),scope=clinicalAttachmentAddScope(item,uid);
+    let invalid=false;
+    const {data:{subscription}}=client.auth.onAuthStateChange(event=>{if(event!=="INITIAL_SESSION")invalid=true;});
+    const guard=()=>{if(invalid)throw Error("Anexo: sessão alterada. A fila foi preservada.");};
+    try{
+      const session=await client.auth.getSession(),token=session.data.session?.access_token;
+      guard();
+      if(session.error||session.data.session?.user.id!==uid||!token)throw Error("Anexo: sessão não confirmada.");
+      const bearer="Bearer "+token;
+      const live=await db.syncQueue.get(item.id!);guard();
+      if(!live||exactMacro02ValueIdentity(live)!==exactMacro02ValueIdentity(item))return false;
+      const wire=clinicalAttachmentAddWire(item,uid);
+      const response=await client.from("anexos_clinicos").upsert(wire,{onConflict:"id",ignoreDuplicates:true}).select(CLINICAL_ATTACHMENT_ACK_COLUMNS).setHeader("Authorization",bearer);
+      guard();if(response.error)throw Error("Anexo: criação não confirmada.");
+      let rows:unknown=response.data;
+      if(response.data?.length===0){
+        const existing=await client.from("anexos_clinicos").select(CLINICAL_ATTACHMENT_ACK_COLUMNS).eq("id",scope.id).eq("user_id",uid).eq("person_id",scope.person_id).setHeader("Authorization",bearer);
+        guard();if(existing.error)throw Error("Anexo: envio anterior não confirmado.");rows=existing.data;
+      }
+      assertClinicalAttachmentAddAck(item,uid,rows);
+      const verified=await client.auth.getUser(token);guard();
+      if(verified.error||verified.data.user?.id!==uid)throw Error("Anexo: conta não confirmada.");
+      const current=await client.auth.getSession();guard();
+      if(current.error||current.data.session?.user.id!==uid||current.data.session?.access_token!==token)throw Error("Anexo: sessão alterada.");
+      return await finalizeClinicalAttachmentAdd({
+        assertSession:guard,transaction:run=>db.transaction("rw",[db.anexos_clinicos,db.syncQueue],run),
+        readQueue:id=>db.syncQueue.get(id),readAttachment:id=>db.anexos_clinicos.get(id),
+        hasOtherQueue:async(key,id)=>!!await db.syncQueue.where("chave").equals(key).filter(q=>q.id!==id).first(),
+        markSynced:id=>db.anexos_clinicos.update(id,{synced:true}),deleteQueue:id=>db.syncQueue.delete(id),
+      },item,uid,rows);
+    }finally{invalid=true;subscription.unsubscribe();}
+  };
+
   const syncAnexoClinico =
     async (
       item:
@@ -5439,7 +5485,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
 
   const processQueue =
     useCallback(
-      async (): Promise<SyncProcessResult> => {
+      async (options?:{independentOwner:string}): Promise<SyncProcessResult> => {
+        const independentOwner=options?.independentOwner;
         if (
           !isOnline ||
           (
@@ -5457,13 +5504,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         if (
           globalProcessingPromise
         ) {
+          // A restricted pass cannot join or claim another pass's receipts.
+          if(independentOwner)return emptySyncResult({fatalError:"Envio independente aguardando a fila em andamento."});
+          pendingFollowUpPush = true;
           return globalProcessingPromise;
         }
 
         const execution =
           async (): Promise<SyncProcessResult> => {
             const result =
-              emptySyncResult();
+              emptySyncResult(independentOwner?{fatalError:"Leitura da nuvem incompleta; somente envios independentes conferidos."}:{});
 
             if (
               typeof window !==
@@ -5513,13 +5563,39 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 return result;
               }
 
+              if(independentOwner&&authenticatedUser.id!==independentOwner)throw Error("Conta alterada durante a sincronização.");
+
               // A previous client may have exhausted retries after the server
               // contained its obsolete ledger writer. Rearm only that exact
               // receipt for the authenticated account, preserving the payload.
-              await db.transaction("rw",db.syncQueue,async()=>{
-                const blocked=await db.syncQueue.filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
-                for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
-              });
+              // LF-P01/LF-S01: Use the `table` index first and only open a write
+              // transaction when there is actually an obsolete settings item.
+              if(!independentOwner){
+                const blocked=await db.syncQueue.where("table").equals("settings").filter(item=>canReplayObsoleteSettingsWriter(item,authenticatedUser.id)).toArray();
+                if(blocked.length>0){
+                  await db.transaction("rw",db.syncQueue,async()=>{
+                    for(const item of blocked) if(item.id) await db.syncQueue.update(item.id,resetSyncFailure(item));
+                  });
+                }
+              }
+
+              // One bounded receipt-only pass for previously blocked/failed
+              // protected intentions. Never reset their retry budget.
+              const recoveryChecked=new Set<string>();
+              if(!independentOwner){
+                const blockedAuthority=(await readMacro02AuthorityQueue()).filter(row=>row.payload?.user_id===authenticatedUser.id&&(row.eligibility_block==='authority'||row.failed));
+                if(blockedAuthority.length){
+                  const {readMacro02EnrollmentR5}=await import('@/lib/sync/macro02-enrollment-r5');
+                  const enrollment=await readMacro02EnrollmentR5(authenticatedUser.id).catch(()=>null);
+                  if(enrollment?.state==='premium'){
+                    const {recoverBlockedReceiptR9}=await import('@/lib/sync/persistent-authority-recovery-r9');
+                    for(const row of blockedAuthority.slice(0,8)){
+                      if(!row.id)continue;recoveryChecked.add(row.id);
+                      if(await recoverBlockedReceiptR9(row,authenticatedUser.id,enrollment)){result.succeeded++;result.processed++;}
+                    }
+                  }
+                }
+              }
 
               const queue =
                 await db.syncQueue
@@ -5528,7 +5604,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     (
                       item
                     ) =>
-                      getSyncQueueRetryState(item) === "ready"
+                      getSyncQueueRetryState(item) === "ready" &&
+                      (!independentOwner||incompletePullCandidateR5(item,independentOwner))
                   )
                   .toArray();
 
@@ -5570,7 +5647,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     .sort((a, b) => a - b)[0];
 
                 if (
-                  nextWakeAt &&
+                  !independentOwner&&nextWakeAt &&
                   typeof window !== "undefined"
                 ) {
                   if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -5754,6 +5831,15 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   );
 
                 try {
+                  if(independentOwner){
+                    // Refuse unverified envelopes before dependency parsing.
+                    // The final dispatcher rechecks the scoped grant using a
+                    // fresh enrollment; an incomplete pull never grants a full push.
+                    const {canDispatchIsolatedDoseR5,readMacro02DispatchEnrollmentR5}=await import('@/lib/sync/macro02-device-r5');
+                    if(!await canDispatchIsolatedDoseR5(item,independentOwner,await readMacro02DispatchEnrollmentR5(independentOwner),true)){
+                      result.processed--;continue;
+                    }
+                  }
                   // The canonical envelope hides document references from the
                   // ordinary dependency sorter. Wait for exact pending document
                   // operations even when a document is in backoff or failed.
@@ -5761,6 +5847,16 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     const compound=compoundFromQueueR6(item);
                     const intents=compound?compound.metadata:[metadataIntentFromQueue(item)].filter(i=>i!==null);
                     const refs=new Set<string>();
+                    const parentRefs=new Set<string>();
+                    for(const intent of intents)for(const change of intent.changes){
+                      if(change.table==="medicamentos"&&Array.isArray(change.after?.tratamento_ids))for(const id of change.after.tratamento_ids)if(typeof id==="string")parentRefs.add("tratamentos:"+id);
+                      for(const [field,table] of [["medico_id","medicos"],["farmacia_id","farmacias"],["hospital_id","hospitais"],["local_id","locais"]]){
+                        const id=change.after?.[field];if(typeof id==="string")parentRefs.add(table+":"+id);
+                      }
+                    }
+                    let pendingParent=false;
+                    for(const key of parentRefs){if(await db.syncQueue.where("chave").equals(key).count()){pendingParent=true;break;}}
+                    if(pendingParent){await markEligibility(item,"dependency");result.processed--;continue;}
                     if(typeof compound?.medication_after.document_id==="string")refs.add(compound.medication_after.document_id);
                     for(const intent of intents)for(const change of intent.changes){
                       if(typeof change.after?.document_id==="string")refs.add(change.after.document_id);
@@ -5770,6 +5866,13 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       if(await db.syncQueue.where("chave").equals("documents:"+documentId).count()){pendingDocument=true;break;}
                     }
                     if(pendingDocument){await markEligibility(item,'dependency');result.processed--;continue;}
+                  }
+                  // Parent deletion may not overtake a protected unlink, even in backoff.
+                  if(["tratamentos","medicos","farmacias","hospitais","locais"].includes(item.table)&&item.operation==="delete"){
+                    const id=item.payload.id;
+                    const field:Record<string,string>={medicos:"medico_id",farmacias:"farmacia_id",hospitais:"hospital_id",locais:"local_id"};
+                    const pending=await db.syncQueue.where("table").anyOf(["medicamentos","renovacoes","retiradas"]).toArray();
+                    if(pending.some(q=>q.payload.user_id===authenticatedUser.id&&q.payload.macro02_metadata!==undefined&&metadataIntentFromQueue(q)?.changes.some(c=>[c.before,c.after].some(row=>row&&(item.table==="tratamentos"?Array.isArray(row.tratamento_ids)&&row.tratamento_ids.includes(id):row[field[item.table]]===id))))){await markEligibility(item,"dependency");result.processed--;continue;}
                   }
                   if(item.table==='edge_attachment_lab' && item.payload.user_id!==authenticatedUser.id){
                     result.processed--;
@@ -5803,8 +5906,23 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   // The actual dispatch shares the same eligibility gate as the
                   // diagnostic. Canonical transport and exact finalizers stay intact.
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
-                    readEnrollment:()=>readMacro02EnrollmentR5(authenticatedUser.id),
+                    readEnrollment:async()=>{const {readMacro02DispatchEnrollmentR5}=await import('@/lib/sync/macro02-device-r5');return readMacro02DispatchEnrollmentR5(authenticatedUser.id);},
                     readAuthorityRows:readMacro02AuthorityQueue,
+                    requireIsolated:!!independentOwner,
+                    allowIsolatedDose:async enrollment=>{
+                      const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
+                      return canDispatchIsolatedDoseR5(item,authenticatedUser.id,enrollment,!!independentOwner);
+                    },
+                    recoverCommitted:async enrollment=>{
+                      const {recoverCommittedAuthorityIntentR5}=await import('@/lib/sync/macro02-authority-recovery-r5');
+                      return recoverCommittedAuthorityIntentR5(item,authenticatedUser.id,enrollment);
+                    },
+                    recoverBlocked:async enrollment=>{
+                      if(!item.id||recoveryChecked.has(item.id)||recoveryChecked.size>=8)return false;
+                      recoveryChecked.add(item.id);
+                      const {recoverBlockedReceiptR9}=await import('@/lib/sync/persistent-authority-recovery-r9');
+                      return recoverBlockedReceiptR9(item,authenticatedUser.id,enrollment);
+                    },
                     pendingPredecessor:async()=>isMacro02Atomic(item)&&await pendingAtomicPredecessor(item),
                     dispatch:async()=>{
                     if(item.table==='edge_attachment_lab'){
@@ -5830,6 +5948,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                       return processCanonicalHealthQueue(db,item,authenticatedUser.id,canonicalLab);
                     }
                     if(item.table==='documents')return syncDocument(item,authenticatedUser.id);
+                    if(item.table==='anexos_clinicos'&&item.operation==='add')return syncClinicalAttachmentAdd(item,authenticatedUser.id);
                     const sendResult=await syncItem(item);
                     const atomicAck=typeof sendResult==='boolean'?undefined:sendResult;
                     if(item.table==='doseLogs'&&typeof sendResult==='boolean')return sendResult;
@@ -5951,7 +6070,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                 (!row.eligibility_block||row.eligibility_block==="transport"||
                  row.eligibility_block==="dependency"&&result.succeeded>0)).count();
               if (
-                result.remaining >
+                !independentOwner&&result.remaining >
                   0 && retryable>0 &&
                 !result.offline &&
                 typeof navigator !==
@@ -6043,6 +6162,9 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     "sync:end"
                   )
                 );
+                void flushPendingHabitualUnitSync().catch(() => {
+                  console.warn("[unit-memory] Falha transitória ao consolidar unidade habitual; será reavaliada no próximo ciclo.");
+                });
               }
             }
           };
@@ -6055,6 +6177,20 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         } finally {
           globalProcessingPromise =
             null;
+          if (
+            pendingFollowUpPush &&
+            !independentOwner &&
+            typeof window !== "undefined" &&
+            typeof navigator !== "undefined" &&
+            navigator.onLine
+          ) {
+            pendingFollowUpPush = false;
+            void db.syncQueue.count().then((remainingCount) => {
+              if (remainingCount > 0 && navigator.onLine) {
+                window.dispatchEvent(new Event("sync:process"));
+              }
+            }).catch(() => {});
+          }
         }
       },
       [
@@ -6120,7 +6256,12 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
           } else if (result.offline || result.remaining > 0) {
             setVaultSyncRuntime({ phase: "idle", error: null });
           } else {
-            setVaultSyncRuntime({ phase: "synced", error: null });
+            const pullIssue = getPullFailureMessage();
+            if (pullIssue) {
+              setVaultSyncRuntime({ phase: "error", error: pullIssue });
+            } else {
+              setVaultSyncRuntime({ phase: "synced", error: null });
+            }
           }
           return result;
         } catch (error) {
@@ -6142,11 +6283,38 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
   useEffect(
     () => {
       const handleProcess =
-        () => {
+        (event: Event) => {
+          if (handledSyncProcessEvents.has(event)) {
+            return;
+          }
+          handledSyncProcessEvents.add(event);
           if (
             isOnline
           ) {
-            void processQueue();
+            void processQueue().then((result) => {
+              // LF-S02 / P0 B2439: Keep runtime sync truth aligned after automatic background push.
+              if (result.offline) {
+                setVaultSyncRuntime({ phase: "idle", error: null });
+                return;
+              }
+              if (result.fatalError || result.permanentlyFailed > 0) {
+                setVaultSyncRuntime({
+                  phase: "error",
+                  error: result.fatalError || "Há itens que precisam de revisão na sincronização.",
+                });
+                return;
+              }
+              if (result.remaining > 0) {
+                setVaultSyncRuntime({ phase: "idle", error: null });
+                return;
+              }
+              if (!getPullFailureMessage()) {
+                setVaultSyncRuntime({ phase: "synced", error: null });
+              }
+            }).catch((error: unknown) => {
+              const message = error instanceof Error ? error.message : "Não foi possível concluir a sincronização.";
+              setVaultSyncRuntime({ phase: "error", error: message });
+            });
           }
         };
 
@@ -6155,10 +6323,29 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
         handleProcess
       );
 
+      const handleVisible = () => {
+        if (document.visibilityState === "visible" && isOnline) {
+          if (timeoutRef.current) {
+            clearTimeout(timeoutRef.current);
+            timeoutRef.current = null;
+          }
+          void processQueue();
+        }
+      };
+
+      document.addEventListener(
+        "visibilitychange",
+        handleVisible
+      );
+
       return () => {
         window.removeEventListener(
           "sync:process",
           handleProcess
+        );
+        document.removeEventListener(
+          "visibilitychange",
+          handleVisible
         );
       };
     },

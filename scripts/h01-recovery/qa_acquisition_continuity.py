@@ -23,7 +23,9 @@ def fixtures(day):
         date=(day-timedelta(days=offset)).isoformat()
         created=(day-timedelta(days=offset+3 if planned else offset)).isoformat()+'T15:00:00Z'
         return {'id':f'50000000-0000-4000-8000-{n:012d}','user_id':q.USER,'person_id':person,'medicamento_id':med,'data':date,'data_aquisicao':None if document else date,'tipo_aquisicao':None if document else 'comprado','quantidade':None if document else 3,'observacoes':'[VAULT:PRODUTO]'+json.dumps({'manufacturer':name},ensure_ascii=False),'created_at':created,'updated_at':created,'synced':True}
-    rows=[row(1,'Aché',1),row(2,'Ache',3),row(3,'Teuto',4),row(4,'Cimed',1,med=med_other),row(5,'Eurofarma',1,med=q.MED_B,person=q.PERSON_B),row(6,'Sandoz',0,planned=True),row(7,'Germed',2,document=True)]
+    # The latest Aché receipt must follow an actual Teuto receipt, not its own
+    # spelling alias. Another medication provides the same-manufacturer negative case.
+    rows=[row(1,'Aché',1),row(2,'Ache',4),row(3,'Teuto',3),row(4,'Cimed',1,med=med_other),row(5,'Eurofarma',1,med=q.MED_B,person=q.PERSON_B),row(6,'Sandoz',0,planned=True),row(7,'Germed',2,document=True),row(8,'cimed',3,med=med_other)]
     q.TABLES['medicamentos']=meds;q.TABLES['renovacoes']=rows
     return meds,rows
 
@@ -69,7 +71,9 @@ def run(browser,width,meds,rows,out):
         p.goto(q.ORIGIN+receipt_url)
         result=p.locator('section[aria-label="Resultado da aquisição"]');expect(result).to_be_visible(timeout=45000);expect(result).to_contain_text('Aquisição registrada')
         expect(result.get_by_role('button',name='Revisar registros anteriores')).to_be_visible()
-        result.get_by_role('button',name='Personalizar aparência',exact=True).click()
+        expect(result.get_by_text('Mudança de fabricante',exact=True)).to_be_visible()
+        expect(result.get_by_role('button',name='Revisar aparência',exact=True)).to_be_visible()
+        result.get_by_role('button',name='Revisar aparência',exact=True).click()
         q.path_is(p,'/saude/medicamentos/editar')
         panel=p.locator('#acquisition-appearance');expect(panel).to_be_visible(timeout=45000)
         expect(panel.get_by_label('Laboratório na etiqueta (opcional)')).to_have_value('EMS')
@@ -80,13 +84,27 @@ def run(browser,width,meds,rows,out):
         panel.get_by_role('button',name='Voltar à aquisição').click();q.path_is(p,'/saude/renovacao/detalhes')
         expect(result.get_by_role('button',name='Revisar registros anteriores')).to_be_visible(timeout=45000)
         require(parse_qs(urlsplit(p.url).query).get('id')==[rows[0]['id']],'wrong return receipt')
+        # A historical change remains visible as history, but cannot suggest
+        # overwriting today's appearance. An equivalent manufacturer spelling
+        # is not a change even when the receipt is the latest for its medication.
+        for receipt,changed in ((rows[2],True),(rows[3],False)):
+            p.goto(q.ORIGIN+'/saude/renovacao/detalhes?'+urlencode({'id':receipt['id'],'receipt_result':'1','receipt_origin':origin}))
+            expect(result).to_be_visible(timeout=45000)
+            expect(result.get_by_text('Mudança de fabricante',exact=True)).to_have_count(1 if changed else 0)
+            expect(result.get_by_role('button',name='Revisar aparência',exact=True)).to_have_count(0)
+        # A manufacturer mismatch requiring readback review cannot expose
+        # an appearance action until the recorded manufacturer is checked.
+        p.goto(q.ORIGIN+receipt_url+'&manufacturer_review=1')
+        expect(result).to_be_visible(timeout=45000)
+        expect(result.get_by_text(re.compile('Confira o fabricante registrado nesta aquisição'))).to_be_visible()
+        expect(result.get_by_role('button',name='Revisar aparência',exact=True)).to_have_count(0)
         # Same account/person but wrong medication receipt must not expose the editor.
         p.goto(q.ORIGIN+'/saude/medicamentos/editar?'+urlencode({'id':q.MED_A,'intent':'posologia','acquisition_id':rows[3]['id']}))
         expect(p.get_by_role('heading',name='Aquisição não disponível')).to_be_visible(timeout=45000)
         expect(p.get_by_role('button',name='Salvar aparência')).to_have_count(0)
         require(facts(p)==before,'read-only routes changed receipt, balance or appearance')
         require(not errors,'runtime errors: '+str(errors))
-        return {'width':width,'passed':True,'readOnly':True}
+        return {'width':width,'passed':True,'readOnly':True,'latestChangeEditor':True,'historicalChangeNoEditor':True,'aliasNoEditor':True,'receiptMismatchNoEditor':True}
     finally:
         ctx.close()
 

@@ -7,6 +7,7 @@ import {markInboxCommunication} from "@/lib/repositories/notificationInbox";
 import {db} from "@/lib/db";
 import {nextInboxRefreshAt,inboxRows,inboxUnreadProjection,mergeInboxCommunications,projectInboxRows,type InboxCommunication} from "@/lib/notification-inbox/domain";
 import {resolveInboxDestination} from "@/lib/notification-inbox/navigation";
+import {withReturnTarget} from "@/lib/navigation/return-context";
 import {useRouter} from "next/navigation";
 import {useToast} from "@/components/ToastProvider";
 export function useNotificationInbox(){
@@ -56,7 +57,7 @@ export function useNotificationInbox(){
    await markInboxCommunication(uid,pid,[row.id],"open");
    if(current.current!==scope)return false;
    if(!href){showToast("O registro original não está disponível para esta pessoa.","info");return false;}
-   router.push(href);return true;
+   router.push(withReturnTarget(href,"/saude/notificacoes"));return true;
   }catch{if(current.current===scope)showToast("Não foi possível abrir a comunicação.","error");return false;}
  },[scope,uid,pid,router,showToast]);
  return {scope,rows,unread,priorityUnread,otherUnread,now,loading:!!uid&&!!pid&&snapshot?.scope!==scope,unavailable:!uid||!pid||snapshot?.scope===scope&&snapshot.error||storageError,mark,open};

@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
+const read=p=>fs.readFileSync(p,'utf8'),m={exports:{}};
+new Function('module','exports','require',ts.transpileModule(read('lib/health-supply/receipt-withdrawal-choices-h.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(m,m.exports,()=>{throw Error('unexpected import')});
+const project=m.exports.receiptWithdrawalChoicesH,med={id:'m',user_id:'u',person_id:'p'};
+const row={id:'w',user_id:'u',person_id:'p',medicamento_id:'m',tipo:'sus',status:'agendada',data:'2026-12-12'};
+const rows=[row,{...row,id:'earlier',status:'realizada',data:'2026-12-11'},{...row,id:'foreign',user_id:'v'},{...row,id:'person',person_id:'q'},{...row,id:'med',medicamento_id:'n'},{...row,id:'private',tipo:'farmacia'},{...row,id:'done',renovacao_realizada_id:'receipt'},{...row,id:'closed',status:'cancelada'},{...row,id:'dup'},{...row,id:'dup'},{...row,id:'invalid',data:'2026-02-31'}];
+assert.deepEqual(project(rows,med,'u','p'),[{id:'invalid',label:'Data a conferir · SUS · Agendada'},{id:'earlier',label:'11/12/2026 · SUS · Realizada, sem aquisição vinculada'},{id:'w',label:'12/12/2026 · SUS · Agendada'}]);
+assert.deepEqual(project(rows,med,'v','p'),[]);assert.deepEqual(project(rows,med,'u','q'),[]);assert.deepEqual(project(rows,undefined,'u','p'),[]);
+const form=read('app/saude/renovacao/nova/page.tsx'),picker=read('components/saude/HealthRelationPicker.tsx'),detail=read('app/saude/renovacao/detalhes/page.tsx');
+assert(form.includes('searchable={receiptWithdrawalChoices.length>5}'));assert(form.includes('renderIcon={choiceId=>choiceId&&selectedMedicamento?'));assert(form.includes('selectedWithdrawalId&&!selectedWithdrawalChoice'));assert(picker.includes('searchable={searchable??'));
+assert(detail.includes('density="compact" priorityCount={4}'));assert(detail.includes('Detalhes da gravação'));assert(detail.includes('canReviewReceiptAppearance'));assert(detail.includes('acquisitionResultHref(receiptContinuation)'));
+console.log('H receipt relational identity, scope, compact result and navigation PASS');

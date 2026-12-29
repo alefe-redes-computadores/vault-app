@@ -113,9 +113,24 @@ export function findPreviousManufacturerM129(current: Renovacao, history: readon
   return candidates.length ? readManufacturerMetadata(candidates[0].observacoes).manufacturer || null : null;
 }
 
+function confirmedManufacturerLabelM129(value?: string | null): boolean {
+  const key=manufacturerComparisonKeyM129(value);
+  return Boolean(key&&!/^(?:nao informad[oa]|desconhecid[oa]|nao identificad[oa]|ignorado|sem informacao)$/.test(key));
+}
+
+/** Only the existing solid-presentation identity can justify this optional icon review.
+ * Missing or conflicting presentation data never becomes a positive suggestion. */
+export function isManufacturerAppearanceRelevantM129(medication?: Pick<Medicamento,'formato'|'forma_farmaceutica'>|null):boolean {
+  if(!medication)return false;
+  const solid=new Set(['capsula','comprimido','inteiro','partido','oblongo','oblongo_sulcado','sublingual','bucal','mastigavel','efervescente','dispersivel']);
+  const normalize=(value?:string|null)=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const form=normalize(medication.formato), pharmaceutical=normalize(medication.forma_farmaceutica);
+  return Boolean((form||pharmaceutical)&&(!form||solid.has(form))&&(!pharmaceutical||solid.has(pharmaceutical)));
+}
+
 export function describeManufacturerChangeM129(current: string, previous?: string | null) {
-  if (!current.trim()) return { changed: false, message: 'Fabricante não informado.', hasComparison: false };
-  if (!previous?.trim()) return { changed: false, message: 'Sem fabricante anterior confirmado para comparar.', hasComparison: false };
+  if (!confirmedManufacturerLabelM129(current)) return { changed: false, message: 'Fabricante não informado.', hasComparison: false };
+  if (!confirmedManufacturerLabelM129(previous)) return { changed: false, message: 'Sem fabricante anterior confirmado para comparar.', hasComparison: false };
   const changed = manufacturerComparisonKeyM129(current) !== manufacturerComparisonKeyM129(previous);
   return {
     changed,

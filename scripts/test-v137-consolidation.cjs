@@ -7,6 +7,10 @@ require('fake-indexeddb/auto');
 const Dexie = require('dexie').default;
 const db = new Dexie('vault-v137-isolated-test');
 db.version(1).stores(Object.fromEntries(['persons','medicamentos','farmacias','medicos','locais','consultas','documents','fornecimentos','fornecimento_ciclos','fornecimento_itens','fornecimento_documentos','retiradas','syncQueue'].map(name => [name,'id,person_id,user_id,processo_id,ciclo_id,fornecimento_ciclo_id'])));
+// The real supply repository imports clinical authority transitively.
+// Local transactions below must never use a Supabase client or credentials.
+let remoteAccesses=0;
+const offlineClient=new Proxy({}, {get(){remoteAccesses++;throw Error('V137_UNEXPECTED_REMOTE_ACCESS');}});
 const cache=new Map();
 function load(file) {
  const filename=path.resolve(file);
@@ -14,6 +18,7 @@ function load(file) {
  if(filename.endsWith('.json.ts')) return {default:JSON.parse(fs.readFileSync(filename.slice(0,-3),'utf8')),__esModule:true};
  const mod=new Module(filename,module); cache.set(filename,mod); mod.filename=filename; mod.paths=Module._nodeModulePaths(path.dirname(filename));
  mod.require=name=> {
+  if(name==='@/lib/supabase/client')return {supabase:offlineClient};
   if(name==='@/lib/db')return {db};
   if(name==='@/lib/supabase/local-auth')return {getLocalFirstAuthUser:async()=>({data:{user:{id:'u'}},error:null})};
   if(name==='@/lib/sync/enfileirarOperacao')return {solicitarProcessamentoSync(){},enfileirarOperacao:async(table,action,row)=>db.syncQueue.put({id:crypto.randomUUID(),table,action,row})};
@@ -60,6 +65,7 @@ function load(file) {
  const original=rows.slice();
  assert.deepEqual(history(rows,'p','u',new Set(['m'])).map(r=>r.id),['recent','buy']);
  assert.deepEqual(rows,original);
+ assert.equal(remoteAccesses,0,'local supply transactions must not contact Supabase');
  console.log('V137: repository transactions, concurrent creation, ownership, conflicts, archive, links, stock and purchase history OK');
  await db.delete();
 })().catch(async error=>{console.error(error); await db.delete(); process.exitCode=1;});

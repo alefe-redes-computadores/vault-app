@@ -4,9 +4,49 @@
  * criação de registros, alterações clínicas ou inferência de vínculos de receita.
  */
 import { normalizeLocalSearch, createLocalSearchIndex, filterLocalSearchIndex } from "@/lib/local-search";
+import { getDocumentTypeSearchTerms } from "@/lib/health-documents/document-type-labels";
 import { medicationRestockHref, medicationStockCountHref } from "@/lib/health-intelligence/medication-restock-navigation";
-import type { Medicamento, Document, Tratamento, Consulta, Exame, Renovacao, Retirada, Cirurgia, Medico, Farmacia, Hospital, LocalSaude, Credential, BankCard, Vault, RegistroSaude, Cid } from "@/lib/types";
+import type { Medicamento, Document, Tratamento, Consulta, Exame, Renovacao, Retirada, Cirurgia, Medico, Farmacia, Hospital, LocalSaude, Credential, BankCard, Vault, RegistroSaude, Cid, Person } from "@/lib/types";
 import type { SupplyProcess } from "@/lib/health-supply/types";
+import type { CanonicalEntityIdentity } from "@/lib/ui/entity-identity";
+
+const medEntity = (med: Medicamento): CanonicalEntityIdentity => ({
+  id: med.id ?? "",
+  kind: "medicamento",
+  name: med.nome?.trim() || "Medicamento",
+  subtitle: med.dosagem?.trim() || undefined,
+  semanticDomain: "medicamentos",
+  avatar: { type: "medication", formato: med.formato ?? med.forma_farmaceutica ?? undefined, cores: med.cores ?? undefined },
+});
+const docEntity = (doc: { id?: string; title?: string; type?: string }): CanonicalEntityIdentity => ({
+  id: doc.id ?? "",
+  kind: "documento",
+  name: doc.title?.trim() || "Documento",
+  semanticDomain: "documentos",
+  avatar: { type: "document" },
+});
+const treatmentEntity = (t: Tratamento): CanonicalEntityIdentity => ({
+  id: t.id ?? "",
+  kind: "tratamento",
+  name: t.nome?.trim() || "Tratamento",
+  semanticDomain: "saude",
+  avatar: { type: "treatment", cor: t.cor ?? undefined },
+});
+const doctorEntity = (d: Medico): CanonicalEntityIdentity => ({
+  id: d.id ?? "",
+  kind: "medico",
+  name: d.nome?.trim() || "Profissional",
+  subtitle: d.especialidade?.trim() || undefined,
+  semanticDomain: "consultas",
+  avatar: { type: "doctor" },
+});
+const pharmacyEntity = (f: Farmacia): CanonicalEntityIdentity => ({
+  id: f.id ?? "",
+  kind: "farmacia",
+  name: f.nome?.trim() || "Farmácia",
+  semanticDomain: "farmacias",
+  avatar: { type: "pharmacy" },
+});
 
 export type VaultBrainCommandItem = {
   id: string;
@@ -15,14 +55,16 @@ export type VaultBrainCommandItem = {
   categoryLabel?: string;
   categoryGroup?: string;
   href: string;
-  kind: "navigate" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record" | "cid" | "dose";
+  kind: "navigate" | "person" | "medication" | "document" | "prescription" | "treatment" | "appointment" | "exam" | "prepare" | "withdrawal" | "surgery" | "provider" | "supply" | "credential" | "card" | "vault" | "brain" | "record" | "cid" | "dose";
   treatment?: Tratamento;
   relatedTreatment?: string;
+  entity?: CanonicalEntityIdentity;
   section?: "Saúde" | "Pessoal" | "Financeiro" | "Cofres";
 };
 export type VaultBrainCommandData = {
   userId: string | null | undefined;
   personId: string | null | undefined;
+  persons?: readonly Person[];
   medications: readonly Medicamento[];
   documents: readonly Document[];
   treatments: readonly Tratamento[];
@@ -230,12 +272,24 @@ export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandDa
       for (const renewal of linkedRenewals.slice(0, 4)) results.push(link("prescription", renewal.id!, `Registro de receita · ${med.nome}`, renewal.data ? `Referência: ${renewal.data.slice(0,10)}` : "Ver registro vinculado", `/saude/renovacao/detalhes?id=${encodeURIComponent(renewal.id!)}`));
       results.push(link("medication", med.id!, `Conferir receitas · ${med.nome}`, "Abrir detalhes do medicamento e documentos relacionados", `/saude/medicamentos/detalhes?id=${encodeURIComponent(med.id!)}`));
     }
-    return results.length ? unique(results) : [link("navigate", "prescriptions", "Ver receitas cadastradas", "Nenhum vínculo exato identificado; escolha o registro", "/saude/renovacao")];
+    if (results.length) return unique(results);
+    const indexed = queryVaultSearchIndex(index??buildVaultSearchIndex(input),q,"global",kinds).items;
+    return indexed.length ? indexed : [link("navigate", "prescriptions", "Ver receitas cadastradas", "Nenhum vínculo exato identificado; escolha o registro", "/saude/renovacao")];
   }
   if (intent.kind === "browse") {
     const match = MODULES.find(item => item.aliases.some(alias => normalize(alias) === intent.term));
-    if (match) return [link("navigate", match.id, `Abrir ${match.label}`, "Navegação sem alterar registros", match.href,
-      match.href.startsWith("/senhas") ? "Pessoal" : match.href.startsWith("/cartoes") || match.href.startsWith("/contas") ? "Financeiro" : match.href.startsWith("/vaults") ? "Cofres" : "Saúde")];
+    const idx = index??buildVaultSearchIndex(input);
+    const entityItems = queryVaultSearchIndex(idx,intent.term,"global",kinds).items;
+    if (match) {
+      const moduleScope = vaultSearchScopeForRoute(match.href);
+      const scopedEntities = moduleScope
+        ? queryVaultSearchIndex(idx,"",moduleScope,kinds ?? ["provider"]).items.filter(item => item.kind !== "navigate")
+        : [];
+      const shortcut = link("navigate", match.id, `Abrir ${match.label}`, "Navegação sem alterar registros", match.href,
+        match.href.startsWith("/senhas") ? "Pessoal" : match.href.startsWith("/cartoes") || match.href.startsWith("/contas") ? "Financeiro" : match.href.startsWith("/vaults") ? "Cofres" : "Saúde");
+      return unique([shortcut, ...entityItems, ...scopedEntities]);
+    }
+    return entityItems;
   }
   return queryVaultSearchIndex(index??buildVaultSearchIndex(input),intent.term,"global",kinds).items;
 }
@@ -285,7 +339,7 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const scopes:VaultSearchScope[]=["medications"];
   const terms=input.documentedMedicationTerms?.[med.id]??[];
   if(linkedTreatment(med.tratamento_ids)||treatments.some(t=>t.medicamento_ids?.includes(med.id!)))scopes.push("treatments");
-  add(link("medication",med.id,med.nome,"Medicamento · "+(med.dosagem||""),"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id)),[med.dosagem,med.medico,...terms],scopes);
+  add({...link("medication",med.id,med.nome,"Medicamento · "+(med.dosagem||""),"/saude/medicamentos/detalhes?id="+encodeURIComponent(med.id)),entity:medEntity(med)},[med.dosagem,med.medico,...terms],scopes);
  }
  for(const doc of documents)if(doc.id){
   const treatment=treatmentById.get((doc.entidade_tipo==="tratamento"?doc.entidade_id:typeof doc.metadata?.tratamento_id==="string"?doc.metadata.tratamento_id:undefined)??"");
@@ -294,26 +348,28 @@ export function buildVaultSearchIndex(input:VaultBrainCommandData):VaultSearchIn
   const relatedExam=exams.some(e=>e.document_id===doc.id||(doc.entidade_tipo==="exame"&&doc.entidade_id===e.id));
   const scopes:VaultSearchScope[]=["documents"];
   if(treatment)scopes.push("treatments");if(relatedMedication)scopes.push("medications");if(relatedAppointment)scopes.push("appointments");if(relatedExam)scopes.push("exams");if(doc.type==="receita")scopes.push("renewals");
+  const docAttachments=Array.isArray(doc.attachments)?doc.attachments.flatMap(att=>[att?.name||"",att?.original_name||"",att?.display_name||""]):[];
   add({...link("document",doc.id,doc.title,"Documento · "+doc.type,(doc.category_id==="saude"?"/saude":"")+"/documentos/detalhes?id="+encodeURIComponent(doc.id),doc.category_id==="saude"?"Saúde":"Pessoal"),
-    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",categoryGroup:doc.type==="receita"?"Receitas":doc.type==="laudo"?"Laudos":"Outros documentos",relatedTreatment:treatment?.nome},[doc.description,doc.type,doc.category_id,treatment?.nome],scopes);
+    categoryLabel:doc.type==="receita"?"Receita":doc.type==="laudo"?"Laudo":"Documento",categoryGroup:doc.type==="receita"?"Receitas":doc.type==="laudo"?"Laudos":"Outros documentos",relatedTreatment:treatment?.nome,entity:docEntity(doc)},[doc.description,...getDocumentTypeSearchTerms(doc.type),doc.category_id,treatment?.nome,...docAttachments],scopes);
  }
- for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t},[t.condicao,t.data_inicio],["treatments",...(t.data_inicio?["timeline" as const]:[])]);
- for(const a of appointments)if(a.id)add(link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),[a.medico,a.data,a.motivo],clinicalScopes("appointments",a.data,a.tratamento_ids));
- for(const e of exams)if(e.id)add(link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),["exame",e.laboratorio,e.medico,e.data,e.motivo],clinicalScopes("exams",e.data,e.tratamento_ids));
+ for(const t of treatments)if(t.id)add({...link("treatment",t.id,t.nome,"Tratamento registrado","/saude/tratamentos/detalhes?id="+encodeURIComponent(t.id)),treatment:t,entity:treatmentEntity(t)},[t.condicao,t.data_inicio],["treatments",...(t.data_inicio?["timeline" as const]:[])]);
+ for(const a of appointments)if(a.id)add({...link("appointment",a.id,a.especialidade,"Consulta · "+(a.medico||""),"/saude/consultas/detalhes?id="+encodeURIComponent(a.id)),entity:{id:a.id,kind:"consulta",name:a.especialidade,subtitle:a.medico||undefined,semanticDomain:"consultas",personId,avatar:{type:"consulta"}}},[a.medico,a.data,a.motivo],clinicalScopes("appointments",a.data,a.tratamento_ids));
+ for(const e of exams)if(e.id)add({...link("exam",e.id,e.nome,"Exame registrado","/saude/exames/detalhes?id="+encodeURIComponent(e.id)),entity:{id:e.id,kind:"exame",name:e.nome,subtitle:e.laboratorio||undefined,semanticDomain:"exames",personId,avatar:{type:"exam"}}},["exame",e.laboratorio,e.medico,e.data,e.motivo],clinicalScopes("exams",e.data,e.tratamento_ids));
  for(const rx of renewals)if(rx.id){
   const med=medicationById.get(rx.medicamento_id);
-  add(link("prescription",rx.id,med?"Registro de receita · "+med.nome:"Registro de receita","Receita registrada","/saude/renovacao/detalhes?id="+encodeURIComponent(rx.id)),[med?.nome,rx.data,"receita"],[...clinicalScopes("renewals",rx.data),...(med?["medications" as const]:[])]);
+  add({...link("prescription",rx.id,med?"Registro de receita · "+med.nome:"Registro de receita","Receita registrada","/saude/renovacao/detalhes?id="+encodeURIComponent(rx.id)),entity:med?medEntity(med):docEntity({id:rx.id,title:"Receita",type:"receita"})},[med?.nome,rx.data,"receita"],[...clinicalScopes("renewals",rx.data),...(med?["medications" as const]:[])]);
  }
  for(const w of withdrawals)if(w.id){
   const med=medicationById.get(w.medicamento_id),name=med?.nome||w.medicamento_nome||"medicamento";
-  add(link("withdrawal",w.id,"Retirada · "+name,w.data+" · "+w.status,"/saude/retiradas/detalhes?id="+encodeURIComponent(w.id)),["retirada sus agendamento",name,w.medicamento_dosagem,w.data,w.tipo,w.status,w.observacoes],[...clinicalScopes("withdrawals",w.data),...(med?["medications" as const]:[])]);
+  add({...link("withdrawal",w.id,"Retirada · "+name,w.data+" · "+w.status,"/saude/retiradas/detalhes?id="+encodeURIComponent(w.id)),entity:{id:w.id,kind:"farmacia",name,semanticDomain:"farmacias",personId,avatar:{type:"pharmacy"}}},["retirada sus agendamento",name,w.medicamento_dosagem,w.data,w.tipo,w.status,w.observacoes],[...clinicalScopes("withdrawals",w.data),...(med?["medications" as const]:[])]);
  }
- for(const c of surgeries)if(c.id)add(link("surgery",c.id,c.procedimento,"Cirurgia · "+c.data,"/saude/cirurgias/detalhes?id="+encodeURIComponent(c.id)),["cirurgia",c.data,c.status,c.observacoes],clinicalScopes("surgeries",c.data,c.tratamento_ids));
- for(const p of supplies)if(p.id)add(link("supply",p.id,p.titulo,"Fornecimento · "+p.status,"/saude/fornecimento?id="+encodeURIComponent(p.id)),["fornecimento sus processo protocolo",p.protocolo,p.origem,p.status,p.observacoes],["supply"]);
- for(const d of ownedNetwork(input.doctors??[]))if(d.id)add(link("provider","medico:"+d.id,d.nome,"Médico · "+(d.especialidade||"rede de saúde"),"/saude/medicos/detalhes?id="+encodeURIComponent(d.id)),["medico profissional",d.especialidade,d.crm,d.observacoes],["providers","doctors",...(appointments.some(a=>a.medico_id===d.id)?["appointments" as const]:[]),...(exams.some(e=>e.medico_id===d.id)?["exams" as const]:[]),...(medications.some(m=>m.medico_id===d.id)?["medications" as const]:[]),...(treatments.some(t=>t.medico_ids?.includes(d.id!))?["treatments" as const]:[])]);
- for(const f of ownedNetwork(input.pharmacies??[]))if(f.id)add(link("provider","farmacia:"+f.id,f.nome,"Farmácia cadastrada","/saude/farmacias/detalhes?id="+encodeURIComponent(f.id)),["farmacia drogaria sus",f.endereco,f.tipo],["providers","pharmacies",...(medications.some(m=>m.farmacia_id===f.id)?["medications" as const]:[])]);
- for(const h of ownedNetwork(input.hospitals??[]))if(h.id)add(link("provider","hospital:"+h.id,h.nome,"Hospital cadastrado","/saude/hospitais/detalhes?id="+encodeURIComponent(h.id)),["hospital",h.endereco,h.tipo],["providers","hospitals",...(appointments.some(a=>a.hospital_id===h.id)?["appointments" as const]:[]),...(medications.some(m=>m.hospital_id===h.id)?["medications" as const]:[]),...(treatments.some(t=>t.hospital_ids?.includes(h.id!))?["treatments" as const]:[])]);
- for(const l of ownedNetwork(input.careLocations??[]))if(l.id)add(link("provider","local:"+l.id,l.nome,"Local de saúde cadastrado","/saude/locais/detalhes?id="+encodeURIComponent(l.id)),["local de saude posto ubs caps clinica",l.endereco,l.tipo],["providers","careLocations",...(appointments.some(a=>a.local_id===l.id)?["appointments" as const]:[]),...(exams.some(e=>e.local_id===l.id)?["exams" as const]:[]),...(medications.some(m=>m.local_id===l.id)?["medications" as const]:[]),...(treatments.some(t=>t.local_ids?.includes(l.id!))?["treatments" as const]:[])]);
+ for(const c of surgeries)if(c.id)add({...link("surgery",c.id,c.procedimento,"Cirurgia · "+c.data,"/saude/cirurgias/detalhes?id="+encodeURIComponent(c.id)),entity:{id:c.id,kind:"cirurgia",name:c.procedimento,semanticDomain:"registros",personId,avatar:{type:"surgery"}}},["cirurgia",c.data,c.status,c.observacoes],clinicalScopes("surgeries",c.data,c.tratamento_ids));
+ for(const p of supplies)if(p.id)add({...link("supply",p.id,p.titulo,"Fornecimento · "+p.status,"/saude/fornecimento?id="+encodeURIComponent(p.id)),entity:{id:p.id,kind:"farmacia",name:p.titulo,semanticDomain:"farmacias",personId,avatar:{type:"pharmacy"}}},["fornecimento sus processo protocolo",p.protocolo,p.origem,p.status,p.observacoes],["supply"]);
+ for(const d of ownedNetwork(input.doctors??[]))if(d.id)add({...link("provider","medico:"+d.id,d.nome,"Médico · "+(d.especialidade||"rede de saúde"),"/saude/medicos/detalhes?id="+encodeURIComponent(d.id)),entity:doctorEntity(d)},["medico profissional",d.especialidade,d.crm,d.observacoes],["providers","doctors",...(appointments.some(a=>a.medico_id===d.id)?["appointments" as const]:[]),...(exams.some(e=>e.medico_id===d.id)?["exams" as const]:[]),...(medications.some(m=>m.medico_id===d.id)?["medications" as const]:[]),...(treatments.some(t=>t.medico_ids?.includes(d.id!))?["treatments" as const]:[])]);
+ for(const f of ownedNetwork(input.pharmacies??[]))if(f.id)add({...link("provider","farmacia:"+f.id,f.nome,"Farmácia cadastrada","/saude/farmacias/detalhes?id="+encodeURIComponent(f.id)),entity:pharmacyEntity(f)},["farmacia drogaria sus",f.endereco,f.tipo],["providers","pharmacies",...(medications.some(m=>m.farmacia_id===f.id)?["medications" as const]:[])]);
+ for(const p of ownedNetwork(input.persons??[]))if(p.id&&p.name)add({...link("person","person:"+p.id,p.name,p.isDefault?"Perfil principal":"Pessoa cadastrada","/pessoas?person="+encodeURIComponent(p.id),"Pessoal")},["pessoa perfil vinculado",p.name,p.isDefault?"principal titular":""],["global"]);
+ for(const h of ownedNetwork(input.hospitals??[]))if(h.id)add({...link("provider","hospital:"+h.id,h.nome,"Hospital cadastrado","/saude/hospitais/detalhes?id="+encodeURIComponent(h.id)),entity:{id:h.id,kind:"hospital",name:h.nome,semanticDomain:"farmacias",avatar:{type:"location"}}},["hospital local de saude locais",h.endereco,h.tipo],["providers","hospitals","careLocations",...(appointments.some(a=>a.hospital_id===h.id)?["appointments" as const]:[]),...(medications.some(m=>m.hospital_id===h.id)?["medications" as const]:[]),...(treatments.some(t=>t.hospital_ids?.includes(h.id!))?["treatments" as const]:[])]);
+ for(const l of ownedNetwork(input.careLocations??[]))if(l.id)add({...link("provider","local:"+l.id,l.nome,"Local de saúde cadastrado","/saude/locais/detalhes?id="+encodeURIComponent(l.id)),entity:{id:l.id,kind:"local_saude",name:l.nome,semanticDomain:"farmacias",avatar:{type:"location"}}},["local de saude posto ubs caps clinica",l.endereco,l.tipo],["providers","careLocations",...(appointments.some(a=>a.local_id===l.id)?["appointments" as const]:[]),...(exams.some(e=>e.local_id===l.id)?["exams" as const]:[]),...(medications.some(m=>m.local_id===l.id)?["medications" as const]:[]),...(treatments.some(t=>t.local_ids?.includes(l.id!))?["treatments" as const]:[])]);
  for(const record of owned(input.healthRecords??[],userId,personId))if(record.id){
   const med=record.medicamento_id?medicationById.get(record.medicamento_id):undefined;
   add(link("record",record.id,record.nome,"Registro de saúde · "+record.data,"/saude/registros/detalhes?id="+encodeURIComponent(record.id)),[record.categoria,record.tipo,record.data],[...clinicalScopes("records",record.data,record.tratamento_ids),...(med?["medications" as const]:[])]);

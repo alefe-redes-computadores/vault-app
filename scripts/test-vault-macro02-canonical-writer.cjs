@@ -140,14 +140,14 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
  await check('legacy factual correction never backfills a newly captured cadastro',async()=>{reset(med,[old]);const id=await confirm({expected:old,adjustStock:false});assert.equal(state.logs.get(id).farmaco_snapshot,undefined);});
  await check('actual future taken instant fails closed',async()=>{reset();await assert.rejects(confirm({tomadoEm:'2099-01-01T00:00:00Z'}),/não futuro/);assert.equal(state.logs.size,0);});
  await check('actual pending coupled intentions remain immutable and ordered',async()=>{reset();await confirm();const first=clone([...state.queue.values()][0]);await confirm({quantidade:8});assert.equal(state.queue.size,2);assert.deepEqual(state.queue.get(first.chave),first);const chain=atomic.medicationPending([...state.queue.values()],{user_id:'u',person_id:'p',medicationId:'m'});assert.equal(chain[1].predecessor,chain[0].operationId);assert.equal(chain[1].sequence,2);assert.equal(chain[1].stockBefore.balance,11.75);assert.equal(state.med.estoque_quantidade,11.6);});
- const preview=async(selected,scope={user_id:'u',person_id:'p'})=>{previewDepth=true;try{return await repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z');}finally{previewDepth=false;}};
+ const preview=async(selected,scope={user_id:'u',person_id:'p'},onStockIssue)=>{previewDepth=true;try{return await repo.assertCollectiveStock(scope,selected,'2026-11-25T23:00:00Z',onStockIssue);}finally{previewDepth=false;}};
  await check('PERF11 bounded collective prepares are exact, one-use, ordered, and revocable',async()=>{
   reset();const inputs=[{...base,expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true},{...base,horario:'09:00',expected:null,onlyIfPending:true,automaticStock:true,requireRegisteredStock:true}];
   // The real runtime separately verifies concurrent same-account in-flight
   // sharing. Here exercise actual repository ticket validation + atomic write.
   const tickets=await repo.prepareCollectiveStatusWave({user_id:'u',person_id:'p'},inputs);
-  assert.equal(authorityPrepares,2);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);
-  const first=await repo.setStatus({...inputs[0],collectivePreparation:tickets[0]});assert(state.logs.has(first));assert.equal(authorityPrepares,2);assert.equal(state.queue.size,1);assert.equal(dispatch,0);
+  assert.equal(authorityPrepares,1);assert.equal(state.logs.size,0);assert.equal(state.queue.size,0);
+  const first=await repo.setStatus({...inputs[0],collectivePreparation:tickets[0]});assert(state.logs.has(first));assert.equal(authorityPrepares,1);assert.equal(state.queue.size,1);assert.equal(dispatch,0);
   await assert.rejects(repo.setStatus({...inputs[0],collectivePreparation:tickets[0]}),/revisão coletiva mudou/);
   const saved=clone(state);await assert.rejects(repo.setStatus({...inputs[1],quantidade:6,collectivePreparation:tickets[1]}),/revisão coletiva mudou/);assert.deepEqual(state,saved);
   repo.releaseCollectiveStatusWave(tickets);assert.equal(dispatch,1); // partial success wakes once even after rejection
@@ -252,7 +252,9 @@ const check=async(label,fn)=>{await fn();count++;console.log('PASS '+label);};
    retroFixture(501,true);const before=clone(state);await preview(historicalSelection());assert.equal(queueReads,2);assert.equal(medReads,2);assert.equal(v51Calls.length,1);assert.equal(authorityChecks,3);assert.deepEqual(state,before);assert.equal(dispatch,0);
  });
  await check('collective preview rejects cumulative insufficiency before any write',async()=>{
-   reset({...med,estoque_quantidade:.3});const before=clone(state);await assert.rejects(preview(selection(2)),/saldo não cobre/);assert.deepEqual(state,before);assert.equal(dispatch,0);
+   reset({...med,estoque_quantidade:.3});const before=clone(state);const issues=[];
+   await assert.rejects(preview(selection(2),undefined,id=>issues.push(id)),/saldo não cobre/);
+   assert.deepEqual(issues,['m']);assert.deepEqual(state,before);assert.equal(dispatch,0);
  });
  await check('collective preview preserves owner, person and global malformed metadata protections',async()=>{
    reset();await assert.rejects(preview(selection(1),{user_id:'u',person_id:'other'}),/fora do contexto/);

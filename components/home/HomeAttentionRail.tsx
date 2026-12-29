@@ -32,12 +32,22 @@ export function HomeAttentionRail<T extends IdentifiedAlert>({alerts, descriptio
           {alerts.length}
         </span>
       </div>
-      <div id="home-attention-alerts" className="space-y-1.5" aria-label="Alertas ordenados por prioridade" data-vault-ui360-r2-attention>
-        {visible.map(alert => (
-          <div key={alert.id} className="w-full min-w-0 overflow-hidden rounded-[18px]">
-            {renderAlert(alert)}
+      <div id="home-attention-alerts" className="space-y-2" aria-label="Alertas ordenados por prioridade" data-vault-ui360-r2-attention>
+        {expanded && visible.length > 1 ? (
+          <div className="-mx-1 flex snap-x snap-mandatory gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-1">
+            {visible.map(alert => (
+              <div key={alert.id} className="w-[88%] max-w-[360px] shrink-0 snap-start">
+                {renderAlert(alert)}
+              </div>
+            ))}
           </div>
-        ))}
+        ) : (
+          visible.map(alert => (
+            <div key={alert.id} className="w-full min-w-0">
+              {renderAlert(alert)}
+            </div>
+          ))
+        )}
         {hidden > 0 && (
           <button type="button" onClick={onToggle} aria-expanded={expanded} aria-controls="home-attention-alerts"
             className="flex min-h-11 w-full items-center justify-center gap-1 rounded-2xl border border-surface-border/60 bg-surface-raised/40 px-3 py-2.5 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised/70 motion-reduce:transition-none active:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice">

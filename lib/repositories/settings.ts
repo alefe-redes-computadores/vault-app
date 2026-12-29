@@ -199,10 +199,13 @@ export function canReplayObsoleteSettingsWriter(item:SyncQueueItem,userId:string
 
 export const settingsRepository = {
   /** Presentation only; local transaction and existing settings outbox/CAS. */
-  async setExperiencePreference<K extends ExperienceKey>(userId:string,key:K,value:ExperienceValue<K>):Promise<boolean>{
+  async setExperiencePreference<K extends ExperienceKey>(userId:string,key:K,value:ExperienceValue<K>,guard:()=>void=()=>{}):Promise<boolean>{
     if(!userId||!validExperienceValue(key,value))throw Error("Preferência inválida.");
+    guard();
     const changed=await db.transaction("rw",[db.settings,db.syncQueue],async()=>{
+      guard();
       const rows=await db.settings.where("user_id").equals(userId).toArray();
+      guard();
       const existing=selectSettingsWriteTarget(rows,userId);
       const choices=mergeExperiencePreferences(rows,userId);
       if(choices.some(item=>item.key===key&&item.value===value))return false;
@@ -213,6 +216,7 @@ export const settingsRepository = {
       if(existing)await db.settings.update(existing.id,payload);
       else await db.settings.add({...payload,created_at:now});
       await enfileirarOperacao("settings",existing?"update":"add",payload,{dispatchSync:false});
+      guard();
       return true;
     });
     if(changed)solicitarProcessamentoSync();
@@ -248,13 +252,19 @@ export const settingsRepository = {
     return selectDefaultPersonSettings(rows, userId)?.default_person_id || null;
   },
 
-  async setDefaultPersonId(userId: string, personId: string, options:{explicit?:boolean}={}): Promise<void> {
+  async setDefaultPersonId(userId: string, personId: string, options:{explicit?:boolean;assertCurrent?:()=>void}={}): Promise<void> {
     if (!userId || !personId) throw new Error("User ID e pessoa são obrigatórios");
 
     // Select inside the same write transaction as the ledger writer; a
     // concurrent first-use initialization must not create a second local UUID.
-    await db.transaction("rw", [db.settings, db.syncQueue], async () => {
+    const guard=options.assertCurrent??(()=>{});
+    guard();
+    await db.transaction("rw", [db.settings, db.syncQueue,...(options.assertCurrent?[db.persons]:[])], async () => {
+      guard();
+      if(options.assertCurrent&&(await db.persons.get(personId))?.user_id!==userId)throw Error("Pessoa fora da conta ativa.");
+      guard();
       const rows = await db.settings.where("user_id").equals(userId).toArray();
+      guard();
       const existing = selectSettingsWriteTarget(rows, userId);
       const now = new Date().toISOString();
       // Bootstrap is not evidence of an explicit selection, and must not overwrite a known preference.
@@ -296,6 +306,7 @@ export const settingsRepository = {
           updated_at: now,
         }, { dispatchSync: false });
       }
+      guard();
     });
     solicitarProcessamentoSync();
   },

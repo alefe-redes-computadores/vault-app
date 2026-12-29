@@ -24,7 +24,7 @@ try{
  for(const mode of ['web','android']){
   fs.rmSync(path.join(tmp,'out'),{recursive:true,force:true});
   for(const n of ['sw.js',fallback,'manifest.json'])write('out/'+n,fs.readFileSync(path.join(tmp,'public',n)));
-  for(const i of JSON.parse(fs.readFileSync(path.join(tmp,'public/manifest.json'))).icons||[])write('out'+i.src,'icon fixture');
+  for(const i of JSON.parse(fs.readFileSync(path.join(tmp,'public/manifest.json'))).icons||[])write('out'+i.src.split(/[?#]/)[0],'icon fixture');
   for(const r of routes)write('out/'+dest(r,mode),html);
   write('out/404.html',html);write('out/_next/static/chunk.js','chunk');
   process.env.CAPACITOR_BUILD=mode==='web'?'0':'1';process.env.VAULT_WEB_STATIC_BUILD=mode==='web'?'1':'0';process.env.NEXT_PUBLIC_VAULT_NATIVE_RUNTIME=mode;
@@ -39,7 +39,7 @@ try{
 }finally{fs.rmSync(tmp,{recursive:true,force:true});for(const [k,v] of Object.entries(env)){if(v===undefined)delete process.env[k];else process.env[k]=v}}
 
 (async()=>{
- const origin='https://vault.example',shell='vault-shell-v25-6',legacy='vault-shell-v24',other='another-app';
+ const origin='https://vault.example',shell='vault-shell-v25-7',legacy='vault-shell-v24',other='another-app';
  const stores=new Map(),events={},calls=[];let network=true,control='public, max-age=60',quota=false;
  const req=(s,mode='navigate',headers={})=>({url:new URL(s,origin).href,mode,method:'GET',headers:new Headers(headers)});
  const key=r=>typeof r==='string'?new URL(r,origin).href:r.url;

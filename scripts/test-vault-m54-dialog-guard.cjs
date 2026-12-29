@@ -21,8 +21,8 @@ for (const p of paths.slice(1)) has(p,'useModalGuard','shared keyboard and scrol
 has('components/ui/BottomSheet.tsx','role="dialog"','bottom sheet dialog role preserved');
 has('components/ui/BottomSheet.tsx','aria-modal="true"','bottom sheet accessible modal');
 has('components/SelectionModal.tsx','ref={dialogRef}','selection dialog owns focus target');
-has('components/SelectionModal.tsx','!isSubmittingQuick','selection cannot dismiss pending quick-create');
-has('components/SelectionModal.tsx','!isSubmittingQuick && event.target === event.currentTarget','backdrop cannot dismiss pending quick-create');
+has('components/SelectionModal.tsx','!(isSubmittingQuick&&isCreatingMode)','current quick-create cannot dismiss; reopened independent view can close');
+has('components/SelectionModal.tsx','!(isSubmittingQuick&&isCreatingMode) && event.target === event.currentTarget','backdrop cannot dismiss current quick-create');
 has('components/SelectionModal.tsx','max-h-[min(90dvh,800px)]','selection viewport-aware height');
 has('components/ConfirmationModal.tsx','canDismiss: !isLoading','confirmation loading cannot dismiss');
 has('components/ConfirmationModal.tsx','event.target === event.currentTarget','confirmation backdrop cannot close on content');

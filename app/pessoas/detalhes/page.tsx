@@ -948,7 +948,7 @@ export default function PessoaDetalhesPage() {
 
               <div className="min-w-0">
                 <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-ice/90">
-                  Vault
+                  ONE VAULT
                 </p>
 
                 <h1 className="mt-1 truncate font-display text-xl font-semibold text-ink-primary">

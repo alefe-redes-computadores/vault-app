@@ -1,5 +1,6 @@
 // app/contas/detalhes/page.tsx
 "use client";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 
 import {
   Suspense,
@@ -410,11 +411,6 @@ function AccountDetailsContent() {
           "success"
         );
       } catch (error) {
-        console.error(
-          "Erro ao copiar:",
-          error
-        );
-
         trigger("error");
 
         showToast(
@@ -482,17 +478,10 @@ function AccountDetailsContent() {
 
         router.replace("/contas");
       } catch (error) {
-        console.error(
-          "Erro ao excluir conta:",
-          error
-        );
-
         trigger("error");
 
         showToast(
-          error instanceof Error
-            ? error.message
-            : "Erro ao excluir conta.",
+          operationFeedback(error,"Não foi possível excluir a conta"),
           "error"
         );
       } finally {

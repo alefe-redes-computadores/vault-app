@@ -1,7 +1,14 @@
 // app/saude/documentos/editar/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 import {useReturnContext} from "@/hooks/useReturnContext";
 import {MedicationFormatIcon} from "@/components/saude/MedicationFormatIcon";
+import { FormStepHeader } from "@/components/ui/FormStepHeader";
+import { SemanticStatusOption } from "@/components/ui/SemanticStatusOption";
+import { ClinicalDisclosure } from "@/components/saude/ClinicalDisclosure";
 
 import {
   Suspense,
@@ -64,9 +71,6 @@ import {
   uploadFile,
 } from "@/lib/supabase/storage";
 
-import {
-  cancelDocumentExpiryNotification,
-} from "@/lib/notifications";
 
 import {
   useAuth,
@@ -1093,6 +1097,7 @@ function EditarDocumentoSaudeContent() {
     updateDocument,
   } =
     useDocumentActions();
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId,id);
 
   const {
     medicamentosIncluindoDescontinuados: medicamentos = [],
@@ -3718,6 +3723,8 @@ function EditarDocumentoSaudeContent() {
       isSubmitLocked.current =
         true;
 
+      let cancelledReview=false;
+      let editCommitted=false;
       run(
         async () => {
           const uploadedUrls:
@@ -3801,6 +3808,99 @@ function EditarDocumentoSaudeContent() {
                 ...formData.attachments,
               ];
 
+            const medicoId =
+              hasDocumentField(
+                formData.type,
+                "medico_id"
+              )
+                ? cleanMetadata.medico_id ||
+                  undefined
+                : undefined;
+
+            const hospitalId =
+              hasDocumentField(
+                formData.type,
+                "hospital_id"
+              )
+                ? cleanMetadata.hospital_id ||
+                  undefined
+                : undefined;
+
+            const originalRelations =
+              originalRelationsRef.current;
+
+            const nextMedicoId:
+              string |
+              null |
+              undefined =
+              medicoId
+                ? medicoId
+                : originalRelations.medico_id
+                  ? null
+                  : undefined;
+
+            const nextHospitalId:
+              string |
+              null |
+              undefined =
+              hospitalId
+                ? hospitalId
+                : originalRelations.hospital_id
+                  ? null
+                  : undefined;
+
+            let nextEntityType:
+              string |
+              null |
+              undefined;
+
+            let nextEntityId:
+              string |
+              null |
+              undefined;
+
+            if (
+              canonicalRelationTouchedRef.current
+            ) {
+              if (
+                formData.entidade_tipo &&
+                formData.entidade_id
+              ) {
+                nextEntityType =
+                  formData.entidade_tipo;
+
+                nextEntityId =
+                  formData.entidade_id;
+              } else {
+                const hadOriginalRelation =
+                  Boolean(
+                    originalRelations.entidade_tipo ||
+                    originalRelations.entidade_id
+                  );
+
+                nextEntityType =
+                  hadOriginalRelation
+                    ? null
+                    : undefined;
+
+                nextEntityId =
+                  hadOriginalRelation
+                    ? null
+                    : undefined;
+              }
+            } else {
+              nextEntityType =
+                undefined;
+
+              nextEntityId =
+                undefined;
+            }
+
+            if(!user?.id||user.id!==document.user_id||document.person_id!==activePersonId||documentId!==id)throw new DocumentReviewCancelled();
+            const reviewed=await similarity.review({...document,type:formData.type,title:formData.title.trim(),metadata:cleanMetadata,attachments:finalAttachments,
+              entidade_tipo:nextEntityType===undefined?document.entidade_tipo:nextEntityType??undefined,
+              entidade_id:nextEntityId===undefined?document.entidade_id:nextEntityId??undefined});
+            reviewed.assertCurrent();
             if (
               localFiles.length >
               0
@@ -3911,94 +4011,7 @@ function EditarDocumentoSaudeContent() {
               );
             }
 
-            const medicoId =
-              hasDocumentField(
-                formData.type,
-                "medico_id"
-              )
-                ? cleanMetadata.medico_id ||
-                  undefined
-                : undefined;
-
-            const hospitalId =
-              hasDocumentField(
-                formData.type,
-                "hospital_id"
-              )
-                ? cleanMetadata.hospital_id ||
-                  undefined
-                : undefined;
-
-            const originalRelations =
-              originalRelationsRef.current;
-
-            const nextMedicoId:
-              string |
-              null |
-              undefined =
-              medicoId
-                ? medicoId
-                : originalRelations.medico_id
-                  ? null
-                  : undefined;
-
-            const nextHospitalId:
-              string |
-              null |
-              undefined =
-              hospitalId
-                ? hospitalId
-                : originalRelations.hospital_id
-                  ? null
-                  : undefined;
-
-            let nextEntityType:
-              string |
-              null |
-              undefined;
-
-            let nextEntityId:
-              string |
-              null |
-              undefined;
-
-            if (
-              canonicalRelationTouchedRef.current
-            ) {
-              if (
-                formData.entidade_tipo &&
-                formData.entidade_id
-              ) {
-                nextEntityType =
-                  formData.entidade_tipo;
-
-                nextEntityId =
-                  formData.entidade_id;
-              } else {
-                const hadOriginalRelation =
-                  Boolean(
-                    originalRelations.entidade_tipo ||
-                    originalRelations.entidade_id
-                  );
-
-                nextEntityType =
-                  hadOriginalRelation
-                    ? null
-                    : undefined;
-
-                nextEntityId =
-                  hadOriginalRelation
-                    ? null
-                    : undefined;
-              }
-            } else {
-              nextEntityType =
-                undefined;
-
-              nextEntityId =
-                undefined;
-            }
-
+            reviewed.assertCurrent();
             await updateDocument(
               documentId,
               {
@@ -4018,72 +4031,16 @@ function EditarDocumentoSaudeContent() {
                 attachments:
                   finalAttachments,
 
-                medico_id:
-                  nextMedicoId,
-
-                hospital_id:
-                  nextHospitalId,
-
-                entidade_tipo:
-                  nextEntityType,
-
-                entidade_id:
-                  nextEntityId,
-              }
+                ...(nextMedicoId===undefined?{}:{medico_id:nextMedicoId}),
+                ...(nextHospitalId===undefined?{}:{hospital_id:nextHospitalId}),
+                ...(nextEntityType===undefined?{}:{entidade_tipo:nextEntityType}),
+                ...(nextEntityId===undefined?{}:{entidade_id:nextEntityId}),
+              },{...reviewed,id:documentId,revision:document.updated_at}
             );
 
-            // ==================================================
-            // EXPIRY NOTIFICATION
-            //
-            // renewal_date NÃO é validade.
-            //
-            // Somente datas documentais realmente relacionadas
-            // à expiração podem criar o agendamento.
-            // ==================================================
-
-            const expiryDate =
-              formData.type ===
-                "receita"
-                ? cleanMetadata.expiry_date ||
-                  cleanMetadata.expiration_date ||
-                  cleanMetadata.validade ||
-                  ""
-                : "";
-
-            if (
-              formData.type ===
-                "receita" &&
-              expiryDate
-            ) {
-              try {
-                window.dispatchEvent(new Event("vault:health-reminders-reconcile"));
-              } catch (
-                error
-              ) {
-                console.warn(
-                  "[EditarDocumentoSaude] Documento atualizado, mas a notificação não pôde ser reagendada:",
-                  error
-                );
-              }
-            } else if (
-              document.type ===
-                "receita" ||
-              formData.type ===
-                "receita"
-            ) {
-              try {
-                await cancelDocumentExpiryNotification(
-                  documentId
-                );
-              } catch (
-                error
-              ) {
-                console.warn(
-                  "[EditarDocumentoSaude] Documento atualizado, mas a notificação antiga não pôde ser cancelada:",
-                  error
-                );
-              }
-            }
+            editCommitted=true;
+            reviewed.assertCurrent();
+            // The persisted document repository owns reminder reconciliation.
 
             localFiles.forEach(
               (
@@ -4113,6 +4070,8 @@ function EditarDocumentoSaudeContent() {
           } catch (
             error
           ) {
+            if(error instanceof DocumentReviewCancelled)cancelledReview=true;
+            if(editCommitted)throw error;
             let urlsToRollback =
               [
                 ...uploadedUrls,
@@ -4128,6 +4087,7 @@ function EditarDocumentoSaudeContent() {
                     documentId
                   );
 
+                if(!persistedDocument||persistedDocument.id!==documentId||persistedDocument.person_id!==activePersonId||persistedDocument.user_id!==user?.id)throw Error("Não foi possível confirmar o documento.");
                 const persistedUrls =
                   new Set(
                     (
@@ -4153,10 +4113,7 @@ function EditarDocumentoSaudeContent() {
               } catch (
                 readError
               ) {
-                console.warn(
-                  "[EditarDocumentoSaude] Não foi possível confirmar o estado persistido antes do rollback:",
-                  readError
-                );
+                console.warn("Não foi possível confirmar a atualização. Anexos preservados.");
 
                 urlsToRollback =
                   [];
@@ -4183,6 +4140,7 @@ function EditarDocumentoSaudeContent() {
           }
         },
         {
+          shouldPresentOutcome:()=>!cancelledReview,
           successMessage:
             "Documento atualizado com sucesso",
 
@@ -4249,33 +4207,17 @@ function EditarDocumentoSaudeContent() {
                     option;
 
                   return (
-                    <button
-                      key={
-                        option
-                      }
-                      type="button"
-                      onClick={
-                        () => {
-                          trigger(
-                            "vibrate"
-                          );
-
-                          handleMetadataChange(
-                            field.key,
-                            option
-                          );
-                        }
-                      }
-                      className={`rounded-full border px-3.5 py-2 text-xs font-medium transition-all active:scale-95 ${
-                        active
-                          ? "border-ice bg-ice/12 text-ice"
-                          : "border-surface-border/50 bg-surface-raised text-ink-muted"
-                      }`}
-                    >
-                      {
-                        option
-                      }
-                    </button>
+                    <SemanticStatusOption
+                      key={option}
+                      value={option}
+                      label={option}
+                      selected={active}
+                      onClick={() => {
+                        trigger("vibrate");
+                        handleMetadataChange(field.key, option);
+                      }}
+                      className="rounded-full"
+                    />
                   );
                 }
               )}
@@ -4712,33 +4654,23 @@ function EditarDocumentoSaudeContent() {
                 </h1>
               </div>
             </div>
-
-            <div className="rounded-full border border-surface-border/40 bg-surface-raised px-3 py-1 font-mono text-xs text-ink-muted">
-              {
-                currentStep
-              }{" "}
-              / 3
-            </div>
           </div>
 
-          <div className="mx-auto mt-4 h-1 max-w-3xl overflow-hidden rounded-full bg-surface-border/40">
-            <motion.div
-              className="h-full bg-ice"
-              animate={{
-                width:
-                  `${
-                    (
-                      currentStep /
-                      3
-                    ) *
-                    100
-                  }%`,
-              }}
-            />
-          </div>
+          <FormStepHeader
+            step={currentStep}
+            total={3}
+            label={
+              currentStep === 1
+                ? "Identificação e vínculo"
+                : currentStep === 2
+                  ? "Dados clínicos"
+                  : "Anexos e notas"
+            }
+            className="mx-auto mt-3 max-w-3xl"
+          />
         </header>
 
-        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+        <section className="relative mx-auto max-w-3xl px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
           <AnimatePresence
             initial={
               false
@@ -4914,15 +4846,23 @@ function EditarDocumentoSaudeContent() {
                       {selectedClinicalEntity &&
                       SelectedClinicalEntityIcon ? (
                         <>
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-400/10">
-                            <SelectedClinicalEntityIcon
-                              size={
-                                18
-                              }
-                              className={
-                                selectedClinicalEntity.colorClass
-                              }
-                            />
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/60 bg-surface">
+                            {selectedClinicalEntity.medicamento ? (
+                              <MedicationFormatIcon
+                                formato={selectedClinicalEntity.medicamento.formato}
+                                cores={selectedClinicalEntity.medicamento.cores}
+                                size={22}
+                              />
+                            ) : (
+                              <SelectedClinicalEntityIcon
+                                size={
+                                  18
+                                }
+                                className={
+                                  selectedClinicalEntity.colorClass
+                                }
+                              />
+                            )}
                           </div>
 
                           <div className="min-w-0">
@@ -5113,27 +5053,39 @@ function EditarDocumentoSaudeContent() {
                   )}
 
                   <div className="space-y-4">
-                    {visibleFields.map(
-                      renderField
-                    )}
+                    {visibleFields
+                      .filter((f) => !["situacao_receita", "situacao_documento", "situacao", "status_uso", "reutilizavel"].includes(f.key))
+                      .map(renderField)}
                   </div>
                 </div>
 
-                <div className="rounded-[28px] border border-surface-border/50 bg-surface p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-ink-primary">
-                        Informações adicionais
-                      </p>
+                {(() => {
+                  const statusFields = visibleFields.filter((f) =>
+                    ["situacao_receita", "situacao_documento", "situacao", "status_uso", "reutilizavel"].includes(f.key)
+                  );
+                  if (!statusFields.length) return null;
+                  return (
+                    <ClinicalDisclosure
+                      id="situacao-documental"
+                      title="Situação documental"
+                      description="Uso, validade e reutilização (opcional)"
+                      icon={<FileText size={16} />}
+                      defaultOpen={false}
+                    >
+                      <div className="space-y-4 pt-2">{statusFields.map(renderField)}</div>
+                    </ClinicalDisclosure>
+                  );
+                })()}
 
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        {
-                          customFields.length
-                        }
-                        /5 campos personalizados
-                      </p>
-                    </div>
-
+                <ClinicalDisclosure
+                  id="informacoes-adicionais"
+                  title="Informações adicionais"
+                  description={`${customFields.length}/5 campos personalizados`}
+                  icon={<Plus size={16} />}
+                  defaultOpen={customFields.length > 0}
+                >
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-end gap-3">
                     {customFields.length <
                       5 && (
                       <button
@@ -5240,6 +5192,7 @@ function EditarDocumentoSaudeContent() {
                     )}
                   </div>
                 </div>
+                </ClinicalDisclosure>
               </motion.div>
             )}
 
@@ -5814,6 +5767,12 @@ function EditarDocumentoSaudeContent() {
             )}
           </div>
         </div>
+        <SimilarDocumentReviewSheet editing
+          candidates={similarity.candidates}
+          onDecision={similarity.decide}
+          scopeKey={`${user?.id ?? ""}:${activePersonId ?? ""}`}
+          loadExisting={(candidateId) => loadScopedSimilarDocument(candidateId, user?.id, activePersonId)}
+        />
       </main>
     </PageTransition>
   );

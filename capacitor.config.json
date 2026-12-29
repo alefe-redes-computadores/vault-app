@@ -1,7 +1,8 @@
 {
   "appId": "com.alefejohsefe.vault",
-  "appName": "Vault",
+  "appName": "ONE VAULT",
   "webDir": "out",
+  "backgroundColor": "#06090E",
   "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https",
@@ -10,7 +11,7 @@
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 2000,
-      "backgroundColor": "#0A0C0F",
+      "backgroundColor": "#06090E",
       "showSpinner": false
     },
     "StatusBar": {
@@ -19,7 +20,7 @@
     },
     "LocalNotifications": {
       "smallIcon": "ic_stat_vault",
-      "iconColor": "#2FE3C9",
+      "iconColor": "#9180FF",
       "sound": "default"
     }
   }

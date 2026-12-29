@@ -31,18 +31,25 @@ async function reactive(){
 }
 async function enrollment(){
  const authority=load('lib/dose-premium/cutover-enrollment-authority.ts');
- let calls=0,rpcs=0,unsub=0,authUser=uid,serverUser=uid,token='synthetic-a',listener,fail=false,rpcError=false,remoteAccount=uid,release,afterHook=null;
+ let calls=0,rpcs=0,unsub=0,authUser=uid,serverUser=uid,token='synthetic-a',listener,fail=false,rpcError=false,sessionError=null,userError=null,remoteAccount=uid,release,afterHook=null;
  let pause=null;const trace=[];
  const supabase={auth:{onAuthStateChange(fn){listener=fn;return {data:{subscription:{unsubscribe(){unsub++;}}}};},
- async getSession(){trace.push('local');return {data:{session:authUser?{user:{id:authUser},access_token:token}:null},error:null};},
- async getUser(jwt){trace.push('server-user');calls++;assert.equal(jwt,'synthetic-a');if(fail)throw Error('transport');if(afterHook)afterHook();return {data:{user:serverUser?{id:serverUser}:null},error:null};}},
- rpc(name){assert.equal(name,'vault_macro02_read_enrollment_r5');return {async setHeader(key,value){assert.equal(key,'Authorization');assert.equal(value,'Bearer synthetic-a');trace.push('server-enrollment');rpcs++;if(pause)await pause;return {error:rpcError?{message:'synthetic denied'}:null,data:{format:'macro02-enrollment-r3',account_id:remoteAccount,state:'legacy',epoch:null,minimum_protocol:3,generation:1}};}};}};
+ async getSession(){trace.push('local');return {data:{session:authUser?{user:{id:authUser},access_token:token}:null},error:sessionError};},
+ async getUser(jwt){trace.push('server-user');calls++;assert.equal(jwt,'synthetic-a');if(fail)throw Error('transport');if(afterHook)afterHook();return {data:{user:serverUser?{id:serverUser}:null},error:userError};}},
+ rpc(name){assert.equal(name,'vault_macro02_read_enrollment_r5');return {async setHeader(key,value){assert.equal(key,'Authorization');assert.equal(value,'Bearer synthetic-a');trace.push('server-enrollment');rpcs++;if(pause)await pause;return {error:rpcError?(typeof rpcError==='object'?rpcError:{message:'synthetic denied'}):null,data:{format:'macro02-enrollment-r3',account_id:remoteAccount,state:'legacy',epoch:null,minimum_protocol:3,generation:1}};}};}};
  const {readMacro02EnrollmentR5:readEnrollment}=load('lib/sync/macro02-enrollment-r5.ts',{'@/lib/supabase/client':{supabase},'@/lib/dose-premium/cutover-enrollment-authority':authority,'@/lib/dose-premium/cutover-auth-lifecycle':load('lib/dose-premium/cutover-auth-lifecycle.ts')});
  pause=new Promise(r=>release=r);const first=readEnrollment(uid),second=readEnrollment(uid);assert.equal(first,second);release();await Promise.all([first,second]);pause=null;
  assert.equal(calls,1);assert.equal(rpcs,1);assert.equal(unsub,1);assert.deepEqual(trace,['local','server-enrollment','server-user','local']);
  trace.length=0;await readEnrollment(uid);assert.equal(calls,2);assert.equal(rpcs,2);assert.deepEqual(trace,['local','server-enrollment','server-user','local']);
  fail=true;await assert.rejects(readEnrollment(uid),/transport/);fail=false;await readEnrollment(uid);
  rpcError=true;const beforeRpcError=calls;await assert.rejects(readEnrollment(uid),/ENROLLMENT_UNAVAILABLE/);assert.equal(calls,beforeRpcError);rpcError=false;
+ for(const error of [{name:'AuthRetryableFetchError',status:0},{name:'AuthApiError',status:503},{name:'AuthApiError',status:429}]){
+  userError=error;await assert.rejects(readEnrollment(uid),/ENROLLMENT_UNAVAILABLE/);userError=null;
+  sessionError=error;await assert.rejects(readEnrollment(uid),/ENROLLMENT_UNAVAILABLE/);sessionError=null;
+ }
+ userError={name:'AuthApiError',status:401};await assert.rejects(readEnrollment(uid),/ACCOUNT_CHANGED/);userError=null;
+ rpcError={code:'PGRST301'};await assert.rejects(readEnrollment(uid),/M02_R5_AUTH/);rpcError=false;
+ await readEnrollment(uid);
  pause=new Promise(r=>release=r);const interrupted=readEnrollment(uid);
  await Promise.resolve();await Promise.resolve();listener('SIGNED_OUT',null);release();await assert.rejects(interrupted,/M02_R5_/);pause=null;
  authUser=other;const beforeForeign=rpcs;await assert.rejects(readEnrollment(uid),/AUTH/);assert.equal(rpcs,beforeForeign);authUser=uid;
@@ -63,7 +70,7 @@ async function enrollment(){
  const prescriptionPage=read('app/saude/renovacao/nova-receita/page.tsx'),planStart=prescriptionPage.indexOf('assertScope();\n        if (planOnly) {\n          await updateMedicamento'),planEnd=prescriptionPage.indexOf('const authority=await prepareMacro02ClinicalWrite(user.id);',planStart);
  assert(planStart>=0&&planEnd>planStart);
  const planning=prescriptionPage.slice(planStart,planEnd);assert(planning.includes('await updateMedicamento(')&&planning.includes('return;'));assert(!planning.includes('await prepareMacro02ClinicalWrite('));
- const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes('await prepareMacro02ClinicalWrite(current.user_id)'));
+ const medicationHook=read('hooks/useMedicamentos.ts'),medicationRepo=read('lib/repositories/medicamentos.ts');assert(medicationHook.includes('return medicamentosRepository.update(')&&medicationRepo.includes("await prepareMacro02ClinicalWrite(current.user_id,{personId,medicationId:id,kind:'clinical'})"));
  console.log('P16/PERF11: exact token pinned in real SDK, RPC then fresh server auth, current session rechecked; no completed cache; account, token, revocation and RPC failures rejected; pure planning skips only redundant UI preflight');
 }
 function recoveryAndDiagnostics(){
@@ -107,7 +114,7 @@ function recoveryAndDiagnostics(){
 (async()=>{await reactive();await enrollment();recoveryAndDiagnostics();
  const sheet=read('app/saude/medicamentos/page.tsx'),startup=read('components/SplashScreen.tsx'),provider=read('components/Providers.tsx'),quick=read('components/saude/QuickDoseModal.tsx'),form=read('app/saude/medicamentos/novo/page.tsx');
  assert(sheet.includes('stockLabel:sheetStock.state')&&sheet.includes('value={reactiveSheet360}'));
- assert(!startup.includes('setTimeout')&&startup.includes('motion-safe:animate-spin')&&/phase\s*===\s*"error"/.test(startup)&&startup.includes('phase === "error" ? "alert" : "status"'));
+ assert(!startup.includes('setTimeout')&&startup.includes('loading={!unavailable}')&&/prefers-reduced-motion: reduce[^\n]*r06-bar/.test(read('app/globals.css'))&&/phase\s*===\s*"error"/.test(startup)&&startup.includes('phase === "error" ? "alert" : "status"'));
  assert(provider.includes('phase={!isOnline?"offline":pullError?"error":"cloud"}'));
  assert(quick.includes('Última tomada documentada')&&quick.includes('describeHistoricalDose(lastDocumentedDose)')&&quick.includes('!log.ignorado_em')&&quick.includes('Date.parse(log.tomado_em)<=now'));
  assert(quick.includes('não indica que outra dose seja segura'));

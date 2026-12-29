@@ -48,9 +48,9 @@ export async function sendCompoundR6(item:SyncQueueItem,uid:string) {
 }
 /** The exact compound receipt is the only authority to clear this queue item.
  * Do not mark a single child as synced if another child's postimage changed. */
-export async function finalizeCompoundR6(item:SyncQueueItem,ack:unknown){
+export async function finalizeCompoundR6(item:SyncQueueItem,ack:unknown,assertRecoverySession:()=>void=()=>{}){
  const c=compoundFromQueueR6(item);if(!c||!item.id)throw Error('M02_COMPOUND_SCOPE');assertCompoundAckR6(c,ack);
- return withSession(c.account_id,(guard)=>db.transaction('rw',[...compoundTablesR6.map(t=>db.table(t)),db.syncQueue,db.persons],async()=>{
+ return withSession(c.account_id,(sessionGuard)=>{const guard=()=>{assertRecoverySession();sessionGuard();};guard();return db.transaction('rw',[...compoundTablesR6.map(t=>db.table(t)),db.syncQueue,db.persons],async()=>{
   guard();const current=await db.syncQueue.get(item.id!);if(!current||current.updated_at!==item.updated_at||!exactCompoundQueueUnchanged(current,item))return false;
   const person=await db.persons.get(String(c.medication_before.person_id));if(!person||person.user_id!==c.account_id)throw Error('M02_COMPOUND_PERSON');
   if(c.stock){const chain=await readMedicationChain(c.stock.stockBefore);if(chain.length!==1||chain[0].operationId!==c.stock.operationId)throw Error('M02_COMPOUND_CHAIN');}
@@ -62,5 +62,5 @@ export async function finalizeCompoundR6(item:SyncQueueItem,ack:unknown){
   }
   for(const x of images){guard();if(x.row!==null&&await db.table(x.table).update(x.id,{synced:true})!==1)throw Error('M02_COMPOUND_MARK');}
   guard();await db.syncQueue.delete(item.id!);guard();return true;
- }));
+ });});
 }

@@ -98,7 +98,8 @@ export function projectBrainEvidenceContext(
       context?.userId !== userId || context.personId !== personId) return null;
 
   const { snapshot } = alert;
-  const directoryIds=brainLinkedDirectoryIds([context.medicamentos,context.tratamentos,context.consultas,context.exames,context.cirurgias,context.renovacoes,context.retiradas],userId,personId);
+  let directoryIds:ReturnType<typeof brainLinkedDirectoryIds> | undefined;
+  const getDirectoryIds=()=>directoryIds??=brainLinkedDirectoryIds([context.medicamentos,context.tratamentos,context.consultas,context.exames,context.cirurgias,context.renovacoes,context.retiradas],userId,personId);
   const canonicalRows=scopedCanonicalExamRows(context);
   const sources: Record<EntityKind, () => ScopedName[]> = {
     medicamento: () => context.medicamentos.map(row => ({ ...row, label: row.nome, description: [row.formato, row.dosagem].filter(Boolean).join(" · "),format:row.formato,colors:row.cores })),
@@ -145,7 +146,7 @@ export function projectBrainEvidenceContext(
       index = new Map();
       for (const row of sources[type]()) {
         if (!row.id || row.user_id !== userId) continue;
-        if(type==="medico"||type==="farmacia"){if(!directoryIds[type].has(row.id))continue;}
+        if(type==="medico"||type==="farmacia"){if(!getDirectoryIds()[type].has(row.id))continue;}
         else if(row.person_id!==personId)continue;
         index.set(row.id, index.has(row.id) ? null : row);
       }

@@ -32,7 +32,7 @@ for(const segment of [filterM146,groupM146]) ok(segment.includes('medicationCare
 ok(list.includes('const todayStatus = futureScheduleOnlyM143')&&list.includes('medicationNextPendingClockM143(med, doseLogs || [], attentionClockM143)'),'M143 future doses retained untouched');
 ok(list.includes('medicationListAttentionReasonsM143('),'M143 temporal reasons preserved');
 const detailSource=fs.readFileSync('app/saude/medicamentos/detalhes/page.tsx','utf8');
-ok(detailSource.includes('<PrescriptionAttachmentViewerM143')&&!detailSource.includes('<AttachmentPreviewM144'),'M143 pinch/zoom viewer retained without duplication');
+ok((detailSource.includes('<VaultAttachmentViewer')||detailSource.includes('<PrescriptionAttachmentViewerM143'))&&!detailSource.includes('<AttachmentPreviewM144'),'Unified zoom viewer retained without duplication');
 const today=fs.readFileSync('app/hoje/page.tsx','utf8');ok(today.includes('VAULT_M144_TODAY_ENTRY'),'Today has hub entry');
 const detail=fs.readFileSync('app/saude/medicamentos/detalhes/page.tsx','utf8');ok(detail.includes('VAULT_M144_DETAIL_ENTRY'),'detail has hub entry');
 const gate=fs.readFileSync('scripts/test-v63-release-gate.mjs','utf8');ok(gate.includes('scripts/test-vault-m144-consolidated.cjs'),'release gate includes M144');ok(gate.includes('scripts/test-vault-m71-final-visual-contract.cjs'),'M71 preserved');

@@ -21,6 +21,13 @@ import { useAuth } from "./useAuth";
 import {
   documentsRepository,
 } from "@/lib/repositories/documents";
+import {
+  createLocalSearchIndex,
+  filterLocalSearchIndex,
+} from "@/lib/local-search";
+import {
+  getDocumentTypeSearchTerms,
+} from "@/lib/health-documents/document-type-labels";
 
 import type {
   CategoryId,
@@ -275,18 +282,20 @@ export function usePaginatedDocuments({
       return sortOrder === "asc" ? comparison : -comparison;
     });
 
-    return scopedDocuments.map(document => ({
-      document,
-      searchText: normalizeSearch([document.title || "", document.description || ""].join(" ")),
-    }));
+    return createLocalSearchIndex(scopedDocuments, (document) => {
+      const attachmentNames = Array.isArray(document.attachments)
+        ? document.attachments.flatMap((att) => [
+            att?.name || "",
+            att?.original_name || "",
+            att?.display_name || "",
+          ])
+        : [];
+      return [document.title || "", document.description || "", ...getDocumentTypeSearchTerms(document.type), document.category_id || "", ...attachmentNames];
+    });
   }, [allDocuments, categoryId, excludedCategories, sortBy, sortOrder]);
 
   const filteredDocuments = useMemo(() => {
-    const query = normalizeSearch(searchQuery);
-    const matches = query
-      ? searchableDocuments.filter(({ searchText }) => searchText.includes(query))
-      : searchableDocuments;
-    return matches.map(({ document }) => document);
+    return filterLocalSearchIndex(searchableDocuments, searchQuery);
   }, [searchableDocuments, searchQuery]);
 
   // ==========================================================

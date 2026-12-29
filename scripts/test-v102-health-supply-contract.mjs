@@ -435,6 +435,21 @@ assert.equal(
   "origem ambígua pede escolha",
 );
 assert.notEqual(buildSupplyInsights(context)[0].id,buildSupplyInsights({...context,retiradas:[{...withdrawal,id:"nextwithdrawal"} ]})[0].id,"aviso de nova retirada não herda dispensa de aviso anterior");
+// Exact completion evidence closes the operational alert even if its
+// historical status has not yet been normalized. Authorization remains independent.
+const approved={...context,userId:"u",fornecimento:{...data,ciclos:[authorized]}};
+const pending={...withdrawal,tipo:"sus"};
+const alertFor=(rows,extra={})=>buildSupplyInsights({...approved,retiradas:rows,...extra});
+assert(alertFor([pending]).some(x=>x.id.includes("-r-m")));
+for(const terminal of [{...pending,realizada_em:"2026-10-09T10:00:00Z"},{...pending,renovacao_realizada_id:"receipt"},{...pending,status:"cancelada"},{...pending,status:"realizada"}]){
+ assert.equal(alertFor([terminal]).length,0);
+ assert.equal(terminal.id,"r");
+}
+assert(alertFor([pending],{renovacoes:[{...base,id:"private",medicamento_id:"m",tipo_aquisicao:"comprado",data_aquisicao:"2026-10-09",quantidade:1}]}).some(x=>x.id.includes("-r-m")),"independent purchase does not complete withdrawal");
+assert.equal(alertFor([{...pending,tipo:"farmacia",fornecimento_id:null,fornecimento_ciclo_id:null}]).length,0,"private visit cannot inherit public process by guess");
+assert(alertFor([{...pending,tipo:"farmacia"}]).some(x=>x.id.includes("-r-m")),"explicit pharmacy/process relationship is preserved");
+assert.equal(alertFor([{...pending,data:"2026-02-30"}]).length,0);
+assert.equal(alertFor([{...pending,user_id:"foreign"}]).length,0);
 console.log(
   "V102: fornecimento, ciclos, LME, receita por retirada, escopo e cérebro OK",
 );

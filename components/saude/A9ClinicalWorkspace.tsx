@@ -13,6 +13,8 @@ import {safeReturnTarget,withReturnTarget} from '@/lib/navigation/return-context
 import {registerClinicalAssetM3} from '@/lib/clinical-exams-m3/repository';
 import {ClinicalEntitySearch360} from '@/components/saude/ClinicalEntitySearch360';
 import {ClinicalReverseSensitivityA9} from '@/components/saude/ClinicalReverseSensitivityA9';
+import {SemanticStatusOption} from '@/components/ui/SemanticStatusOption';
+import type {SemanticStatusKind} from '@/lib/ui/semantic-status';
 import {saveProcedureA9,saveSensitivityA9,voidA9} from '@/lib/clinical-a9/repository';
 import {activeFactsA9,datePtA9,ptToDayA9,A9_PROCEDURE_LABEL,A9_SENSITIVITY_LABEL,A9_SEVERITY_LABEL,A9_SOURCE_LABEL,type A9Procedure,type A9Sensitivity,type A9Source,type A9SensitivityType,type A9Certainty,type A9Severity,type A9RelatedType,type A9ProcedureState} from '@/lib/clinical-a9/types';
 const input='mt-1 min-h-11 w-full min-w-0 rounded-xl border border-surface-border bg-void/60 px-3 py-2 text-sm text-ink-primary outline-none focus-visible:border-emerald-300';
@@ -22,8 +24,12 @@ const secondBtn=btn+' border-surface-border bg-surface text-ink-secondary';
 const page='/saude/procedimentos';
 type Tab='procedure'|'sensitivity';
 type RelationItem={id:string;nome:string};
-function Choice<T extends string>({label,choices,value,onChange,disabled=false}:{label:string;choices:readonly {key:T;text:string}[];value:T;onChange:(v:T)=>void;disabled?:boolean}){
- return <fieldset disabled={disabled} className="min-w-0 space-y-1"><legend className="mb-1 text-xs text-ink-muted">{label}</legend><div className="flex flex-wrap gap-2" role="group">{choices.map(o=><button type="button" key={o.key} aria-pressed={value===o.key} onClick={()=>onChange(o.key)} className={value===o.key?mainBtn:secondBtn}>{o.text}</button>)}</div></fieldset>;
+function Choice<T extends string>({label,choices,value,onChange,disabled=false,semanticKinds}:{label:string;choices:readonly {key:T;text:string}[];value:T;onChange:(v:T)=>void;disabled?:boolean;semanticKinds?:Partial<Record<T,SemanticStatusKind>>}){
+ return <fieldset disabled={disabled} className="min-w-0 space-y-1"><legend className="mb-1 text-xs text-ink-muted">{label}</legend><div className="flex flex-wrap gap-2" role="group">{choices.map(o=>{
+  const sk=semanticKinds?.[o.key];
+  if(sk)return <SemanticStatusOption key={o.key} value={o.key} kind={sk} label={o.text} selected={value===o.key} onClick={()=>onChange(o.key)}/>;
+  return <button type="button" key={o.key} aria-pressed={value===o.key} onClick={()=>onChange(o.key)} className={value===o.key?mainBtn:secondBtn}>{o.text}</button>;
+ })}</div></fieldset>;
 }
 export function A9ClinicalWorkspace({initial='procedure',returnTo='/saude/minha-saude'}:{initial?:Tab;returnTo?:string}){
  const {user}=useAuth(),{activePersonId}=useActivePersonId(),{showToast}=useToast(),{trigger}=useHapticFeedback();
@@ -94,11 +100,11 @@ export function A9ClinicalWorkspace({initial='procedure',returnTo='/saude/minha-
   {editing&&<section className="space-y-3 rounded-2xl border border-emerald-300/20 bg-surface p-3"><h2 className="flex items-center gap-2 text-sm font-semibold"><CheckCircle2 size={17} className="text-emerald-300"/>{corrects?'Retificar preservando a versão anterior':'Registrar informação'}</h2>
    {tab==='procedure'?<><label className="block text-xs text-ink-muted">Nome do procedimento<input className={input} value={title} onChange={e=>setTitle(e.target.value)} maxLength={180} placeholder="Ex.: curativo ambulatorial"/></label>
     <Choice label="Tipo de procedimento" value={category} onChange={setCategory} choices={[{key:'ambulatory',text:'Ambulatorial'},{key:'dressing',text:'Curativo'},{key:'other',text:'Outro não cirúrgico'}]}/>
-    <Choice label="Estado real" value={state} onChange={setState} choices={[{key:'planned',text:'Planejado'},{key:'performed',text:'Realizado (informado)'},{key:'not_performed',text:'Não realizado'}]}/>
+    <Choice label="Estado real" value={state} onChange={setState} choices={[{key:'planned',text:'Planejado'},{key:'performed',text:'Realizado (informado)'},{key:'not_performed',text:'Não realizado'}]} semanticKinds={{planned:'scheduled',performed:'completed',not_performed:'not_informed'}}/>
    </>:<><label className="block text-xs text-ink-muted">Substância ou evento relatado<input className={input} value={agent} onChange={e=>setAgent(e.target.value)} maxLength={180} placeholder="Ex.: medicamento, alimento ou reação"/></label>
     <Choice label="Natureza declarada" value={sensType} onChange={setSensType} choices={[{key:'allergy',text:'Alergia informada'},{key:'intolerance',text:'Intolerância'},{key:'reaction',text:'Reação relatada'}]}/>
     <Choice label="Grau de documentação" value={certainty} onChange={v=>{setCertainty(v);if(v==='documented_by_professional')setSource('professional_document');}} choices={[{key:'suspected',text:'Suspeita / relato'},{key:'documented_by_professional',text:'Documento profissional informado'}]}/>
-    <Choice label="Intensidade informada (não é classificação clínica)" value={severity} onChange={setSeverity} choices={[{key:'unknown',text:'Não informada'},{key:'mild',text:'Leve'},{key:'moderate',text:'Moderada'},{key:'severe',text:'Intensa'}]}/>
+    <Choice label="Intensidade informada (não é classificação clínica)" value={severity} onChange={setSeverity} choices={[{key:'unknown',text:'Não informada'},{key:'mild',text:'Leve'},{key:'moderate',text:'Moderada'},{key:'severe',text:'Intensa'}]} semanticKinds={{unknown:'not_informed',mild:'scheduled',moderate:'partial',severe:'canceled'}}/>
    </>}
    <label className="block text-xs text-ink-muted">{tab==='procedure'?(state==='planned'?'Data prevista':'Data informada'):'Data do relato'}<input className={input} inputMode="numeric" placeholder="DD/MM/AAAA" value={day} onChange={e=>setDay(e.target.value.slice(0,14))} onBlur={()=>{const v=ptToDayA9(day);if(v)setDay(datePtA9(v));}}/></label>
    <Choice label="Origem (sem validação clínica automática)" value={source} onChange={v=>{setSource(v);if(tab==='sensitivity'&&v==='self_report')setCertainty('suspected');}} choices={[{key:'self_report',text:'Relato pessoal'},{key:'professional_document',text:'Documento informado'}]}/>

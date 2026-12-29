@@ -1,5 +1,13 @@
 // app/saude/consultas/detalhes/page.tsx
 "use client";
+import { VaultAttachmentViewer } from "@/components/documents/VaultAttachmentViewer";
+import {focusedVisitDocumentH} from "@/lib/health-intelligence/feature-discovery";
+import {useSharedHealthIntelligence} from "@/contexts/HealthIntelligenceContext";
+import {useVaultDiscoveryPreferences} from "@/hooks/useVaultDiscoveryPreferences";
+import {useCareOpportunityDismissal} from "@/lib/care-continuity/discovery";
+import {getLocalTodayISO} from "@/lib/health-utils";
+import {useToast} from "@/components/ToastProvider";
+import {operationFeedback} from "@/lib/user-operation-feedback";
 import {TreatmentIdentityIconR03} from "@/components/saude/TreatmentIdentityR03";
 import {safeClinicalReturnM150} from "@/lib/navigation/clinical-return-m150";
 import {ClinicalReverseProcedureA9} from '@/components/saude/ClinicalReverseProcedureA9';
@@ -308,6 +316,28 @@ function intersects(
 // CONTENT
 // ============================================================
 
+type FocusPropsH={visitId:string;documentId:string;uid:string;pid:string};
+function VisitLinkH({uid,pid,visitId,documentId}:FocusPropsH){
+  const {context,isLoading,error}=useSharedHealthIntelligence();
+  const day=getLocalTodayISO();
+  const scope=useMemo(()=>({user_id:uid,person_id:pid}),[uid,pid]);
+  const item=useMemo(()=>isLoading||error?null:focusedVisitDocumentH(context,scope,{visitId,documentId,day}),
+    [context,isLoading,error,scope,visitId,documentId,day]);
+  if(!item)return null;
+  return <VisitActionH key={item.signature} item={item} scope={scope} day={day}/>;
+}
+function VisitActionH({scope,item,day}:{scope:{user_id:string;person_id:string};item:NonNullable<ReturnType<typeof focusedVisitDocumentH>>;day:string}){
+  const router=useRouter();
+  const {trigger}=useHapticFeedback();
+  const prefs=useVaultDiscoveryPreferences(scope.user_id,scope.person_id);
+  const state=useCareOpportunityDismissal(scope,item.signature,item.id);
+  if(!prefs.ready||!prefs.values.brain||!state.ready||state.dismissed)return null;
+  return <button type="button" className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-surface-border bg-surface px-4 text-left text-sm font-semibold text-sky-200"
+    onClick={()=>{if(day===getLocalTodayISO()){trigger("light");router.push(item.href);}}}>
+    <FileText size={17} aria-hidden="true"/>Ver documento da consulta
+  </button>;
+}
+
 function DetalhesConsultaContent() {
   const router =
     useRouter();
@@ -339,6 +369,7 @@ function DetalhesConsultaContent() {
   } =
     useConsultaActions();
   const { user } = useAuth();
+  const {showToast}=useToast();
 
   // ==========================================================
   // STATE
@@ -351,7 +382,8 @@ function DetalhesConsultaContent() {
     [id, activePersonId, user?.id],
   );
   const isLoading = Boolean(id && activePersonId && user?.id && dossier === undefined);
-  const consulta = dossier?.consulta ?? null;
+  const loadedConsulta=dossier?.consulta;
+  const consulta=loadedConsulta&&loadedConsulta.id===id&&loadedConsulta.user_id===user?.id&&loadedConsulta.person_id===activePersonId?loadedConsulta:null;
 
   const [
     showDeleteModal,
@@ -368,6 +400,9 @@ function DetalhesConsultaContent() {
     useState(
       false
     );
+
+  const [isDeleting,setIsDeleting]=useState(false);
+  const [attachmentViewerOpen,setAttachmentViewerOpen]=useState(false);
 
   // ==========================================================
   // PERSON-OWNED SECOND BARRIERS
@@ -687,7 +722,7 @@ function DetalhesConsultaContent() {
         !consulta ||
         consulta.person_id !==
           activePersonId ||
-        isUpdatingStatus
+        isUpdatingStatus || isDeleting || consulta.user_id!==user?.id
       ) {
         return;
       }
@@ -709,20 +744,13 @@ function DetalhesConsultaContent() {
           }
         );
 
-        trigger(
-          "success"
-        );
+        showToast("Consulta atualizada neste aparelho.","success");
+        trigger("success");
       } catch (
         error
       ) {
-        console.error(
-          "Erro ao atualizar status da consulta:",
-          error
-        );
-
-        trigger(
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível atualizar a consulta"),"error");
+        trigger("error");
       } finally {
         setIsUpdatingStatus(
           false
@@ -741,14 +769,13 @@ function DetalhesConsultaContent() {
         !activePersonId ||
         !consulta ||
         consulta.person_id !==
-          activePersonId
+          activePersonId || consulta.user_id!==user?.id || isDeleting || isUpdatingStatus
       ) {
         return;
       }
 
-      trigger(
-        "vibrate"
-      );
+      setIsDeleting(true);
+      trigger("vibrate");
 
       try {
         await deleteConsulta(
@@ -759,21 +786,13 @@ function DetalhesConsultaContent() {
           "success"
         );
 
-        router.replace(
-          "/saude/consultas"
-        );
-      } catch (
-        error
-      ) {
-        console.error(
-          "Erro ao excluir consulta:",
-          error
-        );
-
-        trigger(
-          "error"
-        );
-      }
+        setShowDeleteModal(false);
+        showToast("Consulta excluída neste aparelho.","success");
+        router.replace(safeClinicalReturnM150(searchParams.get("return_to"),"/saude/consultas/detalhes","/saude/consultas"));
+      } catch (error) {
+        showToast(operationFeedback(error,"Não foi possível excluir a consulta"),"error");
+        trigger("error");
+      } finally {setIsDeleting(false);}
     };
 
   // ==========================================================
@@ -1227,6 +1246,9 @@ function DetalhesConsultaContent() {
             )}
 
             {consulta && <ConsultationRelationsViewP6 consultation={consulta} medications={scopedMedicamentos}/>}
+            {user?.id && activePersonId && consulta.user_id===user.id && consulta.person_id===activePersonId &&
+              consulta.id && consulta.id===id && consulta.status==="realizada" && consulta.document_id && !consulta.anexo_url &&
+              <VisitLinkH uid={user.id} pid={activePersonId} visitId={consulta.id} documentId={consulta.document_id}/>}
             {consulta?.id && <ClinicalConsultationAssetsM3 consultationId={consulta.id} />}
             {consulta?.id && <SurgeryConsultationLinksM4P2 consultationId={consulta.id} />}
             {consulta?.id && <ClinicalReverseProcedureA9 kind="consultation" recordId={consulta.id} returnTo={`/saude/consultas/detalhes?id=${encodeURIComponent(consulta.id)}`} />}
@@ -1271,16 +1293,13 @@ function DetalhesConsultaContent() {
                   </p>
                 </div>
 
-                <a
-                  href={
-                    consulta.anexo_url
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-ice/20 bg-ice/5 px-4 py-3 text-sm font-medium text-ice transition-colors hover:bg-ice/10"
+                <button
+                  type="button"
+                  onClick={() => setAttachmentViewerOpen(true)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-ice/20 bg-ice/5 px-4 py-3 text-left text-sm font-medium text-ice transition-colors hover:bg-ice/10"
                 >
                   <span className="truncate">
-                    Abrir anexo
+                    Visualizar anexo
                   </span>
 
                   <ExternalLink
@@ -1289,7 +1308,17 @@ function DetalhesConsultaContent() {
                     }
                     className="shrink-0"
                   />
-                </a>
+                </button>
+                <VaultAttachmentViewer
+                  open={attachmentViewerOpen}
+                  onClose={() => setAttachmentViewerOpen(false)}
+                  items={[{
+                    id: consulta.id || "consulta-anexo",
+                    label: `Consulta — ${consulta.especialidade || "Registro"}${consulta.data ? ` — ${consulta.data.split("-").reverse().join("-")}` : ""}`,
+                    filename: `Consulta — ${consulta.especialidade || "Registro"}${consulta.data ? ` — ${consulta.data.split("-").reverse().join("-")}` : ""}${consulta.anexo_url.match(/\.(?:pdf|png|jpe?g|webp)(?:[?#]|$)/i)?.[0]?.replace(/[?#].*$/, "") || ".pdf"}`,
+                    url: consulta.anexo_url,
+                  }]}
+                />
               </div>
             )}
           </motion.div>
@@ -1785,6 +1814,7 @@ function DetalhesConsultaContent() {
           onConfirm={
             handleDelete
           }
+          isLoading={isDeleting}
           title="Excluir Consulta"
           message="Tem certeza que deseja excluir esta consulta? Tratamentos, CIDs, medicamentos e exames relacionados não serão excluídos."
         />

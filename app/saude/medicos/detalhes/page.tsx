@@ -1536,7 +1536,7 @@ function DetalhesMedicoContent() {
                       className="absolute right-0 top-12 z-50 w-60 overflow-hidden rounded-[24px] border border-surface-border/60 bg-surface shadow-2xl"
                     >
                       <div className="px-3 pb-2 pt-3.5">
-                        <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-ink-faint">
+                        <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-faint">
                           Adicionar
                         </p>
                       </div>
@@ -1936,7 +1936,7 @@ function DetalhesMedicoContent() {
                     }
                   </p>
 
-                  <p className="mt-0.5 text-[10px] text-ink-muted">
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
                     Consultas
                   </p>
                 </div>
@@ -1948,7 +1948,7 @@ function DetalhesMedicoContent() {
                     }
                   </p>
 
-                  <p className="mt-0.5 text-[10px] text-ink-muted">
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
                     Medicamentos
                   </p>
                 </div>
@@ -1960,7 +1960,7 @@ function DetalhesMedicoContent() {
                     }
                   </p>
 
-                  <p className="mt-0.5 text-[10px] text-ink-muted">
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
                     CIDs
                   </p>
                 </div>
@@ -2182,7 +2182,7 @@ function DetalhesMedicoContent() {
 
                   {cidsOrdenados.length >
                     4 && (
-                    <p className="pt-1 text-center text-[10px] text-ink-muted">
+                    <p className="pt-1 text-center text-[11px] text-ink-muted">
                       E mais{" "}
                       {cidsOrdenados.length -
                         4}{" "}
@@ -2242,7 +2242,7 @@ function DetalhesMedicoContent() {
                           key={
                             tratamento.id
                           }
-                          className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[10px] font-bold uppercase"
+                          className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-bold uppercase"
                           style={{
                             backgroundColor:
                               `${color}20`,
@@ -2314,7 +2314,7 @@ function DetalhesMedicoContent() {
                       Prescrições
                     </h5>
 
-                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                       {
                         prescricoes.length
                       }
@@ -2367,7 +2367,7 @@ function DetalhesMedicoContent() {
                       Laudos e Relatórios
                     </h5>
 
-                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                       {
                         laudosRelatorios.length
                       }
@@ -2420,7 +2420,7 @@ function DetalhesMedicoContent() {
                       Outros documentos
                     </h5>
 
-                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                       {
                         outrosDocumentos.length
                       }
@@ -2460,7 +2460,7 @@ function DetalhesMedicoContent() {
                 </DetailCard>
               )}
 
-              <p className="px-1 text-[10px] leading-relaxed text-ink-faint">
+              <p className="px-1 text-[11px] leading-relaxed text-ink-faint">
                 Os atalhos para abrir documentos individualmente serão conectados quando validarmos a rota oficial do módulo Documentos.
               </p>
             </motion.div>
@@ -2541,7 +2541,7 @@ function DetalhesMedicoContent() {
 
                   {examesOrdenados.length >
                     3 && (
-                    <p className="pt-1 text-center text-[10px] text-ink-muted">
+                    <p className="pt-1 text-center text-[11px] text-ink-muted">
                       E mais{" "}
                       {examesOrdenados.length -
                         3}{" "}
@@ -2643,7 +2643,7 @@ function DetalhesMedicoContent() {
 
                   {renovacoesOrdenadas.length >
                     3 && (
-                    <p className="pt-1 text-center text-[10px] text-ink-muted">
+                    <p className="pt-1 text-center text-[11px] text-ink-muted">
                       E mais{" "}
                       {renovacoesOrdenadas.length -
                         3}{" "}
@@ -2721,7 +2721,7 @@ function DetalhesMedicoContent() {
                   </h4>
 
                   {ultimaConsulta && (
-                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[10px] text-ink-muted">
+                    <span className="ml-auto rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-ink-muted">
                       Última:{" "}
                       {formatDateDisplay(
                         ultimaConsulta.data
@@ -2787,7 +2787,7 @@ function DetalhesMedicoContent() {
 
                     {consultasOrdenadas.length >
                       3 && (
-                      <p className="pt-1 text-center text-[10px] text-ink-muted">
+                      <p className="pt-1 text-center text-[11px] text-ink-muted">
                         E mais{" "}
                         {consultasOrdenadas.length -
                           3}{" "}
@@ -2863,7 +2863,7 @@ function DetalhesMedicoContent() {
 
                     {cirurgiasOrdenadas.length >
                       3 && (
-                      <p className="pt-1 text-center text-[10px] text-ink-muted">
+                      <p className="pt-1 text-center text-[11px] text-ink-muted">
                         E mais{" "}
                         {cirurgiasOrdenadas.length -
                           3}{" "}
@@ -2893,7 +2893,7 @@ function DetalhesMedicoContent() {
 
                   {medicamentosAtivos.length >
                     0 && (
-                    <span className="ml-auto rounded-full bg-ice/10 px-2 py-0.5 text-[10px] font-medium text-ice">
+                    <span className="ml-auto rounded-full bg-ice/10 px-2 py-0.5 text-[11px] font-medium text-ice">
                       {
                         medicamentosAtivos.length
                       }{" "}
@@ -2944,7 +2944,7 @@ function DetalhesMedicoContent() {
 
                                 {medicamento.insight
                                   ?.deveRenovar && (
-                                  <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[8px] font-bold uppercase text-amber-400">
+                                  <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[11px] font-bold uppercase text-amber-400">
                                     Renovar
                                   </span>
                                 )}
@@ -2969,7 +2969,7 @@ function DetalhesMedicoContent() {
 
                     {medicamentosVinculados.length >
                       3 && (
-                      <p className="pt-1 text-center text-[10px] text-ink-muted">
+                      <p className="pt-1 text-center text-[11px] text-ink-muted">
                         E mais{" "}
                         {medicamentosVinculados.length -
                           3}{" "}

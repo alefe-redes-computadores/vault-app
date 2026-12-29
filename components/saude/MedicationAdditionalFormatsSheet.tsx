@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import {useModalGuard} from "@/hooks/useModalGuard";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, X } from "lucide-react";
 import { MEDICATION_ADDITIONAL_FORMATS } from "@/lib/medications/form-presentation";
@@ -18,33 +19,7 @@ type Props = {
 export function MedicationAdditionalFormatsSheet({ open, selectedFormat, onSelect, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => closeRef.current?.focus());
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" && event.key !== "Tab") return;
-      if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onCloseRef.current(); return; }
-      if (event.key !== "Tab") return;
-      const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? []);
-      if (!elements.length) return;
-      const first = elements[0], last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("keydown", escape);
-      window.cancelAnimationFrame(frame);
-      document.body.style.overflow = previousOverflow;
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, [open]);
+  useModalGuard({open,dialogRef,onClose,initialFocus:()=>closeRef.current?.focus({preventScroll:true})});
 
   return (
     <AnimatePresence>
@@ -63,6 +38,7 @@ export function MedicationAdditionalFormatsSheet({ open, selectedFormat, onSelec
           <motion.section
             ref={dialogRef}
             key="format-dialog"
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="vault-medication-formats-title"

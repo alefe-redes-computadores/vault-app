@@ -1,6 +1,7 @@
 import {
   brainV5IsSnoozed,
-  brainV5Journeys,
+  resolveBrainV5Journeys,
+  type BrainV5Grouping,
   brainV5Lane,
   brainV5PriorityReason,
   brainV5ProtectsCondition,
@@ -55,8 +56,8 @@ function focusReason(item: BrainV5Alert, momentum: BrainMomentum): string {
  * clinical priority first, then prefers a different domain before repeating one.
  * It never hides records from the full Central and never changes clinical data.
  */
-export function buildBrainPortfolio(items: readonly BrainV5Alert[], focusLimit = 3): BrainPortfolio {
-  const journeys = brainV5Journeys([...items]);
+export function buildBrainPortfolio(items: readonly BrainV5Alert[], focusLimit = 3, grouped?: BrainV5Grouping): BrainPortfolio {
+  const journeys = resolveBrainV5Journeys(items,grouped);
   const visible = journeys.filter(item => !brainV5IsSnoozed(item.primary));
   const scheduled = journeys.length - visible.length;
   const candidates = [...visible].sort((a, b) =>

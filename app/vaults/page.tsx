@@ -184,7 +184,7 @@ export default function VaultsPage() {
         <ListPageHeader
           title="Meus cofres"
           subtitle="Compartilhe documentos com família, médicos e cuidadores"
-          badgeLabel="Vault"
+          badgeLabel="ONE VAULT"
           badgeColor="text-ice/90"
           icon={
             <Lock size={14} />

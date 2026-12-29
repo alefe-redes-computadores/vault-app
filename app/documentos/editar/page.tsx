@@ -1,5 +1,9 @@
 // app/documentos/editar/page.tsx
 "use client";
+import {useSimilarDocumentReview} from "@/hooks/useSimilarDocumentReview";
+import {SimilarDocumentReviewSheet} from "@/components/documents/SimilarDocumentReviewSheet";
+import {loadScopedSimilarDocument} from "@/lib/health-documents/load-similar-document-detail";
+import {DocumentReviewCancelled} from "@/lib/health-documents/similar-document-review";
 
 import {
   useEffect,
@@ -60,6 +64,7 @@ import {
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CustomDatePicker } from "@/components/DatePicker";
 import { TextArea } from "@/components/ui/TextArea";
 import { PageTransition } from "@/components/PageTransition";
 import { SelectionModal } from "@/components/SelectionModal";
@@ -439,7 +444,7 @@ export default function EditarDocumentoPage() {
     useToast();
 
   const {
-    updateDocument,
+    updateDocument,activePersonId,
   } =
     useDocumentActions();
 
@@ -460,6 +465,7 @@ export default function EditarDocumentoPage() {
     document: doc,
     isLoading: isDossierLoading,
   } = useGeneralDocumentFormDossier(id);
+  const similarity=useSimilarDocumentReview(user?.id,activePersonId,id);
 
   const fileInputRef =
     useRef<HTMLInputElement>(
@@ -1633,12 +1639,16 @@ export default function EditarDocumentoPage() {
          * Novos arquivos são enviados primeiro.
          * Assim URLs blob nunca chegam ao repository.
          */
+        if(!user?.id||user.id!==doc.user_id||activePersonId!==doc.person_id||id!==doc.id)throw new DocumentReviewCancelled();
+        const reviewed=await similarity.review({...doc,category_id:formData.category_id,type:formData.type,title:formData.title.trim(),metadata:{...formData.metadata},attachments:formData.attachments});
+        reviewed.assertCurrent();
         const uploadResult =
           await uploadPendingAttachments();
 
         uploadedUrls =
           uploadResult.uploadedUrls;
 
+        reviewed.assertCurrent();
         await updateDocument(
           id,
           {
@@ -1665,11 +1675,12 @@ export default function EditarDocumentoPage() {
 
             attachments:
               uploadResult.attachments,
-          }
+          },{...reviewed,id,revision:doc.updated_at}
         );
 
         updateCommitted =
           true;
+        reviewed.assertCurrent();
 
         /*
          * Depois que o repository concluiu o commit,
@@ -1720,6 +1731,7 @@ export default function EditarDocumentoPage() {
           );
         }
 
+        if(error instanceof DocumentReviewCancelled)return;
         console.error("Falha na atualização do documento.");
 
         trigger(
@@ -1761,7 +1773,7 @@ export default function EditarDocumentoPage() {
             </div>
           </header>
 
-          <div className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-28 sm:px-5 sm:pt-6">
+          <div className="mx-auto max-w-3xl space-y-5 px-4 pt-5 pb-6 sm:px-5 sm:pt-6">
             <div className="h-20 animate-pulse rounded-[22px] bg-surface" />
 
             <div className="h-40 animate-pulse rounded-[24px] bg-surface" />
@@ -1986,6 +1998,20 @@ export default function EditarDocumentoPage() {
       );
     }
 
+    if (field.type === "date") {
+      return (
+        <CustomDatePicker
+          key={field.key}
+          label={field.label}
+          required={field.required}
+          clearable
+          value={getMetadataString(formData.metadata,field.key)}
+          onChange={date=>handleMetadataChange(field.key,date)}
+          error={errors[field.key]}
+        />
+      );
+    }
+
     return (
       <Input
         key={
@@ -1994,12 +2020,7 @@ export default function EditarDocumentoPage() {
         label={
           label
         }
-        type={
-          field.type ===
-          "date"
-            ? "date"
-            : "text"
-        }
+        type="text"
         value={getMetadataString(
           formData.metadata,
           field.key
@@ -2954,6 +2975,12 @@ export default function EditarDocumentoPage() {
           ) =>
             item.label
           }
+        />
+        <SimilarDocumentReviewSheet editing
+          candidates={similarity.candidates}
+          onDecision={similarity.decide}
+          scopeKey={`${user?.id ?? ""}:${activePersonId ?? ""}`}
+          loadExisting={(candidateId) => loadScopedSimilarDocument(candidateId, user?.id, activePersonId)}
         />
       </main>
     </PageTransition>

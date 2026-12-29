@@ -41,3 +41,11 @@ export function runPullReadWithDeadline<T>(read: (signal: AbortSignal) => Promis
 export function runSyncWriteWithDeadline<T>(write: (signal: AbortSignal) => PromiseLike<T>, timeoutMs = 30_000): Promise<T> {
   return runRequestWithDeadline(write, timeoutMs, cause => new SyncWriteDeadlineError(cause));
 }
+
+/** Only emitted at the settled end of an authenticated pull, after its
+ * session guard. Not a grant to send arbitrary pending changes. */
+export class VerifiedPullIncompleteError extends Error {
+ constructor(readonly reason:'tables'|'deadline'|'vital'){
+  super(reason==='deadline'?'Tempo limite de leitura da sincronização atingido.':'Leitura da nuvem incompleta; registros locais preservados.');
+ }
+}

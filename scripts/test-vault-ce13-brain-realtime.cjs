@@ -1,10 +1,10 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),ts=require("typescript");
 const read=p=>fs.readFileSync(p,"utf8");
 const cache=new Map();
-function load(p){
- if(cache.has(p))return cache.get(p);
- const exports={};cache.set(p,exports);
- const source=ts.transpileModule(read(p),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+function load(p,override){
+ if(override===undefined&&cache.has(p))return cache.get(p);
+ const exports={};if(override===undefined)cache.set(p,exports);
+ const source=ts.transpileModule(override===undefined?read(p):override,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  new Function("exports","require",source)(exports,name=>{
    if(name==="./priority")return {healthPriorityPresentation:()=>({label:"Synthetic"})};
    if(name==="@/lib/dose-slot-authority")return {classifyDoseRealization:row=>row.tomado_em?{state:"taken",confirmedAt:row.tomado_em}:{state:"unknown"}};
@@ -128,4 +128,53 @@ assert(feedback.includes("!shared&&user?.id?readScopedBrainV5Settings(user.id):u
 assert(engine.includes("useHealthExperienceFeedback(activePersonId, insights,options.sharedBrainSettings)"));
 assert(provider.includes("[value.context,value.careCommand,value.isLoading,userId,activePersonId,events,rehab]"));
 assert(engine.includes("return useMemo(()=>({"));
+// LF05: use the real existing grouping once for both read surfaces and the
+// decision/calibration projections. Retain the unshared functions as the oracle.
+const portfolioModule=load("lib/health-intelligence/brain-portfolio.ts"),calibrationModule=load("lib/health-intelligence/brain-calibration.ts");
+const sharedFixture=rankedFixture.concat(pairRows);
+const serialized=JSON.stringify(sharedFixture);
+function readTogether(input,grouped=v5.groupBrainV5Snapshot(input)){
+ return {journeys:v5.resolveBrainV5Journeys(input,grouped),brief:v5.brainV5DecisionBrief(input,grouped),portfolio:portfolioModule.buildBrainPortfolio(input,3,grouped),calibration:calibrationModule.calibrateBrain(input,new Date(t2),grouped)};
+}
+function readSeparately(input){
+ return {journeys:v5.brainV5Journeys(input),brief:v5.brainV5DecisionBrief(input),portfolio:portfolioModule.buildBrainPortfolio(input),calibration:calibrationModule.calibrateBrain(input,new Date(t2))};
+}
+assert.deepEqual(readTogether(sharedFixture),readSeparately(sharedFixture));
+const changedFixture=sharedFixture.map((item,index)=>index===0?{...item,state:"resolved"}:item);
+assert.deepEqual(readTogether(changedFixture),readSeparately(changedFixture));
+const oldGrouping=v5.groupBrainV5Snapshot(sharedFixture);
+assert.equal(v5.resolveBrainV5Journeys(sharedFixture,oldGrouping),oldGrouping.journeys,"exact immutable snapshot reuses grouping");
+assert.deepEqual(readTogether(changedFixture,oldGrouping),readSeparately(changedFixture),"stale snapshot group refused");
+const foreignFixture=sharedFixture.map(item=>({...item,key:"foreign:"+item.key,person_id:"foreign"}));
+assert.deepEqual(readTogether(foreignFixture,oldGrouping),readSeparately(foreignFixture),"foreign group refused");
+assert.notEqual(v5.resolveBrainV5Journeys(foreignFixture,oldGrouping),oldGrouping.journeys);
+const groupSource=read("lib/health-intelligence/brain-v5.ts");
+const guard="return grouped?.records===records ? grouped.journeys : brainV5Journeys(records);";
+assert.equal(groupSource.split(guard).length,2,"snapshot identity mutation anchor");
+const unsafe=load("lib/health-intelligence/brain-v5.ts",groupSource.replace(guard,"return grouped ? grouped.journeys : brainV5Journeys(records);"));
+function foreignInvariant(resolve){assert.deepEqual(resolve(foreignFixture,oldGrouping),v5.brainV5Journeys(foreignFixture),"foreign snapshot must not reuse group");}
+foreignInvariant(v5.resolveBrainV5Journeys);
+let rejected=false;try{foreignInvariant(unsafe.resolveBrainV5Journeys);}catch(e){assert.match(e.message,/foreign snapshot must not reuse group/);rejected=true;}
+assert(rejected,"deliberate stale/foreign grouping mutation rejected");
+const optionalClock={...optionalPrimary,key:"clock",snoozed_until:"2026-12-06T12:00:01.000Z",snapshot:{...optionalPrimary.snapshot,entidade_id:"clock",entidade_ids:["clock"]}};
+const clockRows=[optionalClock],clockGroup=v5.groupBrainV5Snapshot(clockRows);
+const NativeDate=Date;
+try{
+ for(const [instant,expected] of [[now,0],[now+2000,1]]){
+  global.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};
+  assert.equal(v5.brainV5DecisionBrief(clockRows,clockGroup).total,expected,"shared grouping preserves snooze expiry");
+  assert.deepEqual(readTogether(clockRows,clockGroup),readSeparately(clockRows));
+ }
+}finally{global.Date=NativeDate;}
+assert.deepEqual(readTogether([]),readSeparately([]));
+assert.equal(JSON.stringify(sharedFixture),serialized,"shared read projection does not mutate ledger");
+assert(provider.includes("groupBrainV5Snapshot(records),[records,scopeKey]")&&hook.includes("const grouping = ledger.grouping")&&pulse.includes("const grouping=ledger.grouping"));
+// Paired measurements are evidence only until a matched baseline budget is approved.
+const benchRows=Array.from({length:1000},(_,i)=>{const row=sharedFixture[i%sharedFixture.length];return {...row,key:"bench-"+i,snapshot:{...row.snapshot,entidade_id:"entity-"+(i%350),entidade_ids:undefined}};});
+assert.deepEqual(readTogether(benchRows),readSeparately(benchRows));
+const samples={separate:[],shared:[]};const measure=(name,run)=>{const start=process.hrtime.bigint();run(benchRows);samples[name].push(Number(process.hrtime.bigint()-start)/1e6);};
+for(let i=0;i<12;i++){if(i%2){measure("shared",readTogether);measure("separate",readSeparately);}else{measure("separate",readSeparately);measure("shared",readTogether);}}
+const percentiles=rows=>{const sorted=[...rows].sort((a,b)=>a-b);return {n:rows.length,p50:sorted[Math.ceil(rows.length*.5)-1],p95:sorted[Math.ceil(rows.length*.95)-1]};};
+console.log("LF05_GROUPING_SYNTHETIC",JSON.stringify({records:benchRows.length,separate:percentiles(samples.separate),shared:percentiles(samples.shared),samples}));
+console.log("LF05 shared grouping equivalence: real Brain projections, stable/changed/empty snapshots, time expiry and rejected foreign-group mutation PASS");
 console.log("CE13 synthetic ledger, shared authority, grouping and clock contracts PASS");

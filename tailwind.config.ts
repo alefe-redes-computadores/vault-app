@@ -2,7 +2,7 @@ import type { Config } from "tailwindcss";
 
 const config: Config = {
   darkMode: "class",
-  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
@@ -19,6 +19,7 @@ const config: Config = {
         },
         ink: {
           primary: "rgb(var(--text-ink-primary) / <alpha-value>)",
+          secondary: "rgb(var(--text-ink-secondary) / <alpha-value>)",
           muted: "rgb(var(--text-ink-muted) / <alpha-value>)",
           faint: "rgb(var(--text-ink-faint) / <alpha-value>)",
         },
@@ -29,10 +30,11 @@ const config: Config = {
           dark: "#3E566B",
         },
         ice: {
-          DEFAULT: "#2FE3C9",
-          soft: "#7DD3FC",
+          DEFAULT: "rgb(var(--ice-rgb) / <alpha-value>)",
+          soft: "rgb(var(--ice-soft-rgb) / <alpha-value>)",
         },
-        coral: "#E8735C",
+        coral: "rgb(var(--coral-rgb) / <alpha-value>)",
+        warm: "rgb(var(--amber-rgb) / <alpha-value>)",
       },
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],

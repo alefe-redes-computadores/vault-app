@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { withReturnTarget } from "@/lib/navigation/return-context";
 import { useExperiencePreferences } from "@/components/ExperiencePreferencesProvider";
 import {
   Activity,
@@ -80,10 +81,10 @@ export function HomeMedicationAccess({onNavigate:go,viva=true}:{onNavigate:(href
  return <button
                 type="button" id="home-acessos-medicamentos"
                 onClick={() => go("/saude/medicamentos")}
-                className={`group flex ${viva ? "h-auto self-start" : "h-full"} min-h-[76px] w-full min-w-0 items-center gap-2 rounded-[18px] border border-emerald-300/25 bg-emerald-300/[.06] px-2.5 py-2.5 text-left touch-manipulation shadow-sm transition-colors hover:bg-surface-raised motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300`}
+                className={`group flex ${viva ? "h-auto self-start" : "h-full"} min-h-[76px] w-full min-w-0 items-center gap-2 rounded-[18px] border border-amber-400/25 bg-amber-400/[.06] px-2.5 py-2.5 text-left touch-manipulation shadow-sm transition-colors hover:bg-surface-raised motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300`}
               >
                 <span
-                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-300/10 text-emerald-300"
+                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-400/10 text-amber-300"
                   aria-hidden="true"
                 >
                   <Pill size={17} />
@@ -98,7 +99,7 @@ export function HomeMedicationAccess({onNavigate:go,viva=true}:{onNavigate:(href
                 </span>
                 <ChevronRight
                   size={15}
-                  className="shrink-0 text-emerald-200"
+                  className="shrink-0 text-amber-200"
                   aria-hidden="true"
                 />
               </button>;
@@ -113,7 +114,11 @@ export function HomeCommandCenter({
   viva,
   medicationAccessAlreadyShown = false,
 }: Props) {
-  const router = useRouter();
+  const rawRouter = useRouter();
+  const router = {
+    ...rawRouter,
+    push: (href: string) => rawRouter.push(withReturnTarget(href, "/")),
+  };
   const { trigger } = useHapticFeedback();
   const go = (path: string) => {
     trigger("vibrate");
@@ -136,7 +141,7 @@ export function HomeCommandCenter({
               <h2 className="font-display text-sm font-semibold text-ink-primary">
                 Saúde e rotina
               </h2>
-              <p className="mt-0.5 text-[10px] text-ink-muted">
+              <p className="mt-0.5 text-[11px] text-ink-muted">
                 Ações principais primeiro; demais áreas sob demanda
               </p>
             </div>
@@ -189,7 +194,7 @@ export function HomeCommandCenter({
                   <strong className="block text-xs font-bold text-ink-primary">
                     Retiradas e fornecimento
                   </strong>
-                  <span className="block text-[10px] font-normal text-ink-muted">
+                  <span className="block text-[11px] font-normal text-ink-muted">
                     Agenda SUS, processos e documentos
                   </span>
                 </span>
@@ -224,7 +229,7 @@ export function HomeCommandCenter({
               <strong className="block text-xs text-ink-primary">
                 Apoio humano e plano pessoal
               </strong>
-              <span className="block text-[10px] text-ink-muted">
+              <span className="block text-[11px] text-ink-muted">
                 Contatos escolhidos, CVV 188 e SAMU 192
               </span>
             </span>
@@ -237,7 +242,7 @@ export function HomeCommandCenter({
               title="Outras áreas de saúde"
               description="Consultas, exames, registros, hidratação e segurança"
               icon={<Layers3 size={18} />}
-              iconClassName="text-violet-300"
+              iconClassName="text-emerald-300"
             >
               {() => (
                 <div className="grid min-w-0 grid-cols-2 gap-2.5">
@@ -247,7 +252,7 @@ export function HomeCommandCenter({
                     description="Vacinas e histórico"
                     path="/saude/central-m144?return_to=%2F"
                     Icon={Syringe}
-                    tone="border-violet-400/20 bg-violet-400/[0.06] text-violet-300"
+                    tone="border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-300"
                     onNavigate={(path) =>
                       onOpenOccurrences ? onOpenOccurrences() : go(path)
                     }
@@ -268,7 +273,7 @@ export function HomeCommandCenter({
                     description="Procedimentos"
                     path="/saude/cirurgias"
                     Icon={Syringe}
-                    tone="border-violet-400/20 bg-violet-400/[0.06] text-violet-300"
+                    tone="border-rose-400/20 bg-rose-400/[0.06] text-rose-300"
                     onNavigate={go}
                   />
                 </div>

@@ -787,7 +787,7 @@ export default function NovoCidPage() {
 
             <div className="min-w-0 flex-1">
               <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-violet-400">
-                Vault
+                ONE VAULT
               </p>
 
               <h1 className="truncate font-display text-xl font-semibold text-ink-primary">

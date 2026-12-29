@@ -39,6 +39,9 @@ import {
 import {
   useToast,
 } from "@/components/ToastProvider";
+import { useVaultSyncRuntime } from "@/lib/sync/runtime-status";
+import { getPullFailureMessage } from "@/lib/sync/diagnostics";
+import { describeSyncAuthority } from "@/lib/sync/presentation-m103";
 
 interface SyncStatusProps {
   showLabel?: boolean;
@@ -100,8 +103,10 @@ export function SyncStatus({
     }
     return { pending, failed };
   }, []) ?? { pending: 0, failed: 0 };
-  const pendingCount = queueSummary.pending;
-  const failedCount = queueSummary.failed;
+  const syncRuntime = useVaultSyncRuntime();
+  const pullIssue = getPullFailureMessage();
+  const queueKnown = queueSummary !== undefined;
+  const { pending: pendingCount, failed: failedCount } = queueSummary ?? { pending: 0, failed: 0 };
 
   useEffect(
     () => {
@@ -315,8 +320,20 @@ export function SyncStatus({
     syncStatus ===
       "syncing";
 
+  const authority = describeSyncAuthority({
+    online: isOnline,
+    queueKnown,
+    phase: syncStatus === "syncing" ? "pushing" : syncStatus === "error" ? "error" : syncRuntime.phase,
+    pending: pendingCount,
+    failed: failedCount,
+    pullIssue,
+    runtimeError: syncRuntime.error,
+    lastSyncedAt: syncRuntime.lastSyncedAt,
+    isProcessing: syncing,
+  });
+
   const statusIcon =
-    syncing
+    authority.state === "syncing"
       ? (
           <Loader2
             size={
@@ -325,9 +342,7 @@ export function SyncStatus({
             className="animate-spin text-ice"
           />
         )
-      : hasFailed ||
-          syncStatus ===
-            "error"
+      : authority.state === "error"
         ? (
             <AlertCircle
               size={
@@ -337,7 +352,7 @@ export function SyncStatus({
             />
           )
         : syncStatus ===
-            "success"
+            "success" || authority.state === "synced"
           ? (
               <CheckCircle
                 size={
@@ -346,7 +361,7 @@ export function SyncStatus({
                 className="text-emerald-400"
               />
             )
-          : hasPending
+          : authority.state === "pending"
             ? (
                 <span className="relative flex h-2.5 w-2.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ice opacity-60" />
@@ -354,20 +369,18 @@ export function SyncStatus({
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-ice" />
                 </span>
               )
-            : (
-                <span className="glow-ice relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
-              );
+            : authority.state === "offline" || authority.state === "unknown"
+              ? (
+                  <RefreshCw
+                    size={14}
+                    className="text-ink-muted"
+                  />
+                )
+              : (
+                  <span className="glow-ice relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
+                );
 
-  const label =
-    !isOnline
-      ? "Offline"
-      : syncing
-        ? "Sincronizando..."
-        : hasFailed
-          ? `${failedCount} com erro`
-          : hasPending
-            ? `${pendingCount} pendente${pendingCount === 1 ? "" : "s"}`
-            : "Sincronizado";
+  const label = authority.shortLabel;
 
   return (
     <div

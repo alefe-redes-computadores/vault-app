@@ -1,6 +1,8 @@
 // app/saude/documentos/detalhes/page.tsx
 "use client";
-import {clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
+import {operationFeedback} from "@/lib/user-operation-feedback";
+import {attachmentCanonicalFilename,attachmentUiLabel,clinicalAttachmentDisplayName,contextualAttachmentName} from "@/lib/health-documents/attachment-presentation-names";
+import { VaultAttachmentViewer, type VaultViewerItem } from "@/components/documents/VaultAttachmentViewer";
 import {documentsRepository} from "@/lib/repositories/documents";
 import {useRef} from "react";
 import { ContextualHealthIntelligence } from "@/components/vault-intelligence/ContextualHealthIntelligence";
@@ -39,6 +41,7 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  Eye,
   FileHeart,
   FileOutput,
   FileText,
@@ -128,9 +131,6 @@ import {
   getDaysUntil,
 } from "@/lib/health-utils";
 
-import {
-  cancelDocumentExpiryNotification,
-} from "@/lib/notifications";
 
 import {
   DOCUMENT_FIELDS,
@@ -630,6 +630,7 @@ function DocumentoSaudeDetalhesContent() {
 
   const {
     activePersonId,
+    persons,
   } =
     useActivePersonId();
 
@@ -637,6 +638,8 @@ function DocumentoSaudeDetalhesContent() {
     useDocument(
       id
     );
+  const activePerson = persons.find((p) => p.id === (document?.person_id || activePersonId));
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const {
     deleteDocument,
@@ -1832,19 +1835,11 @@ function DocumentoSaudeDetalhesContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DocumentoDetalhes] Erro ao favoritar:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Não foi possível atualizar o favorito.",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível atualizar o favorito"),"error");
       } finally {
         setFavoriting(
           false
@@ -1865,34 +1860,14 @@ function DocumentoSaudeDetalhesContent() {
         true
       );
 
-      const documentId =
-        document.id;
-
-      const wasPrescription =
-        document.type ===
-        "receita";
+      const documentId=document.id;
 
       try {
         await deleteDocument(
           documentId
         );
 
-        if (
-          wasPrescription
-        ) {
-          try {
-            await cancelDocumentExpiryNotification(
-              documentId
-            );
-          } catch (
-            notificationError
-          ) {
-            console.warn(
-              "[DocumentoDetalhes] Documento excluído, mas a notificação de validade não pôde ser cancelada:",
-              notificationError
-            );
-          }
-        }
+        // The repository owns post-commit reminder reconciliation.
 
         trigger(
           "success"
@@ -1907,19 +1882,11 @@ function DocumentoSaudeDetalhesContent() {
       } catch (
         error
       ) {
-        console.error(
-          "[DocumentoDetalhes] Erro ao excluir:",
-          error
-        );
-
         trigger(
           "error"
         );
 
-        showToast(
-          "Não foi possível excluir o documento.",
-          "error"
-        );
+        showToast(operationFeedback(error,"Não foi possível excluir o documento"),"error");
       } finally {
         setDeleting(
           false
@@ -2074,7 +2041,7 @@ function DocumentoSaudeDetalhesContent() {
                     className="text-emerald-400"
                   />
 
-                  <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-emerald-400">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-emerald-400">
                     Acervo Clínico
                   </p>
                 </div>
@@ -2119,7 +2086,7 @@ function DocumentoSaudeDetalhesContent() {
         </header>
 
         <section className="mx-auto max-w-3xl space-y-4 px-5 pt-5">
-          <ClinicalSectionNav label="Áreas do documento clínico" items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.some(item=>!isDateField(fields,item.key))?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.filter(item=>!isDateField(fields,item.key)).length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
+          <ClinicalSectionNav label="Áreas do documento clínico" density="compact" priorityCount={4} items={[{id:"documento-saude-visao",label:"Visão geral",icon:<FileHeart size={14}/>},...(clinicalEntity?[{id:"documento-saude-vinculo",label:"Vínculo",icon:<Link2 size={14}/>}]:[]),...(metadataItems.some(item=>!isDateField(fields,item.key))?[{id:"documento-saude-dados",label:"Dados",icon:<Tag size={14}/>,badge:metadataItems.filter(item=>!isDateField(fields,item.key)).length}]:[]),{id:"documento-saude-arquivos",label:"Arquivos",icon:<Paperclip size={14}/>,badge:attachments.length},{id:"documento-saude-registro",label:"Registro",icon:<Calendar size={14}/>}]} />
           <span id="documento-saude-visao" className="block scroll-mt-24" aria-hidden="true"/>
           <motion.div
             initial={{
@@ -2150,7 +2117,7 @@ function DocumentoSaudeDetalhesContent() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-400">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-emerald-400">
                   {
                     typeLabel
                   }
@@ -2171,13 +2138,13 @@ function DocumentoSaudeDetalhesContent() {
                 )}
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <span className="rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[10px] font-medium text-ink-muted">
+                  <span className="rounded-full border border-surface-border/50 bg-surface-raised px-2.5 py-1 text-[11px] font-medium text-ink-muted">
                     Saúde
                   </span>
 
                   {attachments.length >
                     0 && (
-                    <span className="flex items-center gap-1 rounded-full border border-ice/20 bg-ice/8 px-2.5 py-1 text-[10px] font-medium text-ice">
+                    <span className="flex items-center gap-1 rounded-full border border-ice/20 bg-ice/8 px-2.5 py-1 text-[11px] font-medium text-ice">
                       <Paperclip
                         size={
                           10
@@ -2196,7 +2163,7 @@ function DocumentoSaudeDetalhesContent() {
                   )}
 
                   {document.is_favorite && (
-                    <span className="flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/8 px-2.5 py-1 text-[10px] font-medium text-amber-300">
+                    <span className="flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/8 px-2.5 py-1 text-[11px] font-medium text-amber-300">
                       <Star
                         size={
                           10
@@ -2254,7 +2221,7 @@ function DocumentoSaudeDetalhesContent() {
                   className="text-violet-300"
                 />
 
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-violet-300">
+                <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-violet-300">
                   Vínculo no Acervo Clínico
                 </p>
               </div>
@@ -2354,7 +2321,7 @@ function DocumentoSaudeDetalhesContent() {
                 </p>
               </div>
 
-              <span className="rounded-full bg-surface-raised px-2.5 py-1 font-mono text-[10px] text-ink-muted">
+              <span className="rounded-full bg-surface-raised px-2.5 py-1 font-mono text-[11px] text-ink-muted">
                 {
                   attachments.length
                 }
@@ -2380,7 +2347,8 @@ function DocumentoSaudeDetalhesContent() {
               <div className="space-y-3">
                 {attachments.map(
                   (
-                    attachment
+                    attachment,
+                    index
                   ) => {
                     const isImage =
                       attachment.type ===
@@ -2417,7 +2385,7 @@ function DocumentoSaudeDetalhesContent() {
                               }
                             </p>
 
-                            <p className="mt-1 text-[10px] text-amber-300">
+                            <p className="mt-1 text-[11px] text-amber-300">
                               Endereço do arquivo inválido
                             </p>
                           </div>
@@ -2426,22 +2394,20 @@ function DocumentoSaudeDetalhesContent() {
                     }
 
                     return (
-                      <a
+                      <button
                         key={
                           attachment.id
                         }
-                        href={
-                          safeUrl
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        type="button"
                         onClick={
-                          () =>
+                          () => {
                             trigger(
                               "vibrate"
-                            )
+                            );
+                            setViewerIndex(index);
+                          }
                         }
-                        className="group flex items-center gap-3 rounded-[20px] border border-surface-border/40 bg-surface-raised/55 p-3 transition-all hover:border-ice/30 active:scale-[0.99]"
+                        className="group flex w-full items-center gap-3 rounded-[20px] border border-surface-border/40 bg-surface-raised/55 p-3 text-left transition-all hover:border-ice/30 active:scale-[0.99]"
                       >
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-surface-border/40 bg-surface">
                           {isImage ? (
@@ -2450,7 +2416,7 @@ function DocumentoSaudeDetalhesContent() {
                                 safeUrl
                               }
                               alt={
-                                clinicalAttachmentDisplayName(attachment)
+                                attachmentUiLabel(attachment, document)
                               }
                               loading="lazy"
                               className="h-full w-full object-cover"
@@ -2468,11 +2434,11 @@ function DocumentoSaudeDetalhesContent() {
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-semibold leading-snug text-ink-primary">
                             {
-                              clinicalAttachmentDisplayName(attachment)
+                              attachmentUiLabel(attachment, document)
                             }
                           </p>
 
-                          <p className="mt-1 text-[10px] uppercase tracking-wider text-ink-faint">
+                          <p className="mt-1 text-[11px] uppercase tracking-wider text-ink-faint">
                             {isImage
                               ? "Imagem"
                               : "PDF"}
@@ -2480,13 +2446,13 @@ function DocumentoSaudeDetalhesContent() {
                           {attachment.display_name&&<p className="mt-1 break-words text-xs text-ink-muted">Original: {attachment.original_name??attachment.name}</p>}
                         </div>
 
-                        <ExternalLink
+                        <Eye
                           size={
-                            15
+                            16
                           }
                           className="shrink-0 text-ink-muted transition-colors group-hover:text-ice"
                         />
-                      </a>
+                      </button>
                     );
                   }
                 )}
@@ -2521,7 +2487,7 @@ function DocumentoSaudeDetalhesContent() {
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
                             {
                               item.label
                             }
@@ -2549,7 +2515,7 @@ function DocumentoSaudeDetalhesContent() {
                   UserRound
                 }
                 label="Proprietário clínico"
-                value="Pessoa ativa"
+                value={activePerson?.name || "Não identificado"}
               />
 
               {createdAt && (
@@ -2633,6 +2599,24 @@ function DocumentoSaudeDetalhesContent() {
           </section>
         </section>
 
+        <VaultAttachmentViewer
+          open={viewerIndex !== null}
+          initialIndex={viewerIndex ?? 0}
+          onClose={() => setViewerIndex(null)}
+          items={attachments
+            .map((att): VaultViewerItem | null => {
+              const safeUrl = getSafeAttachmentUrl(att.url);
+              if (!safeUrl) return null;
+              return {
+                id: att.id,
+                label: attachmentUiLabel(att, document),
+                filename: attachmentCanonicalFilename(att, document),
+                url: safeUrl,
+                mimeType: att.type === "pdf" ? "application/pdf" : undefined,
+              };
+            })
+            .filter((item): item is VaultViewerItem => item !== null)}
+        />
         <BottomSheet
           isOpen={
             deleteOpen
@@ -2676,7 +2660,7 @@ function DocumentoSaudeDetalhesContent() {
                 }
               </p>
 
-              <p className="mt-1 text-[10px] text-ink-muted">
+              <p className="mt-1 text-[11px] text-ink-muted">
                 {
                   typeLabel
                 }
@@ -2760,7 +2744,7 @@ function InfoRow({
       </div>
 
       <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-wide text-ink-faint">
+        <p className="text-[11px] uppercase tracking-wide text-ink-faint">
           {
             label
           }

@@ -12,18 +12,18 @@ import {useExperiencePreferences} from "@/components/ExperiencePreferencesProvid
 import {useVaultDiscoveryPreferences} from "@/hooks/useVaultDiscoveryPreferences";
 import {DiscoveryPreferencesControls} from "./DiscoveryPreferencesControls";
 type Scope={user_id:string;person_id:string};
-const visuals={routine:{Icon:Pill,color:"text-ice"},supply:{Icon:Package,color:"text-emerald-300"},document:{Icon:FileText,color:"text-sky-300"},record:{Icon:HeartPulse,color:"text-emerald-300"},brain:{Icon:BrainCircuit,color:"text-violet-300"}} as const;
-function FeatureIcon({tone}:{tone:DiscoveryTone}){const {Icon,color}=visuals[tone];return <span className={"grid size-10 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised "+color}><Icon size={19} aria-hidden="true"/></span>}
+const visuals={routine:{Icon:Pill,color:"text-emerald-300"},supply:{Icon:Package,color:"text-emerald-300"},document:{Icon:FileText,color:"text-sky-300"},record:{Icon:HeartPulse,color:"text-emerald-300"},brain:{Icon:BrainCircuit,color:"text-violet-300"}} as const;
+function FeatureIcon({tone}:{tone:DiscoveryTone}){const {Icon,color}=visuals[tone];return <span className={"grid size-9 shrink-0 place-items-center rounded-xl border border-surface-border bg-surface-raised "+color}><Icon size={17} aria-hidden="true"/></span>}
 function Opportunity({item,scope,onNavigate,compact=false}:{item:FeatureOpportunity;scope:Scope;onNavigate:(href:string)=>void;compact?:boolean}){
  const state=useCareOpportunityDismissal(scope,item.signature,item.id);
  return state.ready&&!state.dismissed?<OpportunityCard item={item} onNavigate={onNavigate} onDismiss={state.dismiss} compact={compact}/>:null;
 }
 function OpportunityCard({item,onNavigate,onDismiss,compact=false}:{item:FeatureOpportunity;onNavigate:(href:string)=>void;onDismiss:()=>void;compact?:boolean}){
  const {trigger}=useHapticFeedback();
- return <article className="rounded-[18px] border border-violet-400/20 bg-surface p-3" data-feature-opportunity={item.id}>
-  <div className="flex items-start gap-3"><FeatureIcon tone={item.tone}/><div className="min-w-0 flex-1"><p className="flex items-center gap-1 text-[10px] font-semibold text-violet-300"><BrainCircuit size={12} aria-hidden="true"/> Oportunidade</p><h3 className="mt-1 break-words text-sm font-semibold">{item.label}</h3></div></div>
-  {compact?<p className="mt-2 text-xs leading-relaxed text-ink-muted">{item.reason}</p>:<details className="mt-2 text-xs text-ink-muted"><summary className="min-h-11 cursor-pointer py-3">Por que estou vendo isso?</summary><p className="pb-2 leading-relaxed">{item.reason}</p></details>}
-  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-surface-border pt-2"><button type="button" onClick={()=>{trigger("light");onNavigate(item.href)}} className="flex min-h-11 flex-1 items-center justify-between gap-2 rounded-xl bg-surface-raised px-3 text-left text-xs font-semibold text-ink-primary">Consultar<ChevronRight size={16}/></button><button type="button" onClick={()=>{trigger("light");onDismiss()}} className="min-h-11 rounded-xl px-3 text-xs text-ink-muted">Agora não</button></div>
+ return <article className="rounded-xl border border-surface-border bg-surface px-3 py-2" data-feature-opportunity={item.id}>
+  <div className="flex items-center gap-2.5"><FeatureIcon tone={item.tone}/><button type="button" onClick={()=>{trigger("light");onNavigate(item.href)}} className="min-w-0 flex-1 text-left"><span className="flex items-center gap-1.5 text-[10px] font-semibold text-violet-300"><BrainCircuit size={11} aria-hidden="true"/>Oportunidade{item.entityName?<span className="truncate font-normal text-ink-secondary">· {item.entityName}</span>:null}</span><h3 className="mt-0.5 truncate text-xs font-semibold text-ink-primary">{item.label}</h3></button><ChevronRight size={15} className="shrink-0 text-ink-muted" aria-hidden="true"/></div>
+  <p className={`mt-1 text-[11px] leading-snug text-ink-muted ${compact?"line-clamp-2":"line-clamp-2"}`}>{item.reason}</p>
+  <div className="mt-1.5 flex items-center gap-2 border-t border-surface-border/40 pt-1"><button type="button" onClick={()=>{trigger("light");onNavigate(item.href)}} className="flex min-h-8 flex-1 items-center justify-between gap-2 rounded-lg bg-surface-raised px-2.5 text-left text-[11px] font-semibold text-ink-primary">Consultar<ChevronRight size={13}/></button><button type="button" onClick={()=>{trigger("light");onDismiss()}} className="min-h-8 rounded-lg px-2.5 text-[11px] text-ink-muted">Agora não</button></div>
  </article>;
 }
 export function BrainFeatureDiscovery({context,ready,onNavigate}:{context:HealthInsightContext|null;ready:boolean;onNavigate:(href:string)=>void}){

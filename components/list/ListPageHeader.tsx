@@ -10,6 +10,7 @@ import {
 import { ArrowLeft } from "lucide-react";
 import { useHapticFeedback } from "@/lib/haptics";
 import { safeReturnTarget } from "@/lib/navigation/return-context";
+import { useReturnContext } from "@/hooks/useReturnContext";
 import { getComposeOptions } from "@/lib/navigation/bottom-nav-compose";
 import { ia20P2HeaderOwnsCreate, ia20P2Route } from "@/lib/navigation/ia20-p2-create";
 import { ContextualCreateP2 } from "@/components/list/ContextualCreateP2";
@@ -101,15 +102,19 @@ export function ListPageHeader({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { trigger } = useHapticFeedback();
+  const { backTarget, goBack } = useReturnContext(backUrl || getCanonicalBackUrl(pathname));
   // Android Capacitor export uses trailingSlash: true. Normalize BEFORE resolving creation.
   const p2Options = getComposeOptions(ia20P2Route(pathname), searchParams);
   const p2CreateVisible = !suppressCreate && ia20P2HeaderOwnsCreate(pathname, p2Options.length, searchParams);
 
   const handleBack = () => {
     trigger("vibrate");
-    router.replace(
-      safeReturnTarget(searchParams.get("return_to"), backUrl || getCanonicalBackUrl(pathname))
-    );
+    const explicitReturn = searchParams.get("return_to");
+    if (explicitReturn) {
+      router.replace(safeReturnTarget(explicitReturn, backTarget));
+      return;
+    }
+    goBack();
   };
 
   return (
@@ -118,22 +123,22 @@ export function ListPageHeader({
         sticky top-0 z-30
         border-b border-surface-border/45
         bg-void/90
-        px-3.5 pb-3 pt-3 sm:px-5 sm:pb-4 sm:pt-4
+        px-3.5 pb-2.5 pt-2.5 sm:px-5 sm:pb-3 sm:pt-3
         header-safe-top
         backdrop-blur-xl
         shadow-[0_12px_30px_-24px_rgba(0,0,0,0.95)]
         ${className}
       `}
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2.5 sm:flex-nowrap sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2 sm:flex-nowrap sm:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
           {showBack && (
             <button
               type="button"
               onClick={handleBack}
               aria-label="Voltar"
               title="Voltar para a área anterior"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/70 bg-surface-raised/85 text-ink-primary shadow-sm transition-all hover:border-ice/35 hover:bg-surface-raised active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-surface-border/70 bg-surface-raised/85 text-ink-primary shadow-sm transition-all hover:border-surface-border hover:bg-surface-raised active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70"
             >
               <ArrowLeft size={18} />
             </button>
@@ -171,7 +176,7 @@ export function ListPageHeader({
         </div>
 
         {rightAction && (
-          <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 self-start">
+          <div className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
             {rightAction}
           </div>
         )}
@@ -187,7 +192,7 @@ export function ListPageHeader({
       )}
 
       {children && (
-        <div role="group" aria-label={`Ferramentas de ${title}`} className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+        <div role="group" aria-label={`Ferramentas de ${title}`} className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
           {children}
         </div>
       )}

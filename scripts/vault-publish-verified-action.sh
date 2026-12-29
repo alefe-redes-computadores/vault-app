@@ -25,8 +25,9 @@ fi
 gh api "repos/$REPO/actions/runs/$VAULT_SOURCE_RUN_ID" > "$TMP/run.json"
 gh api "repos/$REPO/actions/runs/$VAULT_SOURCE_RUN_ID/artifacts?per_page=100" > "$TMP/artifacts.json"
 gh api "repos/$REPO/releases/latest" > "$TMP/latest.json"
+gh api "repos/$REPO/actions/runs?head_sha=$VAULT_EXPECTED_SHA&per_page=100" > "$TMP/sha-runs.json"
 node scripts/vault-android-release-policy.cjs check "$TMP/run.json" "$TMP/artifacts.json" "$TMP/latest.json" \
-  "$VAULT_SOURCE_RUN_ID" "$VAULT_EXPECTED_SHA" "$MAIN" "$VAULT_ALLOW_STALE" "${VAULT_APPROVED_STALE_SHA:-}" > "$TMP/policy.json"
+  "$VAULT_SOURCE_RUN_ID" "$VAULT_EXPECTED_SHA" "$MAIN" "$VAULT_ALLOW_STALE" "${VAULT_APPROVED_STALE_SHA:-}" "$TMP/sha-runs.json" > "$TMP/policy.json"
 field() { node -e 'const d=require(process.argv[1]); const keys=process.argv[2].split("."); let x=d; for(const k of keys)x=x[k]; console.log(x ?? "")' "$TMP/policy.json" "$1"; }
 ARTIFACT_ID="$(field artifactId)"; BUILD="$(field build)"; TAG="$(field tag)"
 ARCHIVE_SHA="$(field archiveSha256)"; LAST_TAG="$(field previous.tag)"

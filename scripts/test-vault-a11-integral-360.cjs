@@ -164,6 +164,37 @@ console.log('VAULT_A11_DIRIGIDO_OK | '+checked+' verificacoes | 2x2 sintetico | 
  eq(legacyFileNameA11('anything','application/pdf',id),id+'.pdf');
  eq(legacyFileNameA11('bad.%2f','',id),id+'.bin');
  const gallery=read('components/UploadGaleriaModal.tsx');
- ok(gallery.includes('await uploadLegacyFile(')&&!gallery.includes('getPublicUrl('),'gallery uses one transport');
+ const transport=read('lib/supabase/storage.ts');
+ const recovery=transport.slice(transport.indexOf('export async function uploadGalleryAttachment('));
+ ok(gallery.includes('await uploadGalleryAttachment(')&&!gallery.includes('getPublicUrl(')&&!gallery.includes('supabase.storage'),'gallery delegates to one shared transport');
+ ok(recovery.includes('await uploadLegacyFile(userId,file,folder,{id,thumbnail})')&&recovery.includes('bucket.download(filePath)')&&!recovery.includes('.upload('),'gallery recovery reuses original upload and exact authenticated read');
  ok(gallery.includes('await assertScope()')&&gallery.includes('uploadLock.current'),'gallery checks scope and concurrent submission');
 }
+
+ // Execute the actual recovery function with synthetic SDK ports. No network.
+ async function galleryRecoveryContract(){
+  const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',origin='https://a.supabase.co';
+  const src=read('lib/supabase/storage.ts');
+  const compiled=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});
+  ok(!compiled.diagnostics.some(d=>d.category===ts.DiagnosticCategory.Error),'gallery transport syntax');
+  const {webcrypto}=require('node:crypto');
+  const original=new Blob(['synthetic data'],{type:'application/pdf'});Object.defineProperty(original,'name',{value:'qa.pdf'});
+  let sessionOwner=owner,observed=original,uploadError=true,reads=0,uploads=0,seenPath='',switchAfterRead=false;
+  const bucket={
+   upload:async(path,file,options)=>{uploads++;eq(options.upsert,false);seenPath=path;return {error:uploadError?Error('ambiguous'):null};},
+   download:async path=>{reads++;eq(path,seenPath);if(switchAfterRead)sessionOwner='other';return {data:observed,error:observed?null:Error('missing')};},
+   getPublicUrl:path=>({data:{publicUrl:origin+'/storage/v1/object/public/vault-attachments/'+path}})
+  };
+  const sdk={auth:{getSession:async()=>({data:{session:{user:{id:sessionOwner}}},error:null})},storage:{from:name=>{eq(name,'vault-attachments');return bucket;}}};
+  const mod={exports:{}};
+  const ports=name=>{if(name==='./client')return {supabase:sdk};if(name==='@/lib/a11/storage-compat')return {resolveLegacyStorageObjectA11,legacyUploadScopeA11,legacyFileNameA11};throw Error('unexpected port '+name);};
+  new Function('module','exports','require','crypto','process',compiled.outputText)(mod,mod.exports,ports,webcrypto,{env:{NEXT_PUBLIC_SUPABASE_URL:origin}});
+  const send=()=>mod.exports.uploadGalleryAttachment(owner,original,'pessoal',id);
+  let result=await send();ok(!result.error&&result.url.endsWith(id+'.pdf'),'ambiguous upload recovered from exact bytes');eq(uploads,1);eq(reads,1);
+  observed=new Blob(['different data']);result=await send();ok(result.error&&!result.url,'same-size different bytes rejected');
+  observed=null;result=await send();ok(result.error&&!result.url,'missing remote object rejected');
+  observed=original;switchAfterRead=true;result=await send();ok(result.error&&!result.url,'scope switch after read rejected');
+  sessionOwner=owner;switchAfterRead=false;uploadError=false;const before=reads;result=await send();ok(!result.error&&result.url,'confirmed upload succeeds');eq(reads,before,'no redundant remote read on success');
+  console.log('A11 gallery recovery: exact bytes, missing/mismatched object, session switch and confirmed upload PASS');
+ }
+ galleryRecoveryContract().catch(error=>{console.error(error);process.exitCode=1;});
