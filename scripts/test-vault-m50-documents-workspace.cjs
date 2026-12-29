@@ -55,11 +55,13 @@ ok(header.includes('flex-wrap items-start justify-between')&&header.includes('ma
 ok(viewer.includes('role="dialog"')&&viewer.includes('aria-modal="true"')&&viewer.includes('aria-label={`Visualizar documento: ${item.title}`}'), 'gallery preview accessible as named modal');
 ok(sharedGuard(viewer)&&guard.includes('event.key === "Escape"')&&guard.includes('event.shiftKey'),'gallery shares Escape and focus trap');
 ok(viewer.includes('initialFocus:()=>closeRef.current?.focus')&&guard.includes('target.focus({preventScroll:true})'),'gallery restores scroll and focus via shared guard');
-ok(viewer.includes('"_blank", "noopener,noreferrer"'), 'gallery PDF link opens without reverse tab access');
+const delivery=read('lib/documents/attachment-delivery.ts');
+ok(viewer.includes('deliverAttachmentFile')&&viewer.includes('mode: "external"')&&delivery.includes('"_blank", "noopener,noreferrer"'), 'gallery PDF link opens via authorized VD01 helper without reverse tab access');
 ok(viewer.includes('Math.min(Math.max(1,')&&viewer.includes('initialPinch.current.dist'), 'gallery original 1–4x pinch authority preserved');
 ok(list.includes('role="list"')&&list.includes('role="listitem"')&&list.includes('DocumentCard'), 'document list offers accessible grouping and unchanged record card');
 ok(list.includes('onFavoriteToggle={onFavoriteToggle}')&&list.includes('personName ? personName(doc)'), 'document list preserves favorite and person callbacks');
-ok(!/(\bsupabase\b|\bdb\.|fetch\(|\.put\(|\.insert\(|\.delete\()/.test([selector,formats,disclosure,collection,summary,header,viewer,list,search].join('\n')), 'presentation changes do not query or mutate clinical database');
+ok(!/(\bsupabase\b|\bdb\.|fetch\(|\.put\(|\.insert\(|\.delete\()/.test([selector,formats,disclosure,collection,summary,header,list,search].join('\n')), 'presentation changes do not query or mutate clinical database');
+ok(!/(\bdb\.|\.put\(|\.insert\(|\.delete\()/.test(viewer)&&viewer.includes('downloadAuthorizedAttachmentIfPrivate'), 'gallery viewer resolves private attachment read-only without direct DB mutation');
 const gate=read('scripts/test-v63-release-gate.mjs');
 ok(gate.includes('scripts/test-vault-m50-documents-workspace.cjs')&&gate.includes('scripts/test-vault-m49-list-navigation.cjs'), 'M49 and M50 stay together in canonical release gate');
 

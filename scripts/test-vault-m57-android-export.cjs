@@ -67,6 +67,6 @@ const ok = (condition, label) => { assert.ok(condition, label); passed++; };
   ok(JSON.parse(fs.readFileSync(path.join(root, 'package.json'),'utf8')).scripts['test:release'].includes('tsc --noEmit'), "M57 mantém TypeScript integral no gate");
   ok(workflow.includes('Disponibilizar APK'), "M57 preserva artefato Android");
   ok(gate.includes('"scripts/test-vault-m57-android-export.cjs"'), "M57 participa do gate canônico");
-  ok(layout.includes('Space_Grotesk') && layout.includes('IBM_Plex_Mono') && layout.includes('Inter,'), "M57 preserva fontes da identidade original");
+  ok(layout.includes('next/font/local') && layout.includes('space-grotesk-latin-var.woff2') && layout.includes('inter-latin-var.woff2') && layout.includes('ibm-plex-mono-latin-400.woff2') && layout.includes('ibm-plex-mono-latin-500.woff2'), "M57 preserva fontes da identidade original");
   console.log(`M57: ${passed} verificações de build Android aprovadas`);
 })().catch((err) => { console.error(err); process.exitCode = 1; });

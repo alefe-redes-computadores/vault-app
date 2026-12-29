@@ -105,6 +105,7 @@ function main() {
     'components/vault-intelligence/BrainV5DetailSheet.tsx',
     'components/SyncDoseRefreshSummary.tsx',
     'components/galeria/DocumentViewer.tsx',
+    'app/saude/mapa/page.tsx',
   ];
   for (const rel of guardedTypographyFiles) {
     validateNoSub11px(fs.readFileSync(path.join(ROOT, rel), 'utf8'), rel);
