@@ -49,14 +49,14 @@ export function BatchProgressContent({
       data-failed={failed}
       data-check-ms={checkMs !== undefined ? Math.round(checkMs) : undefined}
       data-write-ms={writeMs !== undefined ? Math.round(writeMs) : undefined}
-      className="space-y-3 rounded-2xl border border-emerald-400/20 bg-surface-raised p-3.5"
+      className="space-y-2 rounded-2xl border border-emerald-400/20 bg-surface-raised p-3"
     >
-      <div className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-400/12 text-emerald-300">
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-400/12 text-emerald-300">
           {allSavedLocal ? (
-            <CheckCircle2 size={20} aria-hidden="true" />
+            <CheckCircle2 size={18} aria-hidden="true" />
           ) : (
-            <Loader2 size={20} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -101,7 +101,7 @@ export function BatchProgressContent({
       ) : (
         <>
           <div className="flex items-baseline justify-between tabular-nums">
-            <span className="text-base font-bold text-ink-primary">
+            <span className="text-base font-bold leading-none text-ink-primary">
               {saved} de {total}
             </span>
             <span className="text-xs font-medium text-emerald-300">{percent}%</span>
@@ -127,41 +127,41 @@ export function BatchProgressContent({
         </>
       )}
 
-      <ul aria-label="Etapas do registro" className="space-y-1.5 border-t border-surface-border/60 pt-2.5 text-xs">
-        <li className="flex items-center gap-2">
+      <ul aria-label="Etapas do registro" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface-border/60 pt-2 text-[11px]">
+        <li className="flex items-center gap-1.5">
           {phase === "checking" ? (
-            <Loader2 size={14} className="shrink-0 animate-spin text-emerald-300 motion-reduce:animate-none" aria-hidden="true" />
+            <Loader2 size={13} className="shrink-0 animate-spin text-emerald-300 motion-reduce:animate-none" aria-hidden="true" />
           ) : (
-            <CheckCircle2 size={14} className="shrink-0 text-emerald-300" aria-hidden="true" />
+            <CheckCircle2 size={13} className="shrink-0 text-emerald-300" aria-hidden="true" />
           )}
           <span className={phase === "checking" ? "font-medium text-ink-primary" : "text-ink-secondary"}>
             Seleção conferida
           </span>
         </li>
-        <li className="flex items-center gap-2">
+        <li className="flex items-center gap-1.5">
           {phase === "checking" ? (
-            <span className="inline-block size-3.5 shrink-0 rounded-full bg-ink-muted/35" aria-hidden="true" />
+            <span className="inline-block size-3 shrink-0 rounded-full bg-ink-muted/35" aria-hidden="true" />
           ) : allSavedLocal ? (
-            <CheckCircle2 size={14} className="shrink-0 text-emerald-300" aria-hidden="true" />
+            <CheckCircle2 size={13} className="shrink-0 text-emerald-300" aria-hidden="true" />
           ) : (
-            <Loader2 size={14} className="shrink-0 animate-spin text-emerald-300 motion-reduce:animate-none" aria-hidden="true" />
+            <Loader2 size={13} className="shrink-0 animate-spin text-emerald-300 motion-reduce:animate-none" aria-hidden="true" />
           )}
           <span className={phase === "writing" ? "font-medium text-ink-primary" : "text-ink-muted"}>
             Registrando doses
           </span>
         </li>
-        <li className="flex items-center gap-2">
-          <span className="inline-block size-3.5 shrink-0 rounded-full bg-ink-muted/35" aria-hidden="true" />
+        <li className="flex items-center gap-1.5">
+          <span className="inline-block size-3 shrink-0 rounded-full bg-ink-muted/35" aria-hidden="true" />
           <span className="text-ink-muted">Confirmação na nuvem</span>
         </li>
       </ul>
 
-      <div className="rounded-xl bg-emerald-400/10 px-3 py-2 text-[11px] leading-relaxed text-ink-secondary">
+      <div className="rounded-xl bg-emerald-400/10 px-2.5 py-1.5 text-[11px] leading-snug text-ink-secondary">
         Os registros já salvos serão preservados caso a conexão seja interrompida.
       </div>
 
       {items && items.length > 0 && (
-        <ul className="max-h-44 space-y-1.5 overflow-y-auto overscroll-contain border-t border-surface-border/60 pt-2.5">
+        <ul className="max-h-28 space-y-1 overflow-y-auto overscroll-contain border-t border-surface-border/60 pt-2">
           {items.map((item) => (
             <li
               key={item.key}
