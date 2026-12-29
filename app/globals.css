@@ -35,15 +35,22 @@ html.dark {
 }
 
 html.light {
+  --ice: #0a7363;
+  --ice-rgb: 10 115 99;
+  --coral: #b83724;
+  --coral-rgb: 184 55 36;
+  --steel: #3b556e;
+  --violet: #5b43b8;
+  --violet-rgb: 91 67 184;
   --bg-void: 235 239 238;
   --bg-surface: 249 250 247;
   --bg-surface-raised: 242 245 241;
   --bg-surface-raised-2: 228 233 239;
-  --border-surface: 224 229 236;
+  --border-surface: 210 218 228;
   --text-ink-primary: 13 20 30;
   --text-ink-secondary: 49 62 79;
-  --text-ink-muted: 79 92 110;
-  --text-ink-faint: 83 97 116;
+  --text-ink-muted: 71 84 102;
+  --text-ink-faint: 79 93 112;
   --shadow-vault: 0 10px 34px -10px rgba(15,23,42,0.08);
   color-scheme: light;
 }
@@ -1242,3 +1249,26 @@ main:has(> #mais-workspace > [data-more-active="true"]) > header { display: none
 @keyframes r06-grow { from { transform: scaleX(0); } }
 @keyframes r06-breathe { 50% { transform: scaleX(.34); } }
 @media (prefers-reduced-motion: reduce) { .r06-mark, .r06-name, .r06-draw, .r06-bar, .r06-opening[data-loading="true"] .r06-bar { animation: none; } }
+
+/* T07 (Q01/WCAG-AA): In light theme, dark-first pastel ink tokens become
+   unreadable mint-on-mint / pastel-on-white. Map them to high-contrast shades. */
+html.light .text-emerald-100,
+html.light .text-emerald-200,
+html.light .text-emerald-300 { color: #065f46; }
+html.light .text-teal-200,
+html.light .text-teal-300 { color: #115e59; }
+html.light .text-cyan-200,
+html.light .text-cyan-300 { color: #155e75; }
+html.light .text-sky-200,
+html.light .text-sky-300 { color: #075985; }
+html.light .text-amber-100,
+html.light .text-amber-200,
+html.light .text-amber-300 { color: #92400e; }
+html.light .text-violet-200,
+html.light .text-violet-300 { color: #5b21b6; }
+html.light .text-rose-200,
+html.light .text-rose-300 { color: #9f1239; }
+html.light .bg-ice.text-void,
+html.light [class*="bg-ice/"][class*="text-void"] { color: #ffffff; }
+html.light [aria-pressed="true"].bg-ice,
+html.light [aria-selected="true"].bg-ice { color: #ffffff; }

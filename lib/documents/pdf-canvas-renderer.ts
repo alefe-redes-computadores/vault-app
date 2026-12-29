@@ -51,7 +51,8 @@ export async function renderPdfPageToCanvas({
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Contexto gráfico indisponível.");
 
-  // Paint solid white backing so transparent PDF streams render crisply on dark themes
+  // Paint solid white backing in raw pixel space so transparent PDF streams render crisply
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 

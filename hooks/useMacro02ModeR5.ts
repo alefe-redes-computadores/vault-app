@@ -152,5 +152,5 @@ export function useScopedMacro02Display(mode:Macro02UIModeR5,uid?:string|null,pe
  useEffect(()=>{
   if(uid&&person&&(mode==='premium'||mode==='legacy'))bindMacro02Display(uid,person,mode);
  },[uid,person,mode]);
- return (mode==='checking'||mode==='unavailable')&&observed==='premium'?'premium':mode;
+ return (mode==='checking'||mode==='unavailable')&&(observed==='premium'||observed==='legacy')?observed:mode;
 }

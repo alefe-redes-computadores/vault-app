@@ -471,3 +471,29 @@ Distingue explicitamente:
 
 - **Macro02 Gen2:** **NÃO AFERIDO** ao vivo no remoto (modo legado certificado ≠ certificação Gen2).
 - **HOLD mantido:** nova APK Android (`B2442` preservada), merge em `main`, migrations produtivas e produção.
+
+## 21. Convergência Terminal R19 (`T01–T14` — Pós-Parecer Independente Muse sobre `a09d9541f`)
+
+### Diagnósticos causais e correções estruturais aplicadas
+- **T02 (`VD02` — Viewer interno em branco em 100%/150%):** o container de rolagem de `components/documents/VaultAttachmentViewer.tsx` aplicava `flex items-center justify-center` para PDFs em todas as escalas — gerando overflow negativo inalcançável ao topo/esquerda acima de `75%`. **Correção:** alterado para `items-start justify-start overflow-auto` + `m-auto` no wrapper do canvas/imagem, adicionado `ResizeObserver` com cálculo real de `fitScale` em `100%`, reset de scroll para `(0, 0)` em `zoom === 1` e `ctx.setTransform(1,0,0,1,0,0)` antes do fundo `#FFFFFF` em `lib/documents/pdf-canvas-renderer.ts`.
+- **T04 (`Skeletons` recorrentes em navegação aquecida):** `useScopedMacro02Display` (`hooks/useMacro02ModeR5.ts`) preservava apenas `'premium'` na apresentação durante revalidações aquecidas, forçando `'legacy'` a cair em `'checking'` (`"Preparando registro…"`) a cada troca de rota. **Correção:** preservados `'premium'` e `'legacy'` **exclusivamente para apresentação** (zero alteração nas travas de escrita `prepareMacro02ClinicalWrite` / `P16/PERF11`).
+- **T05 (Busca global sem indexar pessoas):** `VaultBrainCommandData` (`lib/health-intelligence/vault-brain-commands.ts`) não possuía `persons` e `VaultBrainCommand.tsx` não tinha filtro `"Pessoas"`. **Correção:** adicionado `kind: "person"` escopado estritamente por `user_id`, filtro `"Pessoas"` e navegação `/pessoas?person=<id>`.
+- **T06 (`Locais = 0` com hospital existente):** `app/saude/locais/page.tsx` consultava apenas `db.locaisSaude` (hospitais ficam em `db.hospitais`). **Correção:** leitura read-only de `useHospitais()` com card `"Hospitais cadastrados (N)"` e links diretos, sem duplicar registros em `locaisSaude`. Incluído escopo `careLocations` para hospitais na busca.
+- **T07 (Contraste tema claro + Q01):** `html.light` em `app/globals.css` **não sobrescrevia** `--ice` (`#2FE3C9` → `1.53:1` sobre `#F9FAF7`), `--coral`, `--steel` nem `--violet`, nem classes pastel (`text-emerald-300`, etc.). **Correção:** tokens WCAG-AA aplicados (`--ice: #0a7363` `5.49:1`, `--coral: #b83724` `5.55:1`, `--violet: #5b43b8` `6.8:1`, `--steel: #3b556e` `7.1:1`) + mapeamento `html.light` para utilitários pastel + 13 upgrades `11px` em `app/saude/locais/page.tsx` (**30 arquivos protegidos** em `test-constitutional-q01-q12.cjs`).
+- **T11 (Prevenção executável):** criado `scripts/test-r19-terminal-convergence.cjs` cobrindo `T02`, `T04`, `T05`, `T06`, cálculo real WCAG-AA para `T07` e autoteste adversarial negativo (`3/3`).
+
+### Parecer arquitetural objetivo `Macro02` (`T03`)
+| Critério | Legado + Outbox (`ativo no HML`) | Macro02 Gen2 (`10 RPCs condicionais`) |
+| --- | --- | --- |
+| Status em HML (`hnjcjleecmczclhfbccr`) | **4/4 `required_legacy` ativas e homologadas** | **NÃO AFERIDO** (10 RPCs inativas/ausentes no HML) |
+| Integridade comprovada pelo Muse R19 | Fila `0/0/0`, `29/29` áreas, `GOLD04` sem duplicidade, `VD05` limpo | Não exercitado ao vivo |
+| Desempenho percebido | `5` criações/exclusões consecutivas sem lentidão progressiva | Não medido ao vivo em HML/S24 |
+| Complexidade operacional | Baixa / estável / recuperável | Alta (enrollment, epochs, fence, receipts R5–R8) |
+- **Recomendação técnica formal (para aprovação soberana):** manter **Legado + Outbox + `P16/PERF11`** como arquitetura canônica vigente em HML/produção, evitando ativação indiscriminada de Gen2. Caso o proprietário deseje manter Gen2 no roadmap, autorizar laboratório isolado dedicado para benchmark comparativo antes de qualquer cutover.
+
+### Paridade documental `61 migrations × HML` (`T10`)
+- **Equivalência estrutural e comportamental (HML `hml_m07`):** `97` tabelas `public`, `0` sem RLS, `4/4` RPCs `required_legacy` ativas e validadas sob `authenticated`.
+- **Equivalência documental por replay sequencial das `61` migrations históricas:** **`NÃO PROVADO DOCUMENTALMENTE`** (zero false green).
+- **Referências ausentes declaradas explicitamente:** detalhamento individual de `GV04–GV06` além das faixas consolidadas e desenhos `MASTER GOLD` além da régua `O4`.
+
+- **HOLD mantido:** nova APK Android (`B2442` preservada), merge em `main`, migrations produtivas e produção.

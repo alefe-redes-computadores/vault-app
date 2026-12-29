@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { createPortal } from "react-dom";
-import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, X, CreditCard, FlaskConical, Globe, Settings, Bell, Database, HardDrive, Palette, Fingerprint } from "lucide-react";
+import { Activity, ArrowUpRight, BrainCircuit, CalendarDays, CalendarCheck, ChevronRight, FileText, HeartPulse, Hospital, KeyRound, LockKeyhole, Pill, Search, SearchX, ShieldCheck, SlidersHorizontal, Store, User, X, CreditCard, FlaskConical, Globe, Settings, Bell, Database, HardDrive, Palette, Fingerprint } from "lucide-react";
 import { VaultBrainVoiceInput } from "@/components/health-intelligence/VaultBrainVoiceInput";
 import { usePrivacyMode } from "@/hooks/usePrivacyMode";
 import { buildVaultSearchIndex,queryVaultSearchIndex,parseVaultBrainCommand,searchVaultBrainCommands,VAULT_SEARCH_SCOPE,type VaultSearchScope,type VaultBrainCommandData,type VaultBrainCommandItem } from "@/lib/health-intelligence/vault-brain-commands";
@@ -25,6 +25,7 @@ import {useAndroidModalViewport} from "@/hooks/useAndroidModalViewport";
 type SearchFilter={label:string;kinds?:VaultBrainCommandItem["kind"][];categoryGroups?:string[]};
 const globalFilters:SearchFilter[] = [
   { label: "Todos", kinds: undefined },
+  { label: "Pessoas", kinds: ["person"] },
   { label: "Documentos", kinds: ["document"] },
   { label: "Medicamentos", kinds: ["medication"] },
   { label: "Tratamentos", kinds: ["treatment"] },
@@ -77,6 +78,7 @@ function resultIdentity(item: VaultBrainCommandItem) {
     if(item.id==="navigate:more:backup")return {Icon:HardDrive,label:item.categoryGroup,tone:"text-amber-300"};
     return {Icon:Settings,label:item.categoryGroup,tone:"text-violet-300"};
   }
+  if(item.kind==="person")return {Icon:User,label:"Pessoa",tone:"text-ice"};
   if(item.kind==="dose")return {Icon:Pill,label:"Registro de dose",tone:"text-amber-300"};
   if(item.kind==="cid"||item.kind==="record")return {Icon:Activity,label:item.kind==="cid"?"Diagnóstico":"Registro",tone:"text-sky-300"};
   if (item.href.startsWith("/inteligencia")) return { Icon: BrainCircuit, label: "VAULT Brain", tone: "text-violet-300" };
@@ -133,10 +135,16 @@ export function VaultBrainCommand({ data,session }: { data: VaultBrainCommandDat
     ]);
     return {userId,personId,bankCards,vaults:vaults.filter(v=>v.user_id===userId&&v.person_id===personId)};
   }, [open,data.userId,data.personId,searchScope,isPrivate]);
+  const personsSnapshot = useLiveQuery(async () => {
+    if (!open || !data.userId || searchScope !== "global") return null;
+    const rows = await db.persons.where("user_id").equals(data.userId).toArray();
+    return { userId: data.userId, rows: rows.filter((p) => p.user_id === data.userId && p.id && p.name) };
+  }, [open, data.userId, searchScope]);
+  const indexedPersons = data.persons ?? (personsSnapshot && personsSnapshot.userId === data.userId ? personsSnapshot.rows : []);
   const privateReady = Boolean(!isPrivate && open && personalSnapshot && personalSnapshot.userId === data.userId && personalSnapshot.personId === data.personId);
   const searchData=useMemo<VaultBrainCommandData>(()=>({
-    ...data,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
-  }),[data.userId,data.personId,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
+    ...data,persons:indexedPersons,credentials:[],bankCards:privateReady?personalSnapshot!.bankCards:[],vaults:privateReady?personalSnapshot!.vaults:[],
+  }),[data.userId,data.personId,indexedPersons,data.medications,data.documents,data.treatments,data.appointments,data.exams,data.renewals,data.withdrawals,data.surgeries,data.doctors,data.pharmacies,data.hospitals,data.careLocations,data.supplyProcesses,data.healthRecords,data.conditions,data.brainObservations,data.timelineDoses,data.documentedMedicationTerms,privateReady,personalSnapshot]);
   const index=useMemo(()=>open?buildVaultSearchIndex(searchData):null,[open,searchData]);
   const resultSet=useMemo(()=>{
     if(!index||!open)return {items:[],total:0};

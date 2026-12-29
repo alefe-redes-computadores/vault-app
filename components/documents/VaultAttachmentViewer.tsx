@@ -64,6 +64,8 @@ export function VaultAttachmentViewer({
   const [confirmExternal, setConfirmExternal] = useState(false);
   const pdfDocRef = useRef<Awaited<ReturnType<typeof loadPdfDocumentFromBytes>> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [viewportWidth, setViewportWidth] = useState(0);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const layerRef = useRef<HTMLDivElement | null>(null);
   const { showToast } = useToast();
@@ -194,17 +196,45 @@ export function VaultAttachmentViewer({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !portalReady) return;
+    const node = scrollContainerRef.current;
+    if (!node) return;
+    const update = () => setViewportWidth(node.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => update());
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [open, portalReady]);
+
+  useEffect(() => {
     if (!open || !pdfMode || loadingPdf || errorMsg || !pdfDocRef.current || !canvasRef.current) return;
     let cancelled = false;
     void (async () => {
       try {
-        if (!pdfDocRef.current || !canvasRef.current) return;
+        const pdf = pdfDocRef.current;
+        const canvas = canvasRef.current;
+        if (!pdf || !canvas) return;
+        const container = scrollContainerRef.current;
+        const page = await pdf.getPage(pageNum);
+        if (cancelled) return;
+        const baseViewport = page.getViewport({ scale: 1 });
+        const availW = Math.max(240, (container?.clientWidth || viewportWidth || 900) - 32);
+        const availH = Math.max(300, (container?.clientHeight || 680) - 32);
+        // At zoom=1 (100%), fit cleanly inside the visible viewport so neither the top nor edges clip.
+        // At 150%+ zoom, scale linearly from the fit baseline with full reachable scrollbars from (0, 0).
+        const fitScale = Math.min(availW / Math.max(1, baseViewport.width), availH / Math.max(1, baseViewport.height), 1.6);
+        const targetScale = Math.max(0.5, Math.min(3.5, fitScale * zoom));
         await renderPdfPageToCanvas({
-          pdf: pdfDocRef.current,
+          pdf,
           pageNumber: pageNum,
-          canvas: canvasRef.current,
-          scale: Math.max(0.75, Math.min(3, zoom * 1.15)),
+          canvas,
+          scale: targetScale,
         });
+        if (!cancelled && container && zoom === 1) {
+          container.scrollTop = 0;
+          container.scrollLeft = 0;
+        }
       } catch (err) {
         if (err && typeof err === "object" && (err as { name?: string }).name === "RenderingCancelledException") {
           return;
@@ -215,7 +245,7 @@ export function VaultAttachmentViewer({
     return () => {
       cancelled = true;
     };
-  }, [open, pdfMode, loadingPdf, errorMsg, pageNum, zoom, numPages, pdfReadyVersion]);
+  }, [open, pdfMode, loadingPdf, errorMsg, pageNum, zoom, numPages, pdfReadyVersion, viewportWidth]);
 
   if (!open || !portalReady || !current) return null;
 
@@ -436,9 +466,13 @@ export function VaultAttachmentViewer({
           </div>
         )}
 
-        <div className={`relative flex min-h-0 flex-1 overflow-auto overscroll-contain touch-pan-x touch-pan-y p-3 ${!pdfMode && zoom > 1 ? "items-start justify-start" : "items-center justify-center"}`}>
+        <div
+          ref={scrollContainerRef}
+          data-vault-viewer-scroll="true"
+          className="relative flex min-h-0 flex-1 items-start justify-start overflow-auto overscroll-contain touch-pan-x touch-pan-y p-3"
+        >
           {errorMsg ? (
-            <div className="max-w-sm space-y-3 rounded-2xl border border-surface-border bg-surface p-5 text-center">
+            <div className="m-auto max-w-sm space-y-3 rounded-2xl border border-surface-border bg-surface p-5 text-center">
               <p className="text-sm font-semibold text-ink-primary">Não foi possível exibir este anexo</p>
               <p className="text-xs text-ink-muted">{errorMsg}</p>
               <button
@@ -451,13 +485,17 @@ export function VaultAttachmentViewer({
             </div>
           ) : pdfMode ? (
             loadingPdf ? (
-              <div className="flex items-center gap-2 text-sm text-ink-muted">
+              <div className="m-auto flex items-center gap-2 text-sm text-ink-muted">
                 <Loader2 size={18} className="animate-spin text-emerald-300" />
                 Carregando documento...
               </div>
             ) : (
-              <div className="flex min-h-full items-start justify-center">
-                <canvas ref={canvasRef} className="max-w-none rounded-lg shadow-xl" />
+              <div className="m-auto flex shrink-0 items-start justify-center p-1">
+                <canvas
+                  ref={canvasRef}
+                  data-vault-pdf-canvas="true"
+                  className="block max-w-none rounded-lg bg-white shadow-xl"
+                />
               </div>
             )
           ) : resolvedImageUrl ? (
@@ -466,10 +504,10 @@ export function VaultAttachmentViewer({
               alt={current.label}
               onError={() => setErrorMsg("Imagem indisponível offline ou expirada.")}
               style={zoom > 1 ? { width: `${Math.round(zoom * 100)}%`, maxWidth: "none", maxHeight: "none" } : undefined}
-              className={zoom > 1 ? "h-auto shrink-0 rounded-lg object-contain" : "max-h-full max-w-full rounded-lg object-contain"}
+              className={zoom > 1 ? "m-auto block h-auto shrink-0 rounded-lg object-contain" : "m-auto block max-h-full max-w-full rounded-lg object-contain"}
             />
           ) : (
-            <div className="flex items-center gap-2 text-sm text-ink-muted">
+            <div className="m-auto flex items-center gap-2 text-sm text-ink-muted">
               <Loader2 size={18} className="animate-spin text-emerald-300" />
               Carregando imagem...
             </div>

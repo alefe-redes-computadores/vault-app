@@ -129,6 +129,7 @@ function main() {
     'app/saude/retiradas/nova/page.tsx',
     'app/saude/documentos/page.tsx',
     'app/saude/documentos/detalhes/page.tsx',
+    'app/saude/locais/page.tsx',
   ];
   for (const rel of guardedTypographyFiles) {
     validateNoSub11px(fs.readFileSync(path.join(ROOT, rel), 'utf8'), rel);
