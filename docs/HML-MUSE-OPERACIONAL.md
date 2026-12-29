@@ -598,3 +598,25 @@ Distingue explicitamente:
 - **Homologação Web em aparelho físico (S24 Ultra sobre `https://vault-hml.vercel.app`):** valida `HF01–HF03`, `T23–T27`, `VD01–VD05`, tema claro, concordância e navegação aquecida no Chrome/WebView móvel.
 - **Homologação Android nativa (`APK B2442` preservada):** valida empacotamento Capacitor, plugin nativo de download/galeria, splash nativa, ciclo de vida Android e atualização in-place. **A primeira NÃO substitui a segunda.**
 - **HOLDs preservados:** sem merge em `main`, sem publicação produtiva, sem migrations produtivas, sem nova APK, sem cutover Gen2.
+
+## 25. Certificação Paralela Controlada (`verify-historical-replay.cjs` — `55/61 PASS` honestos)
+
+- **Runtime Web HML submetido à Muse (inalterado):** `https://vault-hml.vercel.app` → **`81670b2366d389e84657c2199b8a7a55efad2523`** (`dpl_BvWumx6PJXxfF6VF4TkU3PC7tx7M`). Nenhum arquivo de runtime (`app/`, `components/`, `hooks/`, `lib/`) foi alterado.
+- **Novo verificador determinístico isolado (`postgres:17-alpine`, `--network none`):** `scripts/hml/verify-historical-replay.cjs`
+  - **Não** altera nenhuma das `61` migrations em `supabase/migrations/`.
+  - **Não** enfraquece preflights, constraints, triggers ou políticas RLS.
+  - **Não** fabrica corpos de funções/triggers ausentes do repositório (`ZERO FALSE GREEN`).
+- **Progressão real e reproduzível medida em container descartável:**
+  - Bootstrap cru (ordem inicial): **`43/61 PASS` · `18/61 FAIL`**
+  - Após correção de ordenação (`audit-migration-dependencies.cjs`) + `psql -1`: **`44/61 PASS` · `17/61 FAIL`**
+  - Modo `--compatible` (apenas deltas pré-migração comprovados no repo + `cas-r04-m03-fixture.sql`): **`55/61 PASS` · `6/61 FAIL`** (`2` explicitamente `REQUIRES_EXTERNAL_BASELINE`)
+- **Exatas `6` falhas remanescentes (`55/61`):**
+  1. `[18] 20260927_vault_pre_apk_security_hardening.sql` — `REQUIRES_EXTERNAL_BASELINE`: corpos de `can_manage_vault_members` / `can_view_vault` / `is_vault_owner` não estão no repo.
+  2. `[61] 20261208180137_vault_experience_preferences_r07.sql` — `REQUIRES_EXTERNAL_BASELINE`: trigger `vault_settings_home_context_guard` não está no repo.
+  3. `[38] 20261121160000_m5_reabilitacao_macro2_premium.sql` — falta constraint `clinical_asset_links_entity_type_check` no bootstrap.
+  4. `[46] 20261126160929_vault_pharmalens_catalog_privileges_r03.sql` — `read privilege drift: medication_aliases` (privilégio padrão pré-R03).
+  5. `[57] 20261202232641_one_vault_metadata_legacy_treatment_cas.sql` — exige `vault_macro02_private.commit_metadata_r5(jsonb)` (em `scripts/macro02-activation-lab/`, fora de `supabase/migrations/`).
+  6. `[58] 20261205005625_vault_compound_acquisition_treatment_projection.sql` — exige `vault_macro02_private.commit_compound_r6(jsonb)` (em `scripts/macro02-activation-lab/`, fora de `supabase/migrations/`).
+- **Macro02 Gen2:** mantido exclusivamente em laboratório Docker PG17 isolado; gate remoto Gen2 permanece **`NÃO AFERIDO`**. Zero contratação adicional, zero novas contas, zero interferência nos projetos Supabase existentes.
+- **Muse (homologação independente Web HML autorizada):** validar `T23–T27`, `HF01–HF03` e `VD01–VD05` em `https://vault-hml.vercel.app` (`81670b236`), separando explicitamente Web em aparelho físico de Android nativo (`APK B2442` preservada). PDF `T26` (HTTP 200, `810` bytes, SHA-256 `29c2aa3af6f69343fd4e8aab1eb12b3ab5e457ebdd89c0821963a7365dc9a3b5`): `https://raw.githubusercontent.com/alefe-redes-computadores/vault-app/3ad126c23564783923859062b6b9e55c15e0e27a/scripts/hml/fixtures/homolog-vlt-anexo-02.pdf`.
+- **HOLDs preservados:** sem merge em `main`, sem produção, sem nova APK (`B2442` preservada), sem migrations produtivas e sem cutover Gen2.
