@@ -17,11 +17,12 @@ type Props = {
   projected: number;
   percentage: number;
   canonicalToday?: { ready: boolean; conflict: boolean; adherencePercent: number | null; resolutionPercent: number | null; total: number; taken: number; ignored: number };
+  dataReady?: boolean;
 };
 
 /** P14 R3 — Resumo visual puro. Nenhuma mutação de doses, estoque ou sync. */
 export const TodayRoutinePulse = memo(function TodayRoutinePulse({
-  isHoje, isPassado, isFuturo, pending, upcoming = 0, unconfirmed, completed, ignored, recorded, projected, percentage, canonicalToday,
+  isHoje, isPassado, isFuturo, pending, upcoming = 0, unconfirmed, completed, ignored, recorded, projected, percentage, canonicalToday, dataReady,
 }: Props) {
   // Previsão e registro não são a mesma autoridade clínica.
   const due = Math.max(0, pending - upcoming);
@@ -30,7 +31,7 @@ export const TodayRoutinePulse = memo(function TodayRoutinePulse({
     : `${unconfirmed} ${isPassado ? "sem confirmação" : "previstas"}`;
   const safePercentage = Number.isFinite(percentage) ? Math.max(0, Math.min(100, percentage)) : 0;
   const temporalGuidance = todayTemporalGuidance({ isFuturo, isPassado, recorded, unconfirmed });
-  if (canonicalToday && !canonicalToday.ready) return <p role="status" className="mt-2 rounded-xl border border-surface-border/60 p-3 text-xs text-ink-muted">Carregando rotina de doses…</p>;
+  if (dataReady === false || (canonicalToday && !canonicalToday.ready)) return <p role="status" className="mt-2 rounded-xl border border-surface-border/60 p-3 text-xs text-ink-muted">Carregando rotina de doses…</p>;
   if (canonicalToday?.conflict) return <p role="status" className="mt-2 rounded-xl border border-amber-300/30 p-3 text-xs text-amber-300">Há registros de doses para conferir. Consulte a Central Premium.</p>;
   return (
     <div className="mt-2 rounded-[20px] border border-surface-border/65 bg-gradient-to-br from-ice/[0.08] via-surface-raised/65 to-surface/50 px-3.5 py-2.5 shadow-sm" data-temporal-authority={isFuturo ? "projected" : isPassado ? "historical" : "today"} aria-live="polite" aria-atomic="true" aria-label={isFuturo ? "Resumo de doses previstas" : "Resumo da rotina registrada"}>

@@ -793,5 +793,8 @@ export function getRegistroDescription(
 export function documentSearchFields(item: DocumentViewModel): unknown[] {
   const document=item.document;
   const date=item.date?.slice(0,10)||"";
-  return [document.title,document.description,getDocumentTypeLabel(document.type),item.parentName,item.parentDescription,item.entityLabel,date,date.split('-').reverse().join('/'),...Object.values(document.metadata||{}).filter(value=>typeof value==='string').slice(0,20)];
+  const attachmentNames=Array.isArray(document.attachments)
+    ? document.attachments.flatMap(att=>[att?.name||"",att?.original_name||"",att?.display_name||""])
+    : [];
+  return [document.title,document.description,getDocumentTypeLabel(document.type),item.parentName,item.parentDescription,item.entityLabel,date,date.split('-').reverse().join('/'),...attachmentNames,...Object.values(document.metadata||{}).filter(value=>typeof value==='string').slice(0,20)];
 }

@@ -947,8 +947,9 @@ export default function DormantHojePage() {
     [dosesElegiveisLote, medicamentosById]
   );
 
-  const isLoading = rawMedicamentos === undefined || doseLogs === undefined;
-  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:!isLoading && !medicationsLoading && !doseSnapshotLoading && todayOwnerReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:doses.some(item=>!item.isSintoma)||medicamentosSemHorario.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
+  const routineDataReady = Boolean(user?.id && activePersonId) && !medicationsLoading && !doseSnapshotLoading && todayOwnerReady;
+  const isLoading = !routineDataReady;
+  useTodayContextualDisclosure({userId:user?.id,personId:activePersonId,day:dataSelecionada,ready:routineDataReady,focus:searchParams.get("focus"),retro:retroReviewMode,hasDoses:doses.some(item=>!item.isSintoma)||medicamentosSemHorario.length>0,hasAgenda:compromissosFiltrados.length>0||remindersDoDia.length>0});
 
   if (isLoading) {
     return <CardListSkeleton />;
@@ -1616,6 +1617,7 @@ export default function DormantHojePage() {
             recorded={totalRegistros}
             projected={totalItensPlanejados}
             percentage={percentualConclusao}
+            dataReady={routineDataReady}
           />
           <TodayNavigationContextM120
             status={filtroStatus}

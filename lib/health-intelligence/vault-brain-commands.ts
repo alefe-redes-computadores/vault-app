@@ -275,8 +275,18 @@ export function searchVaultBrainCommands(raw: string, input: VaultBrainCommandDa
   }
   if (intent.kind === "browse") {
     const match = MODULES.find(item => item.aliases.some(alias => normalize(alias) === intent.term));
-    if (match) return [link("navigate", match.id, `Abrir ${match.label}`, "Navegação sem alterar registros", match.href,
-      match.href.startsWith("/senhas") ? "Pessoal" : match.href.startsWith("/cartoes") || match.href.startsWith("/contas") ? "Financeiro" : match.href.startsWith("/vaults") ? "Cofres" : "Saúde")];
+    const idx = index??buildVaultSearchIndex(input);
+    const entityItems = queryVaultSearchIndex(idx,intent.term,"global",kinds).items;
+    if (match) {
+      const moduleScope = vaultSearchScopeForRoute(match.href);
+      const scopedEntities = moduleScope
+        ? queryVaultSearchIndex(idx,"",moduleScope,kinds ?? ["provider"]).items.filter(item => item.kind !== "navigate")
+        : [];
+      const shortcut = link("navigate", match.id, `Abrir ${match.label}`, "Navegação sem alterar registros", match.href,
+        match.href.startsWith("/senhas") ? "Pessoal" : match.href.startsWith("/cartoes") || match.href.startsWith("/contas") ? "Financeiro" : match.href.startsWith("/vaults") ? "Cofres" : "Saúde");
+      return unique([shortcut, ...entityItems, ...scopedEntities]);
+    }
+    return entityItems;
   }
   return queryVaultSearchIndex(index??buildVaultSearchIndex(input),intent.term,"global",kinds).items;
 }

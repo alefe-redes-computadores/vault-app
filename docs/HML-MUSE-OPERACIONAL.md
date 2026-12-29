@@ -630,3 +630,17 @@ Distingue explicitamente:
   - **V19-P203 (Busca global — Locais × hospital existente):** `lib/health-intelligence/vault-brain-commands.ts` adiciona os termos `"local de saude locais"` aos hospitais; `components/health-intelligence/VaultBrainCommand.tsx` adiciona fallback `hospitalsSnapshot` via `useLiveQuery` escopado por `user_id` (alinhado a `personsSnapshot`).
   - **V19-P204 (Transientes indevidos em Locais):** `hooks/useHospitais.ts` remove o default prematuro `[]` de `useLiveQuery` e expõe `isLoading: rawHospitais === undefined` (preservando `hospitais: Hospital[]`). `app/saude/locais/page.tsx` consome `isLoading: hospitaisLoading` diretamente.
 - **HOLDs preservados:** sem merge em `main`, sem produção, sem nova APK (`B2442` preservada), sem cutover Gen2 e sem contratação adicional.
+
+## 27. Extraordinary Targeted Structural Convergence (`P202–P204` — Pós-HOLD `16abf1c50`)
+
+- **Baseline Web READY preservada para rollback:** **`81670b2366d389e84657c2199b8a7a55efad2523`** (`dpl_BvWumx6PJXxfF6VF4TkU3PC7tx7M`).
+- **P201 integralmente preservado:** `app/globals.css`, `tailwind.config.ts` (`warm` / `--amber-rgb`) e `components/VersiculoDia.tsx` intactos.
+- **Causas primárias comprovadas e correções estruturais:**
+  - **V19-P202 (`lib/local-search.ts`, `lib/health-documents/archive-presentation.ts`, `hooks/usePaginatedDocuments.ts`):** `filterLocalSearchIndex` usava `row.text.includes(token)` (substring bruta), fazendo `"01"`/`"02"` colidirem entre campos (`Med 01`, `2026-02`), e `documentSearchFields` não indexava `document.attachments`. **Correção:** correspondência tokenizada (`exact` para numéricos, `prefix` para alfabéticos e contiguidade obrigatória para pares `[alpha, numeric]` como `Doc 01` / `anexo-02`), inclusão de `attachments[].name/original_name/display_name` em `documentSearchFields` e unificação de `usePaginatedDocuments.ts` na mesma autoridade.
+  - **V19-P203 (`lib/health-intelligence/vault-brain-commands.ts`):** `intent.kind === "browse"` (aliases `hospital`, `hospitais`, `locais`) fazia short-circuit e retornava **apenas** `[Abrir Hospitais]` / `[Abrir Locais de saúde]`, nunca chamando `queryVaultSearchIndex`. **Correção:** nunca suprimir entidades reais — retornar atalho **+** resultados textuais **+** entidades reais do `moduleScope` correspondente (com isolamento por `user_id`).
+  - **V19-P204 (`components/hoje/DormantHojePage.tsx`, `components/hoje/TodayRoutinePulse.tsx`):** `DormantHojePage` (superfície ativa em HML) usava `rawMedicamentos === undefined || doseLogs === undefined` (sempre `false`, pois ambos retornam `[]`) e não passava `dataReady` para `TodayRoutinePulse`, exibindo `0%` / `0 Concluídas` antes da hidratação real do Dexie. **Correção:** `routineDataReady = Boolean(user?.id && activePersonId) && !medicationsLoading && !doseSnapshotLoading && todayOwnerReady` + guarda `dataReady === false` em `TodayRoutinePulse`.
+- **Prova adversarial discriminante (`scripts/test-r19-p202-p204-adversarial.cjs`):**
+  - Antes (sobre `16abf1c50`): **`4/13 PASS` · `9/13 FAIL`**
+  - Depois: **`13/13 PASS` · `0/13 FAIL`**
+- **Regressões correlatas (`PASS`):** `test-r19-terminal-convergence.cjs` (`13/13`), `test-constitutional-q01-q12.cjs` (`159/159`), `test-vd01-vd06-document-integrity.cjs` (`14/14`), `test-gv03-batch-wave-behavioral.cjs` (`4/4`), `test-vault-p0-operational-experience.cjs` (`PASS`).
+- **HOLDs preservados:** sem merge, sem produção, sem nova APK (`B2442` preservada), sem cutover Gen2 (gate remoto `NÃO AFERIDO`), sem contratação adicional.

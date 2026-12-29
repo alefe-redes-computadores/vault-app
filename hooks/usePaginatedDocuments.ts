@@ -21,6 +21,10 @@ import { useAuth } from "./useAuth";
 import {
   documentsRepository,
 } from "@/lib/repositories/documents";
+import {
+  createLocalSearchIndex,
+  filterLocalSearchIndex,
+} from "@/lib/local-search";
 
 import type {
   CategoryId,
@@ -275,7 +279,7 @@ export function usePaginatedDocuments({
       return sortOrder === "asc" ? comparison : -comparison;
     });
 
-    return scopedDocuments.map(document => {
+    return createLocalSearchIndex(scopedDocuments, (document) => {
       const attachmentNames = Array.isArray(document.attachments)
         ? document.attachments.flatMap((att) => [
             att?.name || "",
@@ -283,22 +287,12 @@ export function usePaginatedDocuments({
             att?.display_name || "",
           ])
         : [];
-      return {
-        document,
-        searchText: normalizeSearch(
-          [document.title || "", document.description || "", document.type || "", document.category_id || "", ...attachmentNames].join(" ")
-        ),
-      };
+      return [document.title || "", document.description || "", document.type || "", document.category_id || "", ...attachmentNames];
     });
   }, [allDocuments, categoryId, excludedCategories, sortBy, sortOrder]);
 
   const filteredDocuments = useMemo(() => {
-    const query = normalizeSearch(searchQuery);
-    const tokens = query.split(/\s+/).filter(Boolean);
-    const matches = tokens.length > 0
-      ? searchableDocuments.filter(({ searchText }) => tokens.every((token) => searchText.includes(token)))
-      : searchableDocuments;
-    return matches.map(({ document }) => document);
+    return filterLocalSearchIndex(searchableDocuments, searchQuery);
   }, [searchableDocuments, searchQuery]);
 
   // ==========================================================
