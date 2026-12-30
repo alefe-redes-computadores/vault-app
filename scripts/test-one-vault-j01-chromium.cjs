@@ -814,13 +814,14 @@ realAuthPerf?"":"function CareApp(){const [meds,setMeds]=useState([]);useEffect(
       const processing=page.getByRole('region',{name:'Processamento da revisão'});await processing.waitFor();
       const box=await processing.boundingBox();
       assert(box&&box.height<360,'HF02 compact batch drawer keeps height compact');
-      // Receipt preflight has unknown duration: an indeterminate progress bar
+      // GOLD HF01 Design 01: single indeterminate progress bar during checking
       // is truthful here. Do not fake a completed/estimated number of writes.
-      const checking=processing.getByRole('progressbar',{name:'Conferência em andamento'});
+      const checking=processing.getByRole('progressbar',{name:'Progresso do registro'});
       assert.equal(await checking.getAttribute('value'),null);
       assert.equal(await checking.getAttribute('aria-valuenow'),null);
-      assert(await processing.getByText('Conferindo unidade, horário e saldo antes de gravar neste aparelho.',{exact:true}).isVisible());
-      assert.equal(await processing.getByRole('progressbar',{name:'Registros processados'}).count(),0);
+      assert.equal(await processing.getByRole('progressbar').count(),1);
+      assert(await processing.getByText('Registrando doses',{exact:true}).isVisible());
+      assert(await processing.getByText('Aguarde um instante.',{exact:true}).isVisible());
       assert.equal((await page.evaluate(()=>window.qa.state())).queue.length,0);
       assert.equal(await processing.isVisible(),true);assert.equal((await page.evaluate(()=>window.qa.state())).logs.length,0);
       await page.screenshot({path:path.join(evidence,'dp01-r5-processing-held-proof.png')});

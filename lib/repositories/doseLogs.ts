@@ -792,20 +792,6 @@ export function cachedReviewProofs(scope:{user_id:string;person_id:string},epoch
 }
 
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
-const COUNT_CHRONOLOGY_NULL_TTL_MS=15_000;
-const countChronologyNullMemo=new Map<string,number>();
-if(typeof window!=='undefined'){
- const clearNullMemo=()=>{countChronologyNullMemo.clear();};
- window.addEventListener('online',clearNullMemo);
- window.addEventListener('vault:macro02-device',clearNullMemo);
-}
-function rememberNullChronology(key:string){
- if(countChronologyNullMemo.size>=64){
-  const oldest=countChronologyNullMemo.keys().next().value;
-  if(oldest!==undefined)countChronologyNullMemo.delete(oldest);
- }
- countChronologyNullMemo.set(key,Date.now()+COUNT_CHRONOLOGY_NULL_TTL_MS);
-}
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
 async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown, pendingQueue?: readonly SyncQueueItem[],observedMedication?:Medicamento):Promise<CountChronology|null>{
@@ -828,11 +814,6 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const cached=cache.get(stock,activeEpoch);
   if(cached)return cached;
   const key=cache.key(stock,activeEpoch);
-  const nullExpires=countChronologyNullMemo.get(key);
-  if(nullExpires!==undefined){
-   if(Date.now()<nullExpires)return null;
-   countChronologyNullMemo.delete(key);
-  }
   const existingRead=countChronologyReads.get(key);
   if(existingRead)return await existingRead;
   if(typeof navigator!=='undefined'&&navigator.onLine===false)return null;
@@ -851,8 +832,7 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
     }catch{return null;}
    };
    const proof=await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
-   if(proof){countChronologyNullMemo.delete(key);cache.remember(stock,activeEpoch,proof);}
-   else{rememberNullChronology(key);}
+   if(proof)cache.remember(stock,activeEpoch,proof);
    return proof;
   }finally{if(timer)clearTimeout(timer);controller.abort();}
   })();

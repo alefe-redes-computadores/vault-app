@@ -49,7 +49,7 @@ export function BatchProgressContent({
   items,
   checkMs,
   writeMs,
-  ariaLabel = "Confirmação de registros",
+  ariaLabel = "Processamento da revisão",
   detailMessage,
   onConfirm,
   onReviewSelection,

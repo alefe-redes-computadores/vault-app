@@ -31,8 +31,6 @@ const syncQueueSrc = fs.readFileSync(path.join(ROOT, 'hooks/useSyncQueue.ts'), '
 const batchSheetSrc = fs.readFileSync(path.join(ROOT, 'components/ui/BatchProgressSheet.tsx'), 'utf8');
 
 // 1. Structural contract assertions (prevents silent regression of R23 fixes)
-assert.match(doseLogsSrc, /COUNT_CHRONOLOGY_NULL_TTL_MS\s*=\s*15_000/, 'readStockChronology must keep short-lived volatile null memo');
-assert.match(doseLogsSrc, /rememberNullChronology\(key\)/, 'null observation must be memoized briefly');
 assert.match(doseLogsSrc, /onVerifiedProofs\?\:\s*\(proofs:/, 'assertCollectiveStock must expose optional onVerifiedProofs');
 assert.match(doseLogsSrc, /checkedWaveProof\s*=\s*prepared\?\.sync\.checkedProofs/, 'setStatus must reuse verified wave proof');
 assert.match(doseLogsSrc, /wave\.checkedProofs\s*=\s*capturedProofs/, 'prepareCheckedCollectiveStatusWave must attach proofs to wave');
