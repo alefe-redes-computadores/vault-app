@@ -5786,6 +5786,38 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
               // primeiro pela ordem canônica acima.
               const failedEntities = new Set<SyncEntityKey>();
 
+              // HF01 (R23): reuse a single authenticated enrollment observation
+              // and clean authority-queue snapshot within THIS drain cycle only.
+              // Destroyed when the loop exits; invalidated immediately on error
+              // or queue mutation. Isolated owner recovery stays strictly fresh.
+              let cycleEnrollmentPromise: Promise<Awaited<ReturnType<typeof import('@/lib/sync/macro02-device-r5').readMacro02DispatchEnrollmentR5>>> | null = null;
+              let cycleAuthorityRowsPromise: ReturnType<typeof readMacro02AuthorityQueue> | null = null;
+              const readCycleEnrollment = async () => {
+                if (independentOwner) {
+                  const { readMacro02DispatchEnrollmentR5 } = await import('@/lib/sync/macro02-device-r5');
+                  return readMacro02DispatchEnrollmentR5(authenticatedUser.id);
+                }
+                if (!cycleEnrollmentPromise) {
+                  cycleEnrollmentPromise = (async () => {
+                    const { readMacro02DispatchEnrollmentR5 } = await import('@/lib/sync/macro02-device-r5');
+                    return readMacro02DispatchEnrollmentR5(authenticatedUser.id);
+                  })().catch((err) => {
+                    cycleEnrollmentPromise = null;
+                    throw err;
+                  });
+                }
+                return cycleEnrollmentPromise;
+              };
+              const readCycleAuthorityRows = () => {
+                if (independentOwner) return readMacro02AuthorityQueue();
+                if (!cycleAuthorityRowsPromise) {
+                  cycleAuthorityRowsPromise = readMacro02AuthorityQueue().catch((err) => {
+                    cycleAuthorityRowsPromise = null;
+                    throw err;
+                  });
+                }
+                return cycleAuthorityRowsPromise;
+              };
 
               for (
                 const item of queue
@@ -5906,8 +5938,8 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                   // The actual dispatch shares the same eligibility gate as the
                   // diagnostic. Canonical transport and exact finalizers stay intact.
                   const outcome=await runQueueDispatchR5(item,authenticatedUser.id,{
-                    readEnrollment:async()=>{const {readMacro02DispatchEnrollmentR5}=await import('@/lib/sync/macro02-device-r5');return readMacro02DispatchEnrollmentR5(authenticatedUser.id);},
-                    readAuthorityRows:readMacro02AuthorityQueue,
+                    readEnrollment:readCycleEnrollment,
+                    readAuthorityRows:readCycleAuthorityRows,
                     requireIsolated:!!independentOwner,
                     allowIsolatedDose:async enrollment=>{
                       const {canDispatchIsolatedDoseR5}=await import('@/lib/sync/macro02-device-r5');
@@ -5955,6 +5987,7 @@ export function useSyncQueue(canonicalLab?: import('../lib/health-connect/canoni
                     return (item.table==='tratamento_visual_identity'&&sendResult===true)||await finalizeQueueItem(item,atomicAck);
                     }
                   });
+                  if(outcome.kind==='attempted'){cycleAuthorityRowsPromise=null;}
                   if(outcome.kind!=='attempted'){result.processed--;continue;}
                   const finalized=outcome.finalized;
 

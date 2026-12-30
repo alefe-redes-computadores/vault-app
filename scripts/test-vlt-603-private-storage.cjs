@@ -19,10 +19,10 @@ assert.match(storageSrc, /supabase\.storage\.from\(bucket\)\.download\(objectPat
 assert.match(deliverySrc, /downloadAuthorizedAttachmentIfPrivate\(url\)/);
 assert.match(viewerSrc, /downloadAuthorizedAttachmentIfPrivate\(current\.url\)/);
 
-// 2. GV03-05 / GOLD-V03: unified h-2 progress bar geometry across checking & writing
-assert.ok(!progressSrc.includes('className="h-1.5 overflow-hidden rounded-full bg-void/40"'), 'writing progress bar must match h-2 checking bar');
-const h2Tracks = progressSrc.match(/className="h-2 overflow-hidden rounded-full bg-void\/40"/g) || [];
-assert.equal(h2Tracks.length, 2, 'both checking and writing tracks must use identical h-2 geometry');
+// 2. GV03-05 / GOLD HF01 Design 01: single unified h-1.5 progress bar across checking & writing
+const progressTracks = progressSrc.match(/role="progressbar"/g) || [];
+assert.equal(progressTracks.length, 1, 'GOLD HF01 Design 01 mandates a single unified progressbar track');
+assert.match(progressSrc, /h-1\.5 w-full overflow-hidden rounded-full bg-void\/40/, 'single progressbar track must use unified h-1.5 geometry');
 
 // 3. VLT-604 / AT14: GlobalSyncIssueAlert docked at bottom safe-area, never top overlay, >= 11px
 assert.ok(!alertSrc.includes('top: "calc(max(env(safe-area-inset-top'), 'GlobalSyncIssueAlert must not overlap top headers/tabs');

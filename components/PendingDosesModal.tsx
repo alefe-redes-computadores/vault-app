@@ -832,9 +832,9 @@ function PremiumPendingDosesModal({
         }
         return {...proposal,dose,confirmation};
       });
-      const checkStock=()=>doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
+      const checkStock=(onVerifiedProofs?:(proofs:ReadonlyMap<string,import("@/lib/dose-premium/stock-chronology").CountChronology|null>,epoch:string)=>void)=>doseLogsRepository.assertCollectiveStock(reviewScope,proposals.map(({dose,confirmation,actualAt})=>({
         medicationId:dose.medicamentoId,actualAt,quantity:confirmation.quantity,unit:confirmation.unit,
-      })),confirmedAt,id=>{stockIssue=id;});
+      })),confirmedAt,id=>{stockIssue=id;},onVerifiedProofs);
       for(let offset=0;offset<proposals.length;offset+=MAX_COLLECTIVE_WAVE){
         const wave=proposals.slice(offset,offset+MAX_COLLECTIVE_WAVE);
         const inputs: SetDoseStatusInput[]=wave.map(({dose,confirmation,actualAt})=>({

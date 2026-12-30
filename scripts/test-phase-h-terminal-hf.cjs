@@ -64,8 +64,9 @@ function makeMemoryStorage() {
   assert.match(doseLogsSrc, /MAX_COLLECTIVE_WAVE\s*=\s*24/);
   assert.match(doseLogsSrc, /MAX_PREPARED_AGE_MS\s*=\s*4000/);
   const batchSheetSrc = fs.readFileSync(path.join(ROOT, "components/ui/BatchProgressSheet.tsx"), "utf8");
-  assert.match(batchSheetSrc, /salvos/);
-  assert.match(batchSheetSrc, /em andamento/);
+  assert.match(batchSheetSrc, /Registrando doses/);
+  assert.match(batchSheetSrc, /Salvos neste dispositivo\./);
+  assert.match(batchSheetSrc, /Sincronização pendente/);
 }
 
 // 2. HF04: Scoped unit memory persists & invalidates on context change; never infers quantity
@@ -318,9 +319,11 @@ function makeMemoryStorage() {
   const inbox = fs.readFileSync(path.join(ROOT, "components/notifications/NotificationInboxExperience.tsx"), "utf8");
   assert.match(inbox, /VAULT Brain · \{infoBrain\.length\} sinais informativos/);
 
-  // RC01-FINAL: BatchProgressSheet uses compact {saved}/{total}
+  // RC01-FINAL: BatchProgressSheet uses GOLD HF01 Design 01 compact single progressbar
   const batchSheet = fs.readFileSync(path.join(ROOT, "components/ui/BatchProgressSheet.tsx"), "utf8");
-  assert.match(batchSheet, /\{saved\}\/\{total\}/);
+  assert.match(batchSheet, /role="progressbar"/);
+  assert.match(batchSheet, /data-saved=\{saved\}/);
+  assert.match(batchSheet, /data-total=\{total\}/);
 
   // HV01–HV18 Terminal Closure contracts
   // HV01: Single Dexie rw transaction in commitPremiumDose

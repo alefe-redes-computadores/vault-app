@@ -109,7 +109,7 @@ export interface SetDoseStatusInput {
 // existing in-flight authenticated request sharing. Each opaque ticket
 // belongs to exactly one selected occurrence and is consumed once.
 export type CollectiveDosePreparation=Readonly<{kind:'collective-dose-preparation'}>;
-type CollectiveSyncWave={dirty:boolean;closed:boolean;timer?:ReturnType<typeof setTimeout>};
+type CollectiveSyncWave={dirty:boolean;closed:boolean;timer?:ReturnType<typeof setTimeout>;checkedProofs?:ReadonlyMap<string,CountChronology|null>;checkedProofsEpoch?:string};
 type PreparedCollectiveDose={owner:string;identity:string;authority:Awaited<ReturnType<typeof prepareMacro02ClinicalWrite>>;wall:number;mono:number;sync:CollectiveSyncWave};
 const collectiveDosePreparations=new WeakMap<CollectiveDosePreparation,PreparedCollectiveDose>();
 const collectiveSyncWaves=new WeakMap<CollectiveDosePreparation,CollectiveSyncWave>();
@@ -792,6 +792,20 @@ export function cachedReviewProofs(scope:{user_id:string;person_id:string},epoch
 }
 
 const countChronologyReads=new Map<string,Promise<CountChronology|null>>();
+const COUNT_CHRONOLOGY_NULL_TTL_MS=15_000;
+const countChronologyNullMemo=new Map<string,number>();
+if(typeof window!=='undefined'){
+ const clearNullMemo=()=>{countChronologyNullMemo.clear();};
+ window.addEventListener('online',clearNullMemo);
+ window.addEventListener('vault:macro02-device',clearNullMemo);
+}
+function rememberNullChronology(key:string){
+ if(countChronologyNullMemo.size>=64){
+  const oldest=countChronologyNullMemo.keys().next().value;
+  if(oldest!==undefined)countChronologyNullMemo.delete(oldest);
+ }
+ countChronologyNullMemo.set(key,Date.now()+COUNT_CHRONOLOGY_NULL_TTL_MS);
+}
 /** Read-only proof, outside Dexie. The writer checks the returned scope
  * and cycle again inside its transaction. Missing proof is never a debit. */
 async function readStockChronology(userId:string,personId:string,medicationId:string,actualAt:string|undefined,epoch:unknown, pendingQueue?: readonly SyncQueueItem[],observedMedication?:Medicamento):Promise<CountChronology|null>{
@@ -814,6 +828,11 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
   const cached=cache.get(stock,activeEpoch);
   if(cached)return cached;
   const key=cache.key(stock,activeEpoch);
+  const nullExpires=countChronologyNullMemo.get(key);
+  if(nullExpires!==undefined){
+   if(Date.now()<nullExpires)return null;
+   countChronologyNullMemo.delete(key);
+  }
   const existingRead=countChronologyReads.get(key);
   if(existingRead)return await existingRead;
   if(typeof navigator!=='undefined'&&navigator.onLine===false)return null;
@@ -832,7 +851,8 @@ async function readStockChronology(userId:string,personId:string,medicationId:st
     }catch{return null;}
    };
    const proof=await Promise.race([recover(),new Promise<null>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},5000);})]);
-   if(proof)cache.remember(stock,activeEpoch,proof);
+   if(proof){countChronologyNullMemo.delete(key);cache.remember(stock,activeEpoch,proof);}
+   else{rememberNullChronology(key);}
    return proof;
   }finally{if(timer)clearTimeout(timer);controller.abort();}
   })();
@@ -1127,6 +1147,7 @@ export const doseLogsRepository = {
     selected:readonly {medicationId:string;actualAt:string;quantity:number;unit:import("@/lib/dose-premium/historical-unit").DoseUnitFields}[],
     asOf:string,
     onStockIssue?:(medicationId:string)=>void,
+    onVerifiedProofs?:(proofs:ReadonlyMap<string,CountChronology|null>,epoch:string)=>void,
   ){
     const auth=await getLocalFirstAuthUser();
     if(auth.error||auth.data.user?.id!==scope.user_id||!scope.person_id)throw Error("O contexto mudou. Abra novamente a revisão.");
@@ -1236,6 +1257,14 @@ export const doseLogsRepository = {
       await capture(expected);
     });
     await authority.assertCurrent();
+    if(onVerifiedProofs){
+      const verified=new Map<string,CountChronology|null>();
+      for(const [medicationId,context] of snapshot){
+        if(proofs.has(medicationId))verified.set(medicationId,context.pendingProof??proofs.get(medicationId)??null);
+        else if(context.pendingProof)verified.set(medicationId,context.pendingProof);
+      }
+      onVerifiedProofs(verified,epoch);
+    }
   },
 
   /** Prepare distinct selected writes concurrently, then the caller consumes
@@ -1334,7 +1363,10 @@ export const doseLogsRepository = {
     let authority=prepared&&collectivePreparationFresh(prepared)?prepared.authority:await prepareMacro02ClinicalWrite(user.id,targetScope);
     if(authority.isolated&&(careDraftCommit||status==='clear'))throw Error('Esta operação depende da recuperação do cadastro.');
     if(prepared&&(authority.writer!=='premium'||authority.epoch!==prepared.authority.epoch))throw Error('A autoridade da revisão mudou.');
-    const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'?await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch):null;
+    const checkedWaveProof=prepared?.sync.checkedProofs&&prepared.sync.checkedProofsEpoch===authority.epoch&&prepared.sync.checkedProofs.has(safeMedicamentoId);
+    const countProof=automaticStock&&status==='taken'&&authority.writer!=='legacy'
+      ?(checkedWaveProof?(prepared.sync.checkedProofs!.get(safeMedicamentoId)??null):await readStockChronology(user.id,safePersonId,safeMedicamentoId,safeTakenAt,authority.epoch))
+      :null;
     // A receipt recovery or earlier item may have taken time. Never carry
     // a prepared wave across an extended wait; renew against the server.
     if(prepared&&authority===prepared.authority&&!collectivePreparationFresh(prepared)){
@@ -1745,10 +1777,16 @@ export const doseLogsRepository = {
 export async function prepareCheckedCollectiveStatusWave(
  scope:{user_id:string;person_id:string},
  inputs:readonly SetDoseStatusInput[],
- check:()=>Promise<void>,
+ check:(onVerifiedProofs:(proofs:ReadonlyMap<string,CountChronology|null>,epoch:string)=>void)=>Promise<void>,
 ):Promise<CollectiveDosePreparation[]>{
+ let capturedProofs:ReadonlyMap<string,CountChronology|null>|undefined;
+ let capturedEpoch:string|undefined;
+ const onVerifiedProofs=(proofs:ReadonlyMap<string,CountChronology|null>,epoch:string)=>{
+  capturedProofs=proofs;
+  capturedEpoch=epoch;
+ };
  const [checked,prepared]=await Promise.allSettled([
-  Promise.resolve().then(check),
+  Promise.resolve().then(()=>check(onVerifiedProofs)),
   doseLogsRepository.prepareCollectiveStatusWave(scope,inputs),
  ]);
  if(checked.status==='rejected'){
@@ -1756,6 +1794,10 @@ export async function prepareCheckedCollectiveStatusWave(
   throw checked.reason;
  }
  if(prepared.status==='rejected')throw prepared.reason;
+ if(capturedProofs&&capturedEpoch&&prepared.value.length>0){
+  const wave=collectiveSyncWaves.get(prepared.value[0]);
+  if(wave){wave.checkedProofs=capturedProofs;wave.checkedProofsEpoch=capturedEpoch;}
+ }
  return prepared.value;
 }
 
