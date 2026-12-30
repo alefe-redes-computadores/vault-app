@@ -7,10 +7,13 @@ const source=fs.readFileSync('hooks/useSyncQueue.ts','utf8');
 const sf=ts.createSourceFile('hooks/useSyncQueue.ts',source,ts.ScriptTarget.Latest,true);
 assert.equal(sf.parseDiagnostics.length,0);
 function decl(name){let found;function visit(n){if(ts.isVariableDeclaration(n)&&n.name.getText(sf)===name){assert(!found);found=n;}ts.forEachChild(n,visit);}visit(sf);assert(found,name);return found.getText(sf);}
+const memoStart=source.indexOf('let cycleEnrollmentPromise:');
+const memoEnd=source.indexOf('for (',memoStart);assert(memoStart>0&&memoEnd>memoStart);
+const cycleMemo=source.slice(memoStart,memoEnd);
 const start=source.indexOf('const outcome=await runQueueDispatchR5(item,authenticatedUser.id,');
 const end=source.indexOf('if (\n                    finalized',start);assert(start>0&&end>start);
 const actual=source.slice(start,end);
-const code=`const ${decl('syncItem')};const ${decl('finalizeQueueItem')};return async function(item,result,addLog){for(let once=0;once<1;once++){${actual}return finalized;}return 'deferred';}`;
+const code=`const ${decl('syncItem')};const ${decl('finalizeQueueItem')};${cycleMemo}return async function(item,result,addLog){for(let once=0;once<1;once++){${actual}return finalized;}return 'deferred';}`;
 const js=ts.transpileModule(`function make(ctx:any){const {db,isMacro02Atomic,isMacro02Metadata,sendMacro02Atomic,sendAndFinalizeMacro02AtomicR5,authenticatedUser,pendingAtomicPredecessor,finalizeMacro02Atomic,vitalTable,finalizeTreatmentVisualIntentR03,syncTreatmentVisualIntentR03,requireSupabase,SyncDependencyDeferredError,syncDoseLog,markLocalAsSynced,runQueueDispatchR5,readMacro02EnrollmentR5,readMacro02AuthorityQueue,independentOwner,recoveryChecked}=ctx;${code}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
 // Resolve only the new read-only receipt recovery port in this extracted host.
 // Real Dexie and exact R7 receipt validation are exercised by the dedicated P0 fixture.
